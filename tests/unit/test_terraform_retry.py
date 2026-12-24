@@ -220,6 +220,11 @@ RIGHT_AFTER_REGISTRATION = (
         "BadRequest",
         "The subscription state 'Unregistered' is invalid. It must be a value within 'Registered'.",
     ),
+    (
+        "409 Conflict",
+        "SubscriptionStateForbidden",
+        "Operation is forbidden for subscription in Unregistered state.",
+    ),
 )
 RESPONSE = """PUT https://management.azure.com{network}/networkSecurityGroups/nsg-x
 --------------------------------------------------------------------------------
@@ -253,6 +258,16 @@ def test_other_bad_requests_are_not_waited_for(repo: RepoPaths) -> None:
     """400 というだけでは待たない。設定の誤りを、時間切れまで隠さない。"""
     assert not _waits_for_registration(
         repo, "400 Bad Request", "BadRequest", "The value of parameter addressPrefix is invalid."
+    )
+
+
+def test_a_stopped_subscription_is_not_waited_for(repo: RepoPaths) -> None:
+    """止められたサブスクリプションは、待っても直らない。時間切れまで隠さない。"""
+    assert not _waits_for_registration(
+        repo,
+        "409 Conflict",
+        "SubscriptionStateForbidden",
+        "Operation is forbidden for subscription in Disabled state.",
     )
 
 

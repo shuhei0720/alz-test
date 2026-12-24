@@ -232,13 +232,16 @@ locals {
   # 登録したばかりのリソースプロバイダーが、行き渡るまでに返すエラー。
   # 1 つ目は、Azure Resource Manager が、登録を頼む前に返す。
   # 2 つ目からは、登録を頼んだ直後に、その先のサービスが、まだ登録を知らないときに返す
-  # （2026-12-24、一度も登録していないサブスクリプションで採った。ネットワークは `SubscriptionNotRegistered`
-  # 「Subscription … is not registered with NRP」、Private DNS ゾーンは `BadRequest`「The subscription state
-  # 'Unregistered' is invalid」。どちらも、数秒から十数秒で通った）。
+  # （2026-12-24 に実物で採った。ネットワークは `SubscriptionNotRegistered`「Subscription … is not registered
+  # with NRP」、Private DNS ゾーンは `BadRequest`「The subscription state 'Unregistered' is invalid」、
+  # ストレージは `SubscriptionStateForbidden`「Operation is forbidden for subscription in Unregistered state」。
+  # ストレージのエラーは、登録を一度外したサブスクリプションで出た。どれも、数秒から 30 秒ほどで通った）。
+  # 止められたサブスクリプション（Disabled など）は待たない。状態の名前まで見る。
   retry_registering = [
     "MissingSubscriptionRegistration",
     "SubscriptionNotRegistered",
     "The subscription state '[A-Za-z]+' is invalid",
+    "forbidden for subscription in Unregistered state",
   ]
   # 通信のエラー（接続のリセット、切断、時間切れなど）の文面。
   # 1 つ目は、応答が返る前に切れたとき。
