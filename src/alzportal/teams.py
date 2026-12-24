@@ -181,6 +181,22 @@ class Teams:
             log.warning("テナントの人を確かめられませんでした: %s", error)
             return []
 
+    def sign_in_name(self, who: Principal) -> str:
+        """この人の、テナントでのサインインの名前（UPN）。チームの管理者は、これで書く。
+
+        個人の Microsoft アカウントと、招待された人は、サインインに使うアドレスと UPN が違う
+        （UPN は `…#EXT#@…`）。アドレスのままでは「テナントにいません」になるので、Graph で読む。
+        読めなければ、サインインに使ったアドレスを返す。
+        """
+        try:
+            found = self._graph.get_or_none(
+                f"users/{quote(who.object_id)}", **{"$select": "userPrincipalName"}
+            )
+        except GraphError as error:
+            log.warning("サインインの名前を確かめられませんでした: %s", error)
+            found = None
+        return str(found["userPrincipalName"]) if found else who.email
+
     def candidates(self, who: Principal, name: str, text: str) -> list[Person]:
         """メンバーに足せる人を、名前、サインインの名前、メールの頭で探す。"""
         self._manageable(who, name)

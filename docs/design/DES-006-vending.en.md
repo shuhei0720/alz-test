@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-22
-source_hash: "0ffaf5dfa1e5"
+source_hash: "b54dec5bce5c"
 ---
 
 # Detailed design (vending)
@@ -229,6 +229,15 @@ When creating a new one:
 - vending needs the "subscription creator" role on the billing scope. Billing roles are separate from Azure roles,
   so seeding assigns it with the billing API (the person who runs it must be an owner of the billing scope;
   [OPS-004](../operations/OPS-004-vending.en.md)).
+- Right after it is created, Azure has not finished preparing the subscription. The vending stack waits for two
+  things.
+  - Until the owner role of the creator (vending) takes effect, operations are refused with 403
+    (`AuthorizationFailed`). The stack waits and retries.
+  - A budget cannot be created for up to 48 hours after creation (until Cost Management becomes available;
+    [Microsoft's documentation](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
+    The first apply does not create it. The stack keeps the creation time in the state, and the first apply after
+    48 hours (the daily scheduled run, or the next request for that landing zone) creates it. If the landing zone
+    is withdrawn and defined again, or the platform is rebuilt, the count starts over from there.
 
 When using an existing one:
 
@@ -259,7 +268,8 @@ creation through change, decommissioning and cancellation.
   ([ADR-0033](../adr/ADR-0033-users-own-their-subscription.en.md)).
 - **Budget**: One monthly budget is placed. When the forecast for the end of the month exceeds 100%, and when the
   actual cost exceeds 80% and 100%,
-  the person responsible (`owner`) is notified by email. Billing is not stopped.
+  the person responsible (`owner`) is notified by email. Billing is not stopped. A newly created subscription
+  gets it once 48 hours have passed since its creation (section 4).
 - **Resource providers**: The ones in `resource_providers` of `landing-zones` in `config/stacks.yaml` are registered
   (those needed by the platform policies and the resources created here). Users register other resource providers
   themselves
@@ -590,6 +600,8 @@ The permissions held by the vending identity (vending). The `bootstrap` stack gi
 - Owner of existing subscriptions is not assigned from the portal. That would mean giving the portal's identity
   permission to assign Owner on any subscription.
   The owner of that subscription assigns it once, following [OPS-004](../operations/OPS-004-vending.en.md).
+  Instead, the portal shows the commands with the values filled in on the request page (only to platform
+  administrators, until the approval).
 - Management Group Contributor is not narrowed to a custom role that only moves subscriptions. When moving a
   subscription, Azure requires
   `Microsoft.Management/managementGroups/write` (which includes creating and changing management groups) on both the

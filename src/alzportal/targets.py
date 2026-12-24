@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
@@ -37,6 +38,7 @@ resourcecontainers
 | project id = subscriptionId"""
 
 _KINDS = ("User", "Group", "ServicePrincipal")
+_SUBSCRIPTION = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
 class Targets:
@@ -193,6 +195,33 @@ class Targets:
                 )
             ]
         return []
+
+    def preparation(self, subscription_id: str) -> str:
+        """`unprepared` が確かめる準備を済ませる、Azure CLI のコマンド。値は、入れ終えてある。
+
+        ポータルの ID には、サブスクリプションを動かす権限も、所有者を割り当てる権限もない
+        （どのサブスクリプションにでも所有者を配れる ID を、作らない）。準備は、その
+        サブスクリプションの所有者がする。文書の手順は、値を自分で書き換えるので、申請の画面には、
+        書き換えずに済むものを出す。1 行目が手順の 1、2 行目が 2。
+        """
+        if not _SUBSCRIPTION.fullmatch(subscription_id):
+            # コマンドに入れるのは、ID の形のものだけ。
+            return ""
+        control = naming.control_plane(self._platform)
+        identity = naming.cicd_identity_name(self._platform, "vending")
+        principal = (
+            f"az identity show --name {identity} --resource-group {control.resource_group_name}"
+            f" --subscription {control.subscription_id} --query principalId --output tsv"
+        )
+        return "\n".join(
+            [
+                f"az account management-group subscription add --name {self._platform.root_id}"
+                f" --subscription {subscription_id}",
+                f'az role assignment create --assignee-object-id "$({principal})"'
+                " --assignee-principal-type ServicePrincipal --role Owner"
+                f" --scope /subscriptions/{subscription_id}",
+            ]
+        )
 
     def _vending(self) -> str:
         """払い出しの ID（マネージド ID）のサービスプリンシパルのオブジェクト ID。

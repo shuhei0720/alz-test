@@ -187,8 +187,8 @@ def test_existing_subscription_is_prepared_before_approval(
     assert str(refused.value) == (
         "既存のサブスクリプションの準備が、済んでいません。サブスクリプションが、最上位の"
         f"管理グループ（{platform.root_id}）の下にありません。移してから、承認してください"
-        "（移したばかりなら、数分たってから）。手順は、文書 OPS-004 の"
-        "「払い出す（既存のサブスクリプションを使う）」の 1 と 2 です。"
+        "（移したばかりなら、数分たってから）。この画面の「承認の前に、サブスクリプションの"
+        "準備をしてください」のコマンドを実行してから、もう一度、承認してください。"
     )
 
     azure.unplaced.clear()
@@ -204,6 +204,37 @@ def test_existing_subscription_is_prepared_before_approval(
     azure.unowned.clear()
     requests.approve(TANAKA, found.id)
     assert "press-site" in hub.definitions()
+
+
+@pytest.mark.req("FR-VND-02")
+def test_administrator_gets_the_commands_that_prepare_an_existing_subscription(
+    requests: Requests, platform: Any, later: Any
+) -> None:
+    """準備のコマンドは、文書の手順では、値を自分で書き換える。申請の画面には、値を入れ終えた
+    ものを出す。出すのは、準備をする基盤管理者にだけ、承認の前の間だけ。"""
+    subscription = NEW["subscription_id"]
+    found = requests.submit(YAMADA, "subscription", "", NEW, REASON)
+    control = naming.control_plane(platform)
+    identity = naming.cicd_identity_name(platform, "vending")
+    commands = (
+        f"az account management-group subscription add --name {platform.root_id}"
+        f" --subscription {subscription}\n"
+        f'az role assignment create --assignee-object-id "$(az identity show --name {identity}'
+        f" --resource-group {control.resource_group_name}"
+        f' --subscription {control.subscription_id} --query principalId --output tsv)"'
+        " --assignee-principal-type ServicePrincipal --role Owner"
+        f" --scope /subscriptions/{subscription}"
+    )
+
+    # 検査の間から、準備を始められる。
+    assert requests.get(TANAKA, found.id).prepare == commands
+    later(5)
+    assert requests.get(TANAKA, found.id).prepare == commands
+    # 申請した人には、出さない（準備をするのは、基盤管理者）。
+    assert requests.get(YAMADA, found.id).prepare == ""
+
+    requests.approve(TANAKA, found.id)
+    assert requests.get(TANAKA, found.id).prepare == ""
 
 
 # --- ポリシーの適用除外 ---------------------------------------------------------------

@@ -30,7 +30,9 @@ class Entra:
         self.tokens: list[str] = []
         """トークンを頼まれたテナント。"""
         self.shut: set[str] = set()
-        """もう一度サインインしないと、入れないテナント。"""
+        """そのテナントに向けてサインインしないと、入れないテナント。"""
+        self.closed: set[str] = set()
+        """トークンを取れないテナント（個人の Microsoft アカウントが、はじめに入る所）。"""
         self.tenants = [TENANT]
         self.me: dict[str, Any] = dict(PERSON)
 
@@ -49,9 +51,13 @@ class Entra:
                 raise answer
             return SimpleNamespace(tenant_id=answer)
 
-        def get_token(*scopes: str, tenant_id: str) -> AccessToken:
+        made_for = tenant_id
+
+        def get_token(*scopes: str, tenant_id: str = "") -> AccessToken:
             self.tokens.append(tenant_id)
-            if tenant_id in self.shut:
+            if tenant_id in self.closed:
+                raise ClientAuthenticationError("このテナントのトークンは、取れない")
+            if tenant_id in self.shut and tenant_id != made_for:
                 raise AuthenticationRequiredError(scopes)
             return AccessToken(tenant_id, 2**62)
 
@@ -88,6 +94,7 @@ def test_person_enters_the_only_tenant(sign_in: SignIn, entra: Entra) -> None:
 
     assert sign_in.person and sign_in.tenant
     assert sign_in.person.account == PERSON["userPrincipalName"]
+    assert sign_in.person.contact == PERSON["userPrincipalName"]
     assert sign_in.tenant.id == TENANT
     assert sign_in.prompt is None
     assert entra.asked == [ANY_TENANT]
@@ -124,6 +131,49 @@ def test_tenant_that_needs_its_own_sign_in_shows_another_code(
     sign_in.start()
     _until(lambda: len(entra.asked) == 2)
     assert entra.asked == [ANY_TENANT, OTHER_TENANT]
+    # 画面が、2 回目のコードであることを、説明できる。
+    assert sign_in.second and sign_in.second.id == OTHER_TENANT
+
+
+def test_second_sign_in_enters_the_tenant(sign_in: SignIn, entra: Entra) -> None:
+    entra.tenants, entra.shut = [OTHER_TENANT], {OTHER_TENANT}
+    entra.answers = [TENANT, OTHER_TENANT]
+    sign_in.start()
+    _until(lambda: sign_in.person)
+    assert entra.asked == [ANY_TENANT, OTHER_TENANT]
+    assert sign_in.tenant and sign_in.tenant.id == OTHER_TENANT
+    assert sign_in.second is None
+
+
+def test_personal_account_reads_its_tenants_with_the_sign_in_as_it_is(
+    sign_in: SignIn, entra: Entra
+) -> None:
+    """個人の Microsoft アカウントは、はじめに入る所のトークンを取れない。
+
+    入れるテナントは、サインインしたままのトークン（テナントを決めない）で読む。
+    """
+    entra.answers, entra.closed = ["個人のアカウントの入口"], {"個人のアカウントの入口"}
+    entra.shut = {TENANT}
+    sign_in.start()
+    _until(lambda: len(entra.asked) == 2)
+    assert entra.asked == [ANY_TENANT, TENANT]
+    assert entra.tokens[0] == ""
+    assert sign_in.second and sign_in.second.id == TENANT and not sign_in.problem
+
+
+def test_tenant_that_cannot_be_decided_is_told_apart(sign_in: SignIn, entra: Entra) -> None:
+    """入れるテナントを読めず、はじめに入った所も使えない。テナントを書いてもらう。"""
+    entra.answers, entra.closed = ["個人のアカウントの入口"], {"個人のアカウントの入口"}
+    entra.tenants = []
+    sign_in.start()
+    _until(lambda: sign_in.problem)
+    assert sign_in.problem == "unknown"
+    assert sign_in.person is None and sign_in.prompt is None
+
+    entra.answers = [TENANT]
+    sign_in.start("contoso.onmicrosoft.com")
+    _until(lambda: sign_in.person)
+    assert sign_in.tenant and sign_in.tenant.id == TENANT
 
 
 def test_given_tenant_is_used_as_it_is(sign_in: SignIn, entra: Entra) -> None:
@@ -168,3 +218,22 @@ def test_invited_account_is_shown_by_its_own_address(sign_in: SignIn, entra: Ent
     sign_in.start()
     _until(lambda: sign_in.person)
     assert sign_in.person and sign_in.person.account == "admin@contoso.example"
+    assert sign_in.person.contact == "admin@contoso.example"
+
+
+def test_personal_account_is_shown_by_its_address_but_not_offered_as_a_contact(
+    sign_in: SignIn, entra: Entra
+) -> None:
+    """個人の Microsoft アカウントは、テナントにメールがない。ユーザー名には、届かない。
+
+    画面には、申し込みのときのアドレスを出す。通知先（設定のファイルに書く）には、勧めない。
+    """
+    entra.me = PERSON | {
+        "userPrincipalName": "someone_outlook.example#EXT#@contoso.onmicrosoft.com",
+        "mail": None,
+        "otherMails": ["someone@outlook.example"],
+    }
+    sign_in.start()
+    _until(lambda: sign_in.person)
+    assert sign_in.person and sign_in.person.account == "someone@outlook.example"
+    assert sign_in.person.contact == ""

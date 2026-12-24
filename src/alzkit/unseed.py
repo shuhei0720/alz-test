@@ -8,6 +8,8 @@
 - CI 用の ID、ポータルの ID、エージェントの ID への、ロールの割り当て（ID を消しても残る）と、
   請求のロール、独自のロールの定義とその割り当て、常設部分の予算
 - ポータルのサインイン用のアプリ登録
+- チームのグループとアプリの登録のうち、「削除済みの項目」に残ったもの（基盤の削除が消した後、
+  30 日間残る。残ると、作り直した基盤が、同じ名前のアプリの登録を作れない）
 - 常設部分とポータルのリソースグループ（state、CI 用の ID、ポータル、記録、鍵）
 - エージェントが Entra に持つ ID と、そのブループリント（Foundry が作り、Foundry を消しても残る）
 - 最上位の管理グループと、テナント全体の管理グループの設定。サブスクリプションは、
@@ -275,7 +277,7 @@ class Remover:
         found = {
             item["id"]
             for item in self._graph.list(
-                "/directory/deletedItems/microsoft.graph.application",
+                seed.DELETED_APPLICATIONS,
                 **{"$filter": f"uniqueName eq '{name}'", "$select": "id,uniqueName"},
             )
         }
@@ -287,6 +289,27 @@ class Remover:
             found.add(application["id"])
         for item_id in sorted(found):
             self._purge(f"/directory/deletedItems/{item_id}")
+
+    def teams(self) -> None:
+        """チームのグループとアプリの登録のうち、「削除済みの項目」に残ったもの。
+
+        基盤の削除（entra スタック）が消したものは、30 日間残る。作り直した基盤の ID は、前の ID の
+        ものを消せないので、同じ名前のアプリの登録を作れず、apply が 403 で止まる（実環境で確認）。
+        """
+        kinds = (
+            ("application", "アプリの登録", naming.application_prefix(self._platform)),
+            ("group", "チームのグループ", naming.team_group_prefix(self._platform)),
+        )
+        for kind, title, prefix in kinds:
+            found = self._graph.list(
+                f"/directory/deletedItems/microsoft.graph.{kind}",
+                **{"$filter": f"startswith(uniqueName,'{prefix}')", "$select": "id,uniqueName"},
+            )
+            for item in found:
+                path = f"/directory/deletedItems/{item['id']}"
+                self.result.add(Change(DELETE, f"削除済みの{title} {item['uniqueName']}", path))
+                if self._apply:
+                    self._graph.delete(path)
 
     def _purge(self, path: str) -> None:
         """「削除済み」に出てくるまで待って、消す。"""
@@ -425,6 +448,7 @@ STEPS = (
     Remover.protections,
     Remover.permissions,
     Remover.sign_in,
+    Remover.teams,
     Remover.roles,
     Remover.budget,
     Remover.hierarchy,

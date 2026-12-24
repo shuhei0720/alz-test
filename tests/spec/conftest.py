@@ -169,13 +169,12 @@ def descendants(arm: ArmClient) -> Callable[[str], list[dict[str, Any]]]:
     return find
 
 
-@pytest.fixture(scope="session")
-def landing_zone_subscriptions(arm: ArmClient, platform: config.Platform) -> dict[str, str]:
-    """払い出しの名前から、サブスクリプション ID。
+# 新しく作ったサブスクリプションが、このテストの ID の一覧に出るまで待つ秒数と、確かめ直す間隔。
+NEW_SUBSCRIPTION_WAIT = 600
+NEW_SUBSCRIPTION_INTERVAL = 30
 
-    既存のものを使う払い出しは、定義にある。新しく作ったものは、払い出しのスタックが付けるタグ（landing_zone）で探す。
-    タグを付ける前に取り消したものは、作った時の名前で探す（まだなければ、入らない）。
-    """
+
+def _landing_zone_subscriptions(arm: ArmClient, platform: config.Platform) -> dict[str, str]:
     found: dict[str, str] = {}
     live: list[dict[str, Any]] | None = None
     # 取り消した払い出しも入れる（作ったものが残っていないことを確かめるため）。
@@ -199,6 +198,30 @@ def landing_zone_subscriptions(arm: ArmClient, platform: config.Platform) -> dic
         if ids:
             found[name] = ids[0]
     return found
+
+
+@pytest.fixture(scope="session")
+def landing_zone_subscriptions(
+    request: pytest.FixtureRequest, arm: ArmClient, platform: config.Platform
+) -> dict[str, str]:
+    """払い出しの名前から、サブスクリプション ID。
+
+    既存のものを使う払い出しは、定義にある。新しく作ったものは、払い出しのスタックが付けるタグ（landing_zone）で探す
+    タグを付ける前に取り消したものは、作った時の名前で探す（まだなければ、入らない）。
+
+    作った直後のサブスクリプションは、このテストの ID の一覧に、まだ出ないことがある。
+    確かめる払い出し（--instance）が定義にあるのに見つからないときは、出るまで待つ。
+    """
+    only = request.config.getoption("--instance")
+    expected = only in config.read_landing_zones(PATHS.config) and not request.config.getoption(
+        "--after-destroy"
+    )
+    deadline = time.monotonic() + NEW_SUBSCRIPTION_WAIT
+    while True:
+        found = _landing_zone_subscriptions(arm, platform)
+        if not expected or only in found or time.monotonic() >= deadline:
+            return found
+        time.sleep(NEW_SUBSCRIPTION_INTERVAL)
 
 
 POLICY_EXEMPTION_API = "2026-01-01-preview"

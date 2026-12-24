@@ -317,21 +317,12 @@ def _plan(tree: Path, variant: Variant) -> Outcome:
 
 
 @pytest.fixture(scope="session")
-def outcomes(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
-) -> dict[str, Outcome]:
-    """選んだ組み合わせを、全部 plan した結果。同時に動かして、1 回だけ作る。"""
+def base(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """元にする一式（スタック、部品、見本の設定）。プロバイダーの用意（init）は、ここで 1 回。"""
     if shutil.which("terraform") is None:
         if os.environ.get("CI"):
             pytest.fail("CI では terraform が必要です")
         pytest.skip("terraform が見つかりません")
-    chosen = [
-        item.callspec.params["variant"]
-        for item in request.session.items
-        if "variant" in getattr(getattr(item, "callspec", None), "params", {})
-    ]
-
-    # 元にする一式。プロバイダーの用意（init）は、ここで 1 回だけ、順にする。
     base = tmp_path_factory.mktemp("combinations") / "base"
     for name in ("stacks", "modules"):
         shutil.copytree(REPO_ROOT / name, base / name, ignore=shutil.ignore_patterns(".terraform"))
@@ -341,7 +332,17 @@ def outcomes(
             ["init", "-backend=false", "-input=false"], base / "stacks" / stack
         )
         assert code == 0, f"{stack} の init が失敗しました\n{output}"
+    return base
 
+
+@pytest.fixture(scope="session")
+def outcomes(request: pytest.FixtureRequest, base: Path) -> dict[str, Outcome]:
+    """選んだ組み合わせを、全部 plan した結果。同時に動かして、1 回だけ作る。"""
+    chosen = [
+        item.callspec.params["variant"]
+        for item in request.session.items
+        if "variant" in getattr(getattr(item, "callspec", None), "params", {})
+    ]
     workers = min(os.cpu_count() or 2, len(chosen))
 
     def work(index: int) -> dict[str, Outcome]:
@@ -370,3 +371,87 @@ def test_plans_without_azure(variant: Variant, outcomes: dict[str, Outcome]) -> 
     if outcome.failed:
         report = "\n\n".join(f"== {stack}\n{output}" for stack, output in outcome.failed.items())
         pytest.fail(f"plan が失敗しました: {', '.join(outcome.failed)}\n{report}", pytrace=False)
+
+
+# --- 新しく作るサブスクリプション ---------------------------------------------------
+
+NEW_ZONE = "brand-new"
+"""新しく作る払い出し（定義に subscription_id がない）の名前。見本の払い出しは、どれも既存。"""
+
+BUDGET_WAIT = 'budget_wait  = "48h"'
+"""予算を作れるようになるまで待つ時間（払い出しのスタック）。検査では、写しを 1 秒にする。"""
+
+PAUSE = (
+    'resource "terraform_data" "pause" {\n  provisioner "local-exec" { command = "sleep 2" }\n}\n'
+)
+"""2 秒待つだけのモジュール。時間がたった後の plan を作るために、適用する。"""
+
+
+def _budgets(count: int, message: str) -> list[dict[str, str]]:
+    condition = f"${{length(azapi_resource.budget) == {count}}}"
+    return [{"condition": condition, "error_message": message}]
+
+
+@pytest.mark.req("FR-VND-02", "FR-VND-03")
+def test_new_subscription_gets_its_budget_once_azure_allows_it(base: Path) -> None:
+    """新しく作るサブスクリプションは、最初の plan が通り、予算は、作れるようになってから作る。
+
+    Azure は、新しいサブスクリプションに、最大 48 時間、予算を作らせない。最初の適用で作ると、
+    払い出しが失敗する。そこで、作った時刻を控え、待つ時間がたった後の plan で作る。
+    控えを忘れる（毎回、今の時刻になる）と、予算がいつまでも付かないので、時間を進めて確かめる。
+    """
+    variant = next(item for item in VARIANTS if item.selectable)
+    tree = base.with_name("new-subscription")
+    shutil.copytree(base, tree, symlinks=True)
+    settings = tree / "config"
+    write_config(settings, variant)
+    # 新しく作れる基盤にして、見本の払い出しを 1 つ、新しく作るものに変えて足す。
+    platform = config.read_yaml(settings / config.PLATFORM_FILE)
+    _write(settings / config.PLATFORM_FILE, platform | {"new_subscriptions": True})
+    zone = config.read_yaml(settings / "landing-zones" / "sales-portal.yaml")
+    for key in (
+        "subscription_id",
+        "private_dns_zones",
+    ):  # ゾーンの名前は、ほかの払い出しと重ねられない
+        del zone[key]
+    _write(settings / "landing-zones" / f"{NEW_ZONE}.yaml", zone)
+    problems = validate_config(RepoPaths(REPO_ROOT, settings))
+    assert not [item.message for item in problems if item.level == "error"]
+
+    # 待つ時間を 1 秒にした写しで、最初の plan、控えの適用、2 秒後の plan を、続けて動かす。
+    folder = tree / "stacks" / "landing-zones"
+    source = folder / "main.tf"
+    text = source.read_text(encoding="utf-8")
+    assert BUDGET_WAIT in text
+    source.write_text(text.replace(BUDGET_WAIT, BUDGET_WAIT.replace("48h", "1s")), encoding="utf-8")
+    (folder / "pause").mkdir()
+    (folder / "pause" / "main.tf").write_text(PAUSE, encoding="utf-8")
+
+    new = {"command": "plan", "variables": {"name": NEW_ZONE}}
+    existing = {"command": "plan", "variables": {"name": "recruit-site"}}
+    content = mock_file("landing-zones", list(variant.regions))
+    # 作ったサブスクリプションの ID は、見本で答える。
+    content["mock_provider"]["azapi"]["override_resource"] = [
+        {
+            "target": "azapi_resource_action.subscription",
+            "values": _properties(subscriptionId=OBJECT_ID),
+        }
+    ]
+    content["run"] = {
+        "first": {**new, "assert": _budgets(0, "作った直後は、予算を作らない")},
+        "existing": {**existing, "assert": _budgets(1, "既存のものには、すぐ作る")},
+        # 作った時刻の控えだけを適用する（偽のプロバイダーでは、ほかのリソースは適用できない）。
+        "created": {
+            **new,
+            "command": "apply",
+            "plan_options": {"target": ["terraform_data.created"]},
+        },
+        "pause": {"command": "apply", "module": {"source": "./pause"}},
+        "later": {**new, "assert": _budgets(1, "待つ時間がたったら、作る")},
+    }
+    (folder / TEST_FILE).write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    # 足したモジュールを、Terraform に知らせる。
+    code, output = _terraform(["init", "-backend=false", "-input=false"], folder)
+    assert code == 0, output
+    code, output = _terraform(["test"], folder)
+    assert code == 0, output

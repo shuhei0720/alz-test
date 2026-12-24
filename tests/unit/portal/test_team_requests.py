@@ -111,6 +111,25 @@ def test_new_team_is_a_new_file_applied_by_the_entra_stack(
     assert applied == ["config/teams/press.yaml"]
 
 
+def test_personal_account_starts_as_admin_by_its_name_in_the_tenant(
+    requests: Requests, graph: demo.DemoGraph, hub: demo.DemoGitHub
+) -> None:
+    """個人の Microsoft アカウントは、サインインのアドレスが、テナントでの名前（UPN）と違う。
+
+    アドレスのままでは「テナントにいません」で断られるので、はじめの値を、UPN にする。
+    """
+    name = "yamada_outlook.example#EXT#@contoso.onmicrosoft.com"
+    person = next(item for item in graph.people if item["id"] == YAMADA.object_id)
+    person["userPrincipalName"] = name
+
+    form = requests.form("team", "", YAMADA)
+    assert form["value"] == {"admins": [name]}
+
+    requests.submit(YAMADA, "team", "", {**PRESS, **form["value"]}, REASON)
+    (pull,) = hub.pulls.values()
+    assert config.parse_yaml(pull["changed"]["config/teams/press.yaml"])["admins"] == [name]
+
+
 def test_team_name_is_not_taken_twice(requests: Requests) -> None:
     with pytest.raises(Invalid) as taken:
         requests.submit(YAMADA, "team", "", {**PRESS, "name": "recruit"}, REASON)

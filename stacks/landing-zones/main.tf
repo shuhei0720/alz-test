@@ -91,7 +91,19 @@ locals {
 
   # 作ったばかりのサブスクリプションやリソースグループ、登録したばかりのリソースプロバイダーは、
   # 反映されるまで少し時間がかかる。その間のエラーは、待ってやり直す。
-  retry_not_ready = concat(module.config.retry.not_ready, ["SubscriptionNotFound"])
+  # 新しく作ったサブスクリプションでは、作成者（払い出し用の ID）の所有者の権限が効くまでの 403 も、待ってやり直す。
+  # 既存のものでは、やり直さない（承認の前の準備が抜けているときに、すぐ失敗させる）。
+  retry_not_ready = concat(
+    module.config.retry.not_ready,
+    ["SubscriptionNotFound"],
+    local.create ? ["AuthorizationFailed"] : [],
+  )
+
+  # 新しく作ったサブスクリプションには、作ってから最大 48 時間、予算を作れない（Cost Management が使えるようになるまで。
+  # https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets ）。
+  # その間は予算を作らず、48 時間たった後の最初の適用（毎日の定期実行か、この払い出しの次の申請）で作る。
+  budget_wait  = "48h"
+  budget_ready = local.create ? timecmp(plantimestamp(), timeadd(terraform_data.created[0].input, local.budget_wait)) >= 0 : true
   # VNet、サブネット、NSG、経路表を、ほかの操作が変えている途中に返るコード。待ってやり直す。
   # ネットワークグループから外すと、AVNM が、ピアリングと、基盤の経路表に書いた経路を、後から外す
   # （すぐには終わらない）。削除では、その途中に、サブネットや経路表を消すことになる。
@@ -140,6 +152,27 @@ resource "azapi_resource_action" "subscription" {
   }
 
   response_export_values = ["properties.subscriptionId"]
+
+  # 作るのは 1 回だけ。作った後に種類（workload）を書き換えても、作る操作はやり直さない
+  # （できたサブスクリプションの種類は、この操作では変わらない）。
+  lifecycle {
+    ignore_changes = [body]
+  }
+}
+
+# 新しく作った時刻。予算を作れるようになる時刻を、ここから数える（locals の budget_ready）。
+# plan の時に決まり、後から変えない。取り消して定義し直すか、基盤を作り直すと、そこから数え直す
+# （予算が付くのが、その分だけ遅れる）。
+resource "terraform_data" "created" {
+  count = local.create ? 1 : 0
+
+  input = plantimestamp()
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+
+  depends_on = [azapi_resource_action.subscription]
 }
 
 # 決まった管理グループに置く。削除すると、既定の配置先（最上位の管理グループ）へ戻る。
@@ -155,7 +188,7 @@ resource "azapi_resource" "placement" {
 
   body = {}
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, ["AuthorizationFailed"]) }
+  retry = { error_message_regex = distinct(concat(module.config.retry.transport, local.retry_not_ready, ["AuthorizationFailed"])) }
 }
 
 # 払い出しの名前のタグ（landing_zone）。予約の購入のスタックとポータルが、新しく作ったサブスクリプションを、
@@ -171,7 +204,7 @@ resource "azapi_update_resource" "subscription_tag" {
     properties = { tags = { landing_zone = var.name } }
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, ["AuthorizationFailed"]) }
+  retry = { error_message_regex = distinct(concat(module.config.retry.transport, local.retry_not_ready, ["AuthorizationFailed"])) }
 }
 
 # --- リソースプロバイダー -------------------------------------------------------
@@ -274,8 +307,9 @@ resource "azapi_resource" "access" {
 # --- 予算 -----------------------------------------------------------------------
 
 # 予算は責任者に知らせるだけで、課金は止めない。
+# 新しく作ったサブスクリプションでは、作れるようになってから作る（locals の budget_ready）。
 resource "azapi_resource" "budget" {
-  count = local.defined ? 1 : 0
+  count = local.defined && local.budget_ready ? 1 : 0
 
   type      = "Microsoft.Consumption/budgets@2026-06-01"
   parent_id = local.subscription
@@ -326,7 +360,7 @@ module "subscription_settings" {
   subscription_id = local.subscription
   defender_plans  = try(local.definition.defender_plans, null)
   owner           = local.definition.owner
-  retry_errors    = concat(local.retry_not_ready, ["AuthorizationFailed"])
+  retry_errors    = distinct(concat(local.retry_not_ready, ["AuthorizationFailed"]))
 
   depends_on = [azapi_resource_action.provider]
 }

@@ -295,6 +295,7 @@ def requests(
         deployed=directory.deployed,
         estimate=prices.estimate,
         unknown=teams.unknown,
+        sign_in_name=teams.sign_in_name,
         accounts=Accounts(graph_client),
         enroll=teams.enroll,
         landing_zones=directory.definitions,

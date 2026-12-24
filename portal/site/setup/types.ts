@@ -33,7 +33,9 @@ export type WorkState = {
     prompt: { url: string; code: string } | null;
     /** 選んでもらうテナント。2 つ以上あるときだけ。 */
     tenants: { id: string; name: string }[];
-    problem: "" | "tenant" | "person";
+    problem: "" | "tenant" | "unknown" | "person";
+    /** いまのコードが 2 回目のサインインのものなら、そのテナントの名前。 */
+    again: string;
   };
   person: { name: string; account: string; tenant: string } | null;
   run: RunView | null;
