@@ -1078,6 +1078,8 @@ def test_person_without_subscriptions_gets_one_through_a_request(
     expect(page.get_by_role("table", name="変わるところ")).to_contain_text("広報サイト")
     expect(page.get_by_text("承認を待っています")).to_be_visible(timeout=15_000)
     number = page.url.rsplit("/", 1)[1]
+    # 既存のサブスクリプションの準備は、基盤管理者がする。申請した人には、出さない。
+    expect(page.get_by_role("list", name="準備のコマンド")).to_have_count(0)
 
     # 基盤管理者が承認して、適用が終わると、自分のサブスクリプションとして出る。
     sign_in("tanaka")
@@ -1090,6 +1092,84 @@ def test_person_without_subscriptions_gets_one_through_a_request(
     card = _cards(page).filter(has_text="広報サイト")
     expect(card).to_contain_text("所有者")
     expect(card).to_contain_text("Online")
+
+
+EXISTING = {
+    "name": "press-site",
+    "display_name": "広報サイト",
+    "owner": "yamada@example.com",
+    "management_group": "online",
+    "subscription_id": "aaaaaaaa-0000-4000-8000-000000000009",
+    "budget": 20000,
+    "access": [
+        {
+            "principal_id": "44444444-4444-4444-8444-444444444444",
+            "principal_type": "User",
+            "role": "owner",
+        }
+    ],
+}
+
+
+@pytest.mark.req("FR-VND-02", "FR-PRT-06")
+@pytest.mark.browser_context_args(**PHONE)
+def test_administrator_prepares_an_existing_subscription_from_the_request(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """既存のサブスクリプションを使う払い出しは、承認の前に、準備が要る。文書を開いて、コマンドを
+    書き換えなくて済むように、申請の画面に、値を入れ終えたコマンドを出す。スマホでも読めて、
+    コピーできる。"""
+    platform_state("deployed")
+    sign_in("yamada")
+    page.goto("/")
+    sent = page.request.post(
+        "/api/requests",
+        headers=REQUEST_MARK,
+        data={
+            "kind": "subscription",
+            "landing_zone": "",
+            "value": EXISTING,
+            "reason": "広報サイトを、新しく作るため。",
+        },
+    )
+    assert sent.ok, sent.text()
+    number = sent.json()["id"]
+
+    sign_in("tanaka")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(f"/requests/{number}")
+    expect(page.get_by_text("承認の前に、サブスクリプションの準備をしてください")).to_be_visible()
+    commands = page.get_by_role("list", name="準備のコマンド").get_by_role("listitem")
+    expect(commands).to_have_count(2)
+    expect(commands.nth(0)).to_contain_text("最上位の管理グループの下に移す")
+    expect(commands.nth(0)).to_contain_text(
+        "az account management-group subscription add --name alz"
+        " --subscription aaaaaaaa-0000-4000-8000-000000000009"
+    )
+    expect(commands.nth(1)).to_contain_text("所有者にする")
+    expect(commands.nth(1)).to_contain_text("az identity show --name id-alz-cicd-vending")
+    expect(commands.nth(1)).to_contain_text(
+        "--role Owner --scope /subscriptions/aaaaaaaa-0000-4000-8000-000000000009"
+    )
+    expect(page.get_by_role("link", name="Azure Cloud Shell")).to_have_attribute(
+        "href", "https://shell.azure.com"
+    )
+    # 長いコマンドでも、横にはみ出さず、ボタンは、指で押せる。
+    assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
+    _assert_room_for_fingers(page)
+
+    page.get_by_role("button", name="コマンドを 2 つともコピー").tap()
+    expect(page.get_by_role("button", name="コピーしました")).to_be_visible()
+    copied = page.evaluate("navigator.clipboard.readText()")
+    assert copied.startswith("az account management-group subscription add --name alz ")
+    assert copied.count("\n") == 1 and "az role assignment create" in copied.split("\n")[1]
+
+    # 承認すると、準備の案内は消える。
+    expect(page.get_by_text("承認を待っています")).to_be_visible(timeout=15_000)
+    page.get_by_role("button", name="承認する").tap()
+    page.get_by_role("dialog").get_by_role("button", name="承認する").tap()
+    expect(page.get_by_text("Azure に適用しています")).to_be_visible(timeout=15_000)
+    expect(page.get_by_role("list", name="準備のコマンド")).to_have_count(0)
 
 
 @pytest.mark.req("FR-PRT-05", "FR-PRT-06")

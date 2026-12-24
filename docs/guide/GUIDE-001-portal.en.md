@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-21
-source_hash: "70fa3b5e6ebc"
+source_hash: "ac755ebb0041"
 ---
 
 # Using the portal
@@ -231,6 +231,7 @@ For a request that is not listed here, tell us through "Question".
   - If the object ID is not in Entra ID, or its type (user, group, service principal) is different, you are told before it is submitted.
   - If the same role was given to the same principal outside requests (in the Azure portal and so on), you are told before it is submitted. Remove that assignment, then submit again.
 - A landing zone that uses an existing subscription is approved after a platform administrator prepares it (moving it to the management group, and the vending permission).
+  Platform administrators see the commands for it, with the values filled in, on the request page.
   Even after the checks pass, the approval can take some time.
 
 ### Check progress

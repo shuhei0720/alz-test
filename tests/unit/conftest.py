@@ -326,6 +326,8 @@ class FakeGraph:
         }
         self.deleted: set[str] = set()
         """削除済みの項目の ID。"""
+        self.left: dict[str, dict[str, Any]] = {}
+        """削除済みの項目に残った、チームのグループとアプリの登録。ID => 種類、名前。"""
         self.agent_objects: dict[str, dict[str, Any]] = {}
         """エージェントの ID とブループリント。Graph のパス => 中身。"""
         self.requests: list[httpx.Request] = []
@@ -376,10 +378,24 @@ class FakeGraph:
             del self.applications[key]
             self.deleted.add(match[1])
             return httpx.Response(204)
-        if path == "/directory/deletedItems/microsoft.graph.application":
-            found = [{"id": item} for item in sorted(self.deleted)]
+        if match := re.fullmatch(r"/directory/deletedItems/microsoft\.graph\.(\w+)", path):
+            prefix = re.fullmatch(
+                r"startswith\(uniqueName,'([^']+)'\)", request.url.params["$filter"]
+            )
+            if prefix:
+                found = [
+                    {"id": key, "uniqueName": item["uniqueName"]}
+                    for key, item in sorted(self.left.items())
+                    if item["kind"] == match[1] and item["uniqueName"].startswith(prefix[1])
+                ]
+            else:
+                found = [{"id": item} for item in sorted(self.deleted)]
             return httpx.Response(200, json={"value": found})
         if match := re.fullmatch(r"/directory/deletedItems/([^/]+)", path):
+            if match[1] in self.left:
+                assert request.method == "DELETE"
+                del self.left[match[1]]
+                return httpx.Response(204)
             if match[1] not in self.deleted:
                 return missing
             if request.method == "DELETE":

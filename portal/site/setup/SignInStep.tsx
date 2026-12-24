@@ -18,13 +18,19 @@ const TEXT = defineText(
     copied: "写しました",
     open: "Microsoft の画面を開く",
     choose: "使うテナントを選んでください",
+    second: "もう一度、サインインしてください",
+    secondWhy: (tenant: string) =>
+      `サインインはできました。ただ、${tenant} は、このテナントに向けたサインイン（多要素認証など）を求めています。下の新しいコードで、同じアカウントで、もう一度サインインしてください。`,
     problems: {
       tenant:
         "このテナントに入れませんでした。テナントの名前が合っているか確かめて、もう一度サインインしてください。",
+      unknown:
+        "サインインはできました。ただ、使うテナントを決められませんでした。下の欄に、テナントの名前か ID を書いて、新しいコードを出してください。名前と ID は、Azure portal の「Microsoft Entra ID」の「概要」に出ています。",
       person:
         "作業を始めた人とは、別のアカウントです。始めた人のアカウントで、もう一度サインインしてください。",
     },
     problem: "サインインできませんでした",
+    undecided: "テナントを書いてください",
     again: "もう一度サインインする",
     other: "別のアカウントか、別のテナントを使う",
     tenant: "テナント（分かるときだけ）",
@@ -47,12 +53,18 @@ const TEXT = defineText(
     copied: "Copied",
     open: "Open the Microsoft page",
     choose: "Choose the tenant to use",
+    second: "Sign in once more",
+    secondWhy: (tenant: string) =>
+      `You are signed in. But ${tenant} asks for a sign-in made for this tenant (multifactor authentication, for example). Sign in once more with the same account, using the new code below.`,
     problems: {
       tenant: "Could not enter this tenant. Check that its name is correct, then sign in again.",
+      unknown:
+        "You are signed in. But the tenant to use could not be decided. Write the name or ID of the tenant in the field below, and get a new code. The name and the ID are shown in “Overview” of “Microsoft Entra ID” in the Azure portal.",
       person:
         "This is a different account from the one that started the work. Sign in again with the account that started it.",
     },
     problem: "Could not sign in",
+    undecided: "Write the tenant",
     again: "Sign in again",
     other: "Use another account or another tenant",
     tenant: "Tenant (only if you know it)",
@@ -105,10 +117,20 @@ export function SignInStep({ state }: { state: WorkState }) {
           </p>
         </>
       ) : signin.prompt ? (
-        <Code url={signin.prompt.url} code={signin.prompt.code} />
+        <>
+          {signin.again && (
+            <Callout title={text.second}>
+              <p>{text.secondWhy(signin.again)}</p>
+            </Callout>
+          )}
+          <Code url={signin.prompt.url} code={signin.prompt.code} />
+        </>
       ) : signin.problem ? (
         <div role="alert">
-          <Callout tone="danger" title={text.problem}>
+          <Callout
+            tone={signin.problem === "unknown" ? "warn" : "danger"}
+            title={signin.problem === "unknown" ? text.undecided : text.problem}
+          >
             <p>{text.problems[signin.problem]}</p>
           </Callout>
         </div>
@@ -116,7 +138,11 @@ export function SignInStep({ state }: { state: WorkState }) {
         <p role="status">{text.waiting}</p>
       )}
       {run?.state !== "running" && (
-        <Other busy={busy} onStart={(tenant) => send("signin", { tenant })} />
+        <Other
+          busy={busy}
+          open={signin.problem === "unknown"}
+          onStart={(tenant) => send("signin", { tenant })}
+        />
       )}
       {error && (
         <p role="alert" className="form__error">
@@ -158,7 +184,16 @@ function Code({ url, code }: { url: string; code: string }) {
   );
 }
 
-function Other({ busy, onStart }: { busy: boolean; onStart: (tenant: string) => Promise<void> }) {
+function Other({
+  busy,
+  open,
+  onStart,
+}: {
+  busy: boolean;
+  /** テナントを書いてもらうので、はじめから開いておく。 */
+  open: boolean;
+  onStart: (tenant: string) => Promise<void>;
+}) {
   const text = useText(TEXT);
   const [tenant, setTenant] = useState("");
   const start = (event: FormEvent) => {
@@ -166,7 +201,7 @@ function Other({ busy, onStart }: { busy: boolean; onStart: (tenant: string) => 
     void onStart(tenant);
   };
   return (
-    <details className="setup__other">
+    <details className="setup__other" open={open || undefined}>
       <summary>{text.other}</summary>
       <form className="form" onSubmit={start}>
         <label className="form__field">

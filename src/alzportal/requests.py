@@ -24,7 +24,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -130,6 +130,9 @@ class Request:
     """アカウントの作成の申請で、作った人を、チームに入れられたか。まだ作っていなければ None。"""
     stuck: str = ""
     """検査中か適用中のまま、進んでいない理由（`APPROVAL` か `LATE`）。進んでいれば、空。"""
+    prepare: str = ""
+    """既存のサブスクリプションを使う払い出しで、承認の前に、その所有者が実行するコマンド。
+    基盤管理者にだけ、承認の前の間だけ出す。要らなければ、空。"""
 
 
 class Progress(NamedTuple):
@@ -212,6 +215,7 @@ class Requests:
         deployed: Callable[[], bool] = lambda: False,
         estimate: Pricing | None = None,
         unknown: Callable[[list[str]], list[str]] = lambda upns: [],
+        sign_in_name: Callable[[Principal], str] = lambda who: who.email,
         accounts: Accounts | None = None,
         enroll: Callable[[Principal, str, Person], bool] = lambda who, team, person: False,
         landing_zones: Callable[[], Mapping[str, Mapping[str, Any]]] = dict,
@@ -235,6 +239,8 @@ class Requests:
         self._estimate_of = estimate
         self._unknown = unknown
         """サインインの名前のうち、テナントにいない人（teams.py の `unknown`）。"""
+        self._sign_in_name = sign_in_name
+        """この人の、テナントでのサインインの名前（teams.py の `sign_in_name`）。"""
         self._accounts = accounts
         self._enroll = enroll
         """作った人を、チームに入れる（teams.py の `enroll`）。"""
@@ -267,9 +273,11 @@ class Requests:
             return {"schema": self._forms.schema(kind), "value": {}}
         current = {} if kind.new else self._existing(kind, target)[0]
         value = self._forms.initial(kind, current)
-        if kind.new and kind.team and who and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", who.email):
+        if kind.new and kind.team and who:
             # 新しいチームの管理者は、まず、申請する人。
-            value["admins"] = [who.email]
+            name = self._sign_in_name(who)
+            if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", name):
+                value["admins"] = [name]
         schema = self._forms.schema(kind)
         if "networks" in kind.fields:
             # 大きさを選ぶところに、いまの空きを書き添える（FR-PRT-28）。
@@ -1323,7 +1331,21 @@ class Requests:
         row = self._row(number)
         if row is None or not (who.admin or row["WhoId"] == who.object_id):
             return None
-        return self._describe(row, detail=True)
+        found = self._describe(row, detail=True)
+        return replace(found, prepare=self._preparation(row, found.state)) if who.admin else found
+
+    def _preparation(self, row: Mapping[str, Any], state: str) -> str:
+        """既存のサブスクリプションを使う払い出しで、承認の前の準備のコマンド。要らなければ、空。
+
+        済んだかは、ここでは読まない（開くたびに、Azure と Entra ID を読むことになる）。
+        承認するときに確かめる（`_prepared`）。
+        """
+        if self._targets is None or row["Kind"] != "subscription":
+            return ""
+        if state not in (CHECKING, WAITING):
+            return ""
+        subscription = (json.loads(row.get("After") or "null") or {}).get("subscription_id")
+        return self._targets.preparation(subscription) if subscription else ""
 
     def _row(self, number: str) -> dict[str, Any] | None:
         return self._records.get(REQUEST, number) if _ID.fullmatch(number) else None
@@ -1657,12 +1679,12 @@ class Requests:
                 t(
                     "既存のサブスクリプションの準備が、済んでいません。"
                     + "。".join(missing)
-                    + "。手順は、文書 OPS-004 の「払い出す（既存のサブスクリプションを使う）」の"
-                    " 1 と 2 です。",
+                    + "。この画面の「承認の前に、サブスクリプションの準備をしてください」の"
+                    "コマンドを実行してから、もう一度、承認してください。",
                     "The existing subscription is not prepared. "
                     + ". ".join(missing)
-                    + '. The steps are 1 and 2 of "Vend (use an existing subscription)" in the '
-                    "document OPS-004.",
+                    + '. Run the commands under "Prepare the subscription before you approve" '
+                    "on this page, then approve again.",
                 )
             )
 

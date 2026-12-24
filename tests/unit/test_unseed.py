@@ -150,6 +150,35 @@ def test_assignments_of_our_custom_roles_are_removed_whoever_holds_them(
 
 
 @pytest.mark.req("FR-SET-05")
+def test_deleted_team_objects_are_purged_and_nothing_else(
+    platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, seeded, fake_graph
+) -> None:
+    """基盤の削除が消したチームのグループとアプリの登録は、30 日間「削除済み」に残る。
+
+    残ると、作り直した基盤が、同じ名前のアプリの登録を作れない。ほかの名前のものには、触らない。
+    """
+    fake_graph.left = {
+        "app": {
+            "kind": "application",
+            "uniqueName": naming.application_unique_name(platform, "sales-portal", "web"),
+        },
+        "group": {"kind": "group", "uniqueName": naming.team_group_name(platform, "sales-portal")},
+        "other": {"kind": "application", "uniqueName": "contoso-app"},
+    }
+
+    planned = unseed.run(platform, arm_writer, graph, apply=False)
+
+    assert {"/directory/deletedItems/app", "/directory/deletedItems/group"} <= {
+        change.path for change in planned.pending
+    }
+    assert set(fake_graph.left) == {"app", "group", "other"}
+
+    unseed.run(platform, arm_writer, graph, apply=True, sleep=_no_wait)
+
+    assert set(fake_graph.left) == {"other"}
+
+
+@pytest.mark.req("FR-SET-05")
 def test_app_registration_left_in_the_recycle_bin_is_purged(
     platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, seeded, fake_graph
 ) -> None:

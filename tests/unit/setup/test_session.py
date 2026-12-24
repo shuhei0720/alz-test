@@ -21,6 +21,7 @@ def start(repo: RepoPaths) -> Callable[..., PageSide]:
         page = PageSide(world)
         if signed_in:
             world.signed_in.set()
+            world.signed_in_again.set()
         world.work(page.key)
         page.until(lambda message: message["state"]["signin"]["prompt"] or signed_in)
         page.ask("hello", pem=world.pem, app_id=1, slug="alz-portal-sample")
@@ -84,6 +85,26 @@ def test_values_of_the_original_environment_are_not_offered(
     assert set(answers["subscriptions"].values()) == {""}
     assert answers["contacts"] == ["admin@contoso.onmicrosoft.com"]
     assert answers["user_domain"] == ""
+
+
+@pytest.mark.req("FR-SET-02")
+def test_personal_account_signs_in_once_more_and_is_not_offered_as_a_contact(
+    start: Callable[..., PageSide],
+) -> None:
+    """個人の Microsoft アカウント。2 回目のコードの理由を画面に渡し、通知先には勧めない。"""
+    page = start("personal", signed_in=False)
+    page.world.signed_in.set()
+    message = page.until(
+        lambda found: (found["state"]["signin"]["prompt"] or {}).get("code") == "SAMPLE456"
+    )
+    assert message["state"]["signin"]["again"] == "Contoso"
+    assert message["state"]["person"] is None
+
+    page.world.signed_in_again.set()
+    message = page.until(lambda found: found["state"]["person"])
+    assert message["state"]["person"]["account"] == "someone@outlook.example"
+    assert message["state"]["signin"]["again"] == ""
+    assert page.ask("options")["answers"]["contacts"] == []
 
 
 def test_existing_platform_in_the_tenant_is_shown(start: Callable[..., PageSide]) -> None:

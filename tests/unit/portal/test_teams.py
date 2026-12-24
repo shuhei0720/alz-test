@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,6 +26,7 @@ TAKAHASHI = Principal(
     "55555555-5555-4555-8555-555555555555", "高橋 健", "takahashi@example.com", False
 )
 NAKAMURA = "88888888-8888-4888-8888-888888888888"
+EXTERNAL = "yamada_outlook.example#EXT#@contoso.onmicrosoft.com"
 
 
 def _names(teams: Teams, who: Principal) -> list[str]:
@@ -104,6 +107,18 @@ def test_only_team_admins_and_platform_admins_change_members(
     teams.add(TANAKA, "recruit", NAKAMURA)
 
     assert NAKAMURA in graph.members["recruit"]
+
+
+@pytest.mark.req("FR-IAM-10")
+def test_sign_in_name_is_the_one_in_the_tenant(teams: Teams, graph: demo.DemoGraph) -> None:
+    """個人の Microsoft アカウントは、サインインのアドレスと、テナントでの名前が違う。"""
+    person = next(item for item in graph.people if item["id"] == YAMADA.object_id)
+    person["userPrincipalName"] = EXTERNAL
+
+    assert teams.sign_in_name(YAMADA) == EXTERNAL
+    # テナントで見つからなければ、サインインに使ったアドレスのまま。
+    stranger = replace(YAMADA, object_id="99999999-9999-4999-8999-999999999999")
+    assert teams.sign_in_name(stranger) == YAMADA.email
 
 
 def test_people_are_found_by_the_start_of_their_names(teams: Teams) -> None:

@@ -3,7 +3,7 @@ id: OPS-004
 title: Vending procedures
 status: approved
 updated: 2026-12-24
-source_hash: "510b9936f822"
+source_hash: "a84ed6aa31a0"
 ---
 
 # Vending procedures
@@ -27,7 +27,7 @@ Normally, users request in the portal and platform administrators approve in the
 | It stays at "Checks failed" | Read "Why it failed" under the failed check in the list of checks (if nothing is shown, open that check in GitHub and look at the log). If the content of the request is the cause, reject it with the reason. If it is a temporary failure (such as a 503 from Azure), rerun the check in GitHub |
 | It became "Apply failed" | The request screen shows what failed, why, and what to do next (it also arrives as a GitHub Issue). First press "Retry what failed". If the failure was temporary, it goes on from where it stopped and becomes "Done". If it fails at the same place again, read the reason, and if the content of the request is the cause, submit a corrected request for the same target and approve it. Even without a retry, when the daily scheduled run (03:37) succeeds, it is applied and becomes "Done" |
 | Approval shows "Could not merge the PR" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
-| A vending request that uses an existing subscription | Before approval, do steps 1 and 2 of "Vend (use an existing subscription)" below. If they are not done, the portal refuses the approval and tells what is not done (the management group, or the owner assignment). Do them, then press "Approve" again |
+| A vending request that uses an existing subscription | Before approval, run the two commands shown under "Prepare the subscription before you approve" on the request page in Azure Cloud Shell (the values are filled in; they are the same as steps 1 and 2 of "Vend (use an existing subscription)" below). If they are not done, the portal refuses the approval and tells what is not done (the management group, or the owner assignment). Do them, then press "Approve" again |
 
 Do not merge or close request PRs directly in GitHub. If you merge one, the portal's records do not show who approved it.
 If you close one, the portal treats it as rejected.
@@ -40,6 +40,10 @@ If you close one, the portal treats it as rejected.
 | In the last run of the workflow "Landing zone" on `main`, `bootstrap` succeeded (the vending identity exists) | Actions in GitHub |
 
 ## Vend (use an existing subscription)
+
+When you approve a request in the portal, you do not need to rewrite the commands of steps 1 and 2. The request page
+shows them with the values filled in (only to platform administrators, until the approval). Use the steps below when
+you open a PR without the portal, and when you want to check what the commands do.
 
 1. Check that the subscription is under the top-level management group (`<root_id>`).
    New subscriptions are placed there by default. If it is somewhere else, move it.
@@ -96,6 +100,10 @@ If you chose "Billing scope for new subscriptions" in the initial setup screens,
 
 After that, if `subscription_id` is left out of the definition file, a subscription named `<root_id>-<vending name>` is created.
 The steps are the same as 3 to 5 above.
+
+A newly created subscription gets its budget, and the notifications of that budget, two to three days after it is
+created. Azure does not allow a budget on a new subscription for up to 48 hours. The daily scheduled run creates it
+after those 48 hours, so there is nothing to do.
 
 ## Change
 
@@ -236,6 +244,7 @@ uv run pytest --live tests/spec/test_landing_zones.py --instance <name>    # jus
 | What happens | Cause and what to do |
 |:--|:--|
 | Placement (`placement`) keeps failing with `AuthorizationFailed` | The vending identity is not an owner of that subscription. Do step 2 above, and rerun the job |
+| A newly created landing zone has no budget | Azure does not allow a budget for 48 hours after creation. The daily scheduled run (the "Landing zone" workflow) adds it after that. If it is still missing after three days, look at the result of that run |
 | Subscription creation fails with `SubscriptionCountReachedLimit` | The account's limit on the number of subscriptions. Ask Azure support to raise it, or use an existing one |
 | A plan check fails with "deletion without permission" | The cancellation does not include the permission to delete. Step 2 of "Cancel" above |
 | The plan fails with `Resource not found` (`data.azapi_resource.exempted_assignment`) | The `assignment` of an exemption names an assignment that does not exist. Compare the management group and the name with the assignment ID |
@@ -250,6 +259,7 @@ uv run pytest --live tests/spec/test_landing_zones.py --instance <name>    # jus
 | A purchase plan check fails with "items that have been bought can neither be changed nor deleted" | An item that was bought was changed or deleted. Put it back. To buy more, add a new item |
 | The team plan fails with "some people are not in the tenant" | A UPN that is not in the tenant is written as a team administrator. Fix the spelling, or create the account first |
 | Creating an app registration keeps failing with "Another object with the same value for property uniqueName already exists" | An app registration that the platform created was deleted by hand in the Microsoft Entra admin center (it remains in the deleted items, and the same name cannot be created). In "App registrations" → "Deleted applications", permanently delete `<root_id>-app-<team>-<app>`, and rerun the job |
+| The apply of teams fails with 403 (`Authorization_RequestDenied`) on `DELETE …/directory/deletedItems/<ID>` | An app registration that an earlier platform deleted remains in the deleted items. When the platform is removed completely and built again, the directory identity is new and cannot delete what the earlier identity owned. Run seeding again and it deletes them (`uv run alzkit seed apply`). In a hurry, permanently delete it by hand as in the row above. Then rerun the job |
 | A team group that the platform created was deleted by hand in the Entra admin center | The next apply recreates it with the same name (the object ID is new). The next apply of the vending assigns the roles of the vending to the new group. The members do not come back, so the team admins add them again in the portal |
 | The apply of teams keeps failing with 403 (`Authorization_RequestDenied`) on `GET …/groups/<ID>` | A team group was deleted by hand, and the directory identity has no permission to read groups (`Group.ReadBasic.All`; an environment seeded before 2026-12-22). Run seeding again (`uv run alzkit seed apply`). The added permission takes about 30 minutes to take effect (30 to 35 minutes in the live environment). Wait, then rerun the job |
 | Team members cannot be changed in the portal (403) | The portal identity is not an owner of that team's group (the portal identity was recreated). The owner is set only when the group is created. In the Microsoft Entra admin center, add the portal identity (`id-<root_id>-portal`) as an owner of the group `<root_id>-team-<team>` |

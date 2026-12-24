@@ -942,17 +942,27 @@ def purchase_name(platform: Platform, landing_zone: str, name: str) -> str:
     return f"{platform.root_id}-{landing_zone}-{name}"
 
 
+def team_group_prefix(platform: Platform) -> str:
+    """チームのグループの名前の頭（modules/config の team_group_prefix と同じ）。"""
+    return f"{platform.root_id}-team-"
+
+
 def team_group_name(platform: Platform, team: str) -> str:
     """チームの Entra ID のセキュリティグループの名前。
 
     表示名、メールの別名、一意の名前（uniqueName）に使う。
     """
-    return f"{platform.root_id}-team-{team}"
+    return f"{team_group_prefix(platform)}{team}"
+
+
+def application_prefix(platform: Platform) -> str:
+    """チームのアプリの登録の、一意の名前の頭（modules/config の application_name_prefix）。"""
+    return f"{platform.root_id}-app-"
 
 
 def application_unique_name(platform: Platform, team: str, name: str) -> str:
     """チームのアプリの登録の、一意の名前（uniqueName）。Entra ID で、アプリを指すのに使う。"""
-    return f"{platform.root_id}-app-{team}-{name}"
+    return f"{application_prefix(platform)}{team}-{name}"
 
 
 def application_credential(platform: Platform, credential: Mapping[str, Any]) -> dict[str, str]:

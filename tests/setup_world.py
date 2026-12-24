@@ -25,6 +25,7 @@ from urllib.parse import parse_qs
 
 import httpx
 from azure.core.credentials import AccessToken
+from azure.identity import AuthenticationRequiredError
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
@@ -37,7 +38,7 @@ from alzportal import github
 from alzsetup.channel import FILE, Channel
 from alzsetup.repository import Hub
 from alzsetup.session import Services, Session, serve
-from alzsetup.signin import SignIn
+from alzsetup.signin import ANY_TENANT, SignIn
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page, Route
@@ -51,6 +52,17 @@ PERSON = {
     "displayName": "見本 管理者",
     "userPrincipalName": "admin@contoso.onmicrosoft.com",
 }
+PERSONAL = {
+    "id": PERSON["id"],
+    "displayName": "見本 個人",
+    "userPrincipalName": "someone_outlook.example#EXT#@contoso.onmicrosoft.com",
+    "mail": None,
+    "otherMails": ["someone@outlook.example"],
+}
+"""個人の Microsoft アカウントで作ったテナントの、最初の人。"""
+PERSONAL_TENANT = "99999999-8888-4777-8666-555555555555"
+"""個人の Microsoft アカウントが、テナントを決めずにサインインしたときに入る所。"""
+PERSONAL_CASES = ("personal", "lost")
 REPOSITORY = GitHubRepository(
     owner="contoso-sample", owner_id=4242, repository="alz-platform", repository_id=987654
 )
@@ -105,10 +117,14 @@ class World:
         - protected: リポジトリの `main` が、保護されている
         - refused: 選んだ請求先で、ロールを割り当てられない
         - tenants: アカウントで、2 つのテナントに入れる
+        - personal: 個人の Microsoft アカウント。テナントに向けて、もう一度サインインが要る
+        - lost: 個人の Microsoft アカウントで、入れるテナントの一覧も読めない
         """
         self.repo, self.pace, self.case = repo, pace, case
         self.signed_in = threading.Event()
         """本人が、Microsoft の画面にコードを入れた。"""
+        self.signed_in_again = threading.Event()
+        """本人が、テナントに向けた 2 回目のコードを入れた。"""
         self.installed = self.merged = False
         self.app = ""
         """ブラウザーで最後に作った GitHub App の名前。"""
@@ -214,14 +230,14 @@ class World:
         path = request.url.path
         if request.url.host == "graph.microsoft.com":
             if path.endswith("/me"):
-                return httpx.Response(200, json=PERSON)
+                return httpx.Response(200, json=PERSONAL if self.case in PERSONAL_CASES else PERSON)
             domain = {"name": "contoso.onmicrosoft.com", "isDefault": True, "capabilities": "Email"}
             return _list([{"verifiedDomains": [domain]}])
         if request.method in ("PUT", "DELETE"):
             return httpx.Response(200, json={})
         if path == "/tenants":
             found = {TENANT: "Contoso", OTHER_TENANT: "Fabrikam"}
-            count = 2 if self.case == "tenants" else 1
+            count = {"tenants": 2, "lost": 0}.get(self.case, 1)
             return _list(
                 [
                     {"tenantId": key, "displayName": name}
@@ -459,22 +475,36 @@ class World:
 
     def _device(self, route: Route) -> None:
         """Microsoft の、コードを入れる画面の代わり。開いたら、サインインしたことにする。"""
-        self.signed_in.set()
+        (self.signed_in_again if self.signed_in.is_set() else self.signed_in).set()
         _screen(route, "Microsoft Azure CLI", "Signed in", "#")
 
 
 class FakeCredential:
-    """デバイス コード フローの代わり。`World.signed_in` になるまで待つ。"""
+    """デバイス コード フローの代わり。`World.signed_in` になるまで待つ。
 
-    def __init__(self, world: World, *, prompt_callback: Callable[..., None], **_: Any) -> None:
+    個人の Microsoft アカウント（`PERSONAL_CASES`）は、テナントを決めずにサインインすると、
+    別のテナントに入り、使うテナントのトークンを取れない。テナントに向けたサインインなら、取れる。
+    """
+
+    def __init__(
+        self, world: World, *, tenant_id: str, prompt_callback: Callable[..., None], **_: Any
+    ) -> None:
         self._world, self._show = world, prompt_callback
+        self._personal = world.case in PERSONAL_CASES
+        self._open = tenant_id == ANY_TENANT
+        """テナントを決めずにした、サインイン。"""
 
     def authenticate(self, **_: Any) -> SimpleNamespace:
-        self._show(DEVICE_URL, "SAMPLE123", datetime.now(UTC) + timedelta(minutes=15))
-        self._world.signed_in.wait()
-        return SimpleNamespace(tenant_id=TENANT)
+        again = self._personal and not self._open
+        code = "SAMPLE456" if again else "SAMPLE123"
+        self._show(DEVICE_URL, code, datetime.now(UTC) + timedelta(minutes=15))
+        (self._world.signed_in_again if again else self._world.signed_in).wait()
+        entered = PERSONAL_TENANT if self._personal and self._open else TENANT
+        return SimpleNamespace(tenant_id=entered)
 
-    def get_token(self, *_: str, **__: Any) -> AccessToken:
+    def get_token(self, *scopes: str, tenant_id: str = "", **_: Any) -> AccessToken:
+        if self._personal and self._open and tenant_id:
+            raise AuthenticationRequiredError(scopes)
         return AccessToken("sample", 2**62)
 
 

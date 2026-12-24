@@ -213,8 +213,19 @@ def test_agent_project_reads_only_this_subscription(
 
 @pytest.mark.req("FR-VND-03")
 def test_budget_notifies_the_owner(arm: ArmClient, definition: dict, zone: dict[str, Any]) -> None:
-    """予算は責任者に知らせる。月末の見込みと、実際の費用の両方を見る。"""
-    properties = arm.get(zone["budget_id"], BUDGET_API)["properties"]
+    """予算は責任者に知らせる。月末の見込みと、実際の費用の両方を見る。
+
+    新しく作ったサブスクリプションには、作ってから 48 時間たった後の適用で付く。Azure が、それまで
+    予算を作らせず、読ませないこともあるため（stacks/landing-zones/main.tf の budget_wait）。
+    """
+    try:
+        properties = arm.get(zone["budget_id"], BUDGET_API)["properties"]
+    except ArmError as error:
+        if "subscription_id" in definition or not 400 <= error.status_code < 500:
+            raise
+        pytest.skip(
+            "新しく作ったサブスクリプションの予算は、作ってから 48 時間たった後の適用で付く"
+        )
 
     assert properties["amount"] == definition["budget"]
     assert properties["timeGrain"] == "Monthly"

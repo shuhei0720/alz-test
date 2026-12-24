@@ -283,6 +283,41 @@ def test_person_chooses_the_tenant(page: Page, site: str) -> None:
     expect(page.get_by_text("Fabrikam にサインインしています")).to_be_visible(timeout=30_000)
 
 
+@pytest.mark.req("FR-SET-02")
+def test_personal_account_is_told_why_it_signs_in_twice(page: Page, site: str) -> None:
+    """個人の Microsoft アカウント。テナントに向けた 2 回目のコードに、理由を添える。"""
+    _open(page, site, "personal")
+    _connect_repository(page)
+    _sign_in(page)
+    again = page.get_by_text("もう一度、サインインしてください")
+    expect(again).to_be_visible(timeout=30_000)
+    expect(page.get_by_text("Contoso は、このテナントに向けたサインイン")).to_be_visible()
+    expect(page.get_by_text("SAMPLE456")).to_be_visible()
+    with page.expect_popup():
+        page.get_by_role("link", name="Microsoft の画面を開く").click()
+    signed_in = page.get_by_text("見本 個人（someone@outlook.example）で、Contoso にサインイン")
+    expect(signed_in).to_be_visible(timeout=30_000)
+    expect(again).to_be_hidden()
+    # 届かないユーザー名（…#EXT#…）も、申し込みのときのアドレスも、通知先に入れない。
+    expect(page.get_by_label("通知先のメールアドレス")).to_have_value("", timeout=30_000)
+
+
+@pytest.mark.req("FR-SET-02")
+def test_person_writes_the_tenant_when_it_cannot_be_decided(page: Page, site: str) -> None:
+    _open(page, site, "lost")
+    _connect_repository(page)
+    _sign_in(page)
+    told = page.get_by_role("alert").filter(has_text="使うテナントを決められませんでした")
+    expect(told).to_be_visible(timeout=30_000)
+    # テナントを書く欄は、はじめから開いている。
+    page.get_by_label("テナント（分かるときだけ）").fill("contoso.onmicrosoft.com")
+    page.get_by_role("button", name="新しいコードを出す").click()
+    expect(page.get_by_text("SAMPLE456")).to_be_visible(timeout=30_000)
+    with page.expect_popup():
+        page.get_by_role("link", name="Microsoft の画面を開く").click()
+    expect(page.get_by_text("にサインインしています")).to_be_visible(timeout=30_000)
+
+
 @pytest.mark.req("FR-SET-02", "FR-PRT-19")
 def test_setup_speaks_english_on_a_phone(page: Page, site: str) -> None:
     page.set_viewport_size({"width": 390, "height": 800})

@@ -92,6 +92,21 @@ const TEXT = defineText(
     waitingAdmin:
       "検査に通りました。変わるところと理由を確かめて、承認するか、差し戻してください。承認すると、すぐに適用が始まります。",
     waitingUser: "検査に通りました。基盤管理者が承認すると、適用が始まります。",
+    prepareTitle: "承認の前に、サブスクリプションの準備をしてください",
+    prepareWhy:
+      "この申請は、すでにあるサブスクリプションを使います。承認の前に、そのサブスクリプションの所有者が、下のコマンドを 1 回実行してください。値は、入れてあります。",
+    prepareMove: "サブスクリプションを、基盤の最上位の管理グループの下に移す",
+    prepareOwner:
+      "払い出しの ID を、そのサブスクリプションの所有者にする（払い出しが、中にリソースを作るため）",
+    prepareCommand: "準備のコマンド",
+    prepareWhere: "実行する場所: ",
+    prepareShell: "Azure Cloud Shell",
+    prepareWhereEnd: "（Azure ポータルの上の「>_」と同じ）に、貼り付けます。",
+    prepareAfter:
+      "済んでいないまま「承認する」を押すと、済んでいないものを知らせて、承認を断ります。移した直後は、反映に数分かかります。もう済んでいれば、実行しなくて構いません。",
+    prepareCopy: "コマンドを 2 つともコピー",
+    prepareCopied: "コピーしました",
+    prepareCopyFailed: "コピーできませんでした。上のコマンドを選んで、コピーしてください。",
     applyingEntra: "Entra ID に適用しています",
     applyingAzure: "Azure に適用しています",
     approved: (who: string) => `${who} が承認しました。`,
@@ -201,6 +216,21 @@ const TEXT = defineText(
     waitingAdmin:
       "The checks passed. Check the changes and the reason, then approve or reject. When you approve, applying starts right away.",
     waitingUser: "The checks passed. Applying starts when a platform administrator approves.",
+    prepareTitle: "Prepare the subscription before you approve",
+    prepareWhy:
+      "This request uses a subscription that already exists. Before you approve, an owner of that subscription runs the commands below once. The values are already filled in.",
+    prepareMove: "Move the subscription under the top-level management group of the platform",
+    prepareOwner:
+      "Make the vending identity an Owner of the subscription (vending creates resources in it)",
+    prepareCommand: "Commands to prepare",
+    prepareWhere: "Where to run them: paste them into ",
+    prepareShell: "Azure Cloud Shell",
+    prepareWhereEnd: " (the same as “>_” at the top of the Azure portal).",
+    prepareAfter:
+      "If you press “Approve” before this is done, the portal tells you what is missing and refuses. Right after a move, it takes a few minutes to show. If it is already done, you do not need to run them.",
+    prepareCopy: "Copy both commands",
+    prepareCopied: "Copied",
+    prepareCopyFailed: "Could not copy. Select the commands above and copy them.",
     applyingEntra: "Applying to Entra ID",
     applyingAzure: "Applying to Azure",
     approved: (who: string) => `${who} approved it. `,
@@ -556,6 +586,7 @@ export function RequestDetail({ session }: { session: Session }) {
               onChanged={changed}
             />
           )}
+          {item.prepare && <Preparation commands={item.prepare} />}
           <Actions item={item} admin={session.user.admin} onChanged={changed} />
         </div>
       </article>
@@ -821,6 +852,53 @@ function Guide({
 
 /** アカウントの作成の申請で、書き分ける状態。差し戻し、取り下げは、ほかの申請と同じ。 */
 /** 払い出しのパイプラインの適用が失敗した申請の、次にすること（基盤管理者に出す）。 */
+/** 既存のサブスクリプションを使う払い出しの、承認の前の準備。コマンドは、サーバーが値を入れて返す。 */
+function Preparation({ commands }: { commands: string }) {
+  const text = useText(TEXT);
+  const [copied, setCopied] = useState<"" | "yes" | "failed">("");
+  // 1 行目が、管理グループへ移すコマンド。2 行目が、所有者を割り当てるコマンド。
+  const [move, owner] = commands.split("\n");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(commands);
+      setCopied("yes");
+    } catch {
+      // ブラウザーが、クリップボードへの書き込みを断った。
+      setCopied("failed");
+    }
+  };
+  return (
+    <Callout tone="warn" title={text.prepareTitle}>
+      <p>{text.prepareWhy}</p>
+      <ol className="commands" aria-label={text.prepareCommand}>
+        <li className="commands__step">
+          {text.prepareMove}
+          <pre className="command">{move}</pre>
+        </li>
+        <li className="commands__step">
+          {text.prepareOwner}
+          <pre className="command">{owner}</pre>
+        </li>
+      </ol>
+      <p>
+        <button type="button" className="button button--ghost" onClick={copy}>
+          <Copy size={15} aria-hidden="true" />
+          {copied === "yes" ? text.prepareCopied : text.prepareCopy}
+        </button>
+      </p>
+      {copied === "failed" && <p role="alert">{text.prepareCopyFailed}</p>}
+      <p>
+        {text.prepareWhere}
+        <a href="https://shell.azure.com" target="_blank" rel="noreferrer">
+          {text.prepareShell}
+        </a>
+        {text.prepareWhereEnd}
+      </p>
+      <p>{text.prepareAfter}</p>
+    </Callout>
+  );
+}
+
 function ApplyFailed({
   item,
   onChanged,

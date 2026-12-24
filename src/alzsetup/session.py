@@ -93,6 +93,7 @@ class Session:
     def state(self) -> dict[str, Any]:
         sign_in = self.services.sign_in
         prompt, person, tenant = sign_in.prompt, sign_in.person, sign_in.tenant
+        second = sign_in.second
         return {
             "connected": self.services.hub.ready,
             "run_url": self.services.run_url,
@@ -102,6 +103,8 @@ class Session:
                 and {"url": prompt.url, "code": prompt.code, "expires": prompt.expires.isoformat()},
                 "tenants": [asdict(item) for item in sign_in.choices],
                 "problem": sign_in.problem,
+                # 2 回目のコードを出している、テナントの名前。
+                "again": (second.name or second.id) if second else "",
             },
             "person": person
             and tenant
@@ -180,7 +183,7 @@ class Session:
             found |= {
                 "subscriptions": dict.fromkeys(settings.ROLES, ""),
                 "regions": [{"name": first, "address_space": "10.10.0.0/16"}],
-                "contacts": [person.account] if "@" in person.account else [],
+                "contacts": [person.contact] if "@" in person.contact else [],
                 "user_domain": "",
             }
         return {

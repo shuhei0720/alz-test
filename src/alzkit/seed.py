@@ -501,6 +501,10 @@ def portal_vault(platform: Platform) -> Resource:
     )
 
 
+# 消したアプリの登録が、30 日間残るところ（Microsoft Graph）。
+DELETED_APPLICATIONS = "/directory/deletedItems/microsoft.graph.application"
+
+
 def deleted_vault_path(platform: Platform) -> str:
     """消してから 7 日の間、削除済みとして残っているキーコンテナー。"""
     control, portal = naming.control_plane(platform), naming.portal(platform)
@@ -1311,6 +1315,31 @@ class Seeder:
         if found and self._apply:
             self._graph.patch(AUTHORIZATION_POLICY_PATH, AUTHORIZATION_POLICY)
 
+    def deleted_applications(self, platform: Platform) -> None:
+        """チームのアプリの登録のうち、「削除済みの項目」に残ったものを、完全に消す。
+
+        消したアプリの登録は、30 日間「削除済みの項目」に残り、その間は同じ名前で作れない。entra
+        スタックは、作る前にそれを消すが、消せるのは、directory の ID が所有者のものだけ。基盤を
+        全部消して作り直すと、ID は新しくなり、前の ID のものを消せずに、apply が 403 で止まる
+        （実環境で確認）。
+
+        だれが消したものかは、分けない。削除済みの項目は、所有者を読めない（いつも空で返る。実環境で
+        確認）。なくなるのは、30 日の間は戻せることだけで、基盤は、戻す操作を使わない。
+        """
+        found = self._graph.list(
+            DELETED_APPLICATIONS,
+            **{
+                "$filter": f"startswith(uniqueName,'{naming.application_prefix(platform)}')",
+                "$select": "id,uniqueName",
+            },
+        )
+        for item in found:
+            path = f"/directory/deletedItems/{item['id']}"
+            title = f"削除済みの項目に残った、アプリの登録 {item['uniqueName']}"
+            self.result.add(Change(DELETE, title, path))
+            if self._apply:
+                self._graph.delete(path)
+
     def pending(self, title: str) -> None:
         """前のリソースがまだないので、中身を決められないもの。plan でだけ起こる。"""
         self.result.add(Change(PENDING, title, ""))
@@ -1484,6 +1513,7 @@ def run(
     seeder.agents(platform)
 
     seeder.tenant_defaults()
+    seeder.deleted_applications(platform)
     for name, permissions in GRAPH_PERMISSIONS.items():
         seeder.graph_permissions(name, principal_ids.get(name), permissions)
     seeder.graph_permissions(
