@@ -11,26 +11,18 @@ regions:
     role: primary
     short_name: jpe
     address_space: 10.10.0.0/16
-  japanwest:
-    role: secondary
-    short_name: jpw
-    address_space: 10.20.0.0/16
-reservations:
-- name: onprem-sample
-  prefix: 10.10.252.0/22
-  description: 見本。事業所で使っている範囲（検証用）
 custom_dns_suffixes:
 - internal
 budgets:
+  control_plane: 5000
   management: 3000
   connectivity: 5000
   security: 1000
-  control_plane: 5000
 contacts:
   security:
-  - platform@contoso.onmicrosoft.com
+  - shuhei@testcojp596.onmicrosoft.com
   platform_alerts:
-  - platform@contoso.onmicrosoft.com
+  - shuhei@testcojp596.onmicrosoft.com
 notifications:
   frequency: weekly
   email: true

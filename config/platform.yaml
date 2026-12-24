@@ -1,35 +1,23 @@
-# 基盤全体の入力のうち、種まきで決めるもの。項目の意味と制約は schemas/platform.schema.json にある。
-# ここを変えたら、種まき（uv run alzkit seed apply）をやり直す（docs/operations/OPS-001-initial-setup.md）。
-# 運用で変える設定（リージョン、予算、通知先、共通タグ、アドレスの予約、プロファイルと切り替え項目）は、config/settings.yaml にある。
+# 基盤全体の入力のうち、種まきで決めるもの。初期設定の画面で書いた。
+# 項目の意味と制約は schemas/platform.schema.json にある。
+# ここを変えたら、種まき（uv run alzkit seed apply）をやり直す。
+# 手順: docs/operations/OPS-001-initial-setup.md
+# 運用で変える設定（リージョン、予算、通知先など）は、config/settings.yaml にある。
 # 検証: uv run alzkit validate --strict
 #
-# このリポジトリは公開している。ここに書いた ID は誰でも読める。
+# リポジトリを公開しているなら、ここに書いた ID は誰でも読める。
 
 root_id: alz
 root_display_name: Azure Landing Zones
-tenant_id: 00000000-0000-4000-8000-000000000001
-
-# ポータルの申請で作る、利用者のアカウントのドメイン（サインインの名前の @ のあと）。
-# 省略すると、アカウントの作成の申請は出せない。変えても、種まきは要らない。
-user_domain: contoso.onmicrosoft.com
-
-# identity（ID 用。ドメインコントローラーなどを置く）は、置くものがなければ省略できる。
-# この環境では省略し、その分のサブスクリプションを払い出しに回している。
+tenant_id: d6dbddb8-cd0c-4335-baa7-12ad416687d9
 subscriptions:
-  management: 00000000-0000-4000-8000-000000000002
-  connectivity: 00000000-0000-4000-8000-000000000003
-  security: 00000000-0000-4000-8000-000000000004
-
-# 常設部分（ポータル、state、CI 用の ID）を置くサブスクリプション。
-# 管理グループ階層の外に置く。基盤を削除しても残る。
+  management: 5f1b809c-f59f-4489-8211-4bef16a0463a
+  connectivity: bfda36ec-1aed-4b0c-a907-4d4809c63888
+  security: 0ed31f59-fa75-43d3-abe7-6a78d4bb2e84
 control_plane:
-  subscription_id: 00000000-0000-4000-8000-000000000005
-
-# このリポジトリ。CI 用の ID は、ここに書いたリポジトリの GitHub Actions だけを信頼する。
-# ID は https://api.github.com/repos/<owner>/<repository> の id と owner.id。
-# 組織のリポジトリなら、owner_type: Organization を足す（同じ場所の owner.type。省略すると User）。
+  subscription_id: 16f2437f-af14-436d-837d-a927ad1b43e9
 github:
   owner: shuhei0720
   owner_id: 155175491
-  repository: alz-platform
-  repository_id: 1500841674
+  repository: alz-test
+  repository_id: 1509468653
