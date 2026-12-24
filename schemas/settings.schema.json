@@ -13,10 +13,10 @@
   "properties": {
     "regions": {
       "title": "リージョン",
-      "description": "名前は、Azure のリージョン名（例: japaneast）。役割が primary のリージョンを、ちょうど 1 つにする。主リージョンと、その短縮名は、種まきの後は変えられない。デプロイ済みのリージョンの、短縮名とアドレス空間も、変えられない。デプロイ済みの基盤からは、リージョンを外せない（基盤の削除が要る）。",
+      "description": "名前は、Azure のリージョン名（例: japaneast）。書けるのは、デプロイと削除を実物で確かめた組だけ（主リージョンと、その相手）。役割が primary のリージョンを、ちょうど 1 つにする。主リージョンと、その短縮名は、種まきの後は変えられない。デプロイ済みのリージョンの、短縮名とアドレス空間も、変えられない。デプロイ済みの基盤からは、リージョンを外せない（基盤の削除が要る）。",
       "x-en": {
         "title": "Regions",
-        "description": "Names are Azure region names (example: japaneast). Exactly one region has the role primary. The primary region and its short name cannot be changed after seeding. The short name and address space of a deployed region cannot be changed either. Regions cannot be removed from the deployed platform (the platform must be destroyed first)."
+        "description": "Names are Azure region names (example: japaneast). Only the pairs where deployment and removal have been verified can be used (a primary region and its partner). Exactly one region has the role primary. The primary region and its short name cannot be changed after seeding. The short name and address space of a deployed region cannot be changed either. Regions cannot be removed from the deployed platform (the platform must be destroyed first)."
       },
       "type": "object",
       "minProperties": 1,

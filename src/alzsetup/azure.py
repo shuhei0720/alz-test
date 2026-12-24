@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from alzkit import config
 from alzkit.arm import ArmClient, ArmError, ArmWriter
 from alzkit.graph import GraphClient
 from alzkit.seed import BILLING_API
@@ -181,25 +182,31 @@ def subscriptions(arm: ArmClient) -> list[dict[str, str]]:
 
 
 def regions(arm: ArmClient, subscription_id: str, known: set[str]) -> list[dict[str, Any]]:
-    """選べるリージョンと、その組になるリージョン（`paired`）。`known` は、短縮名のあるもの。
+    """選べるリージョンと、2 つ目にできるリージョン（`paired`）。`known` は、短縮名のあるもの。
 
+    選べるのは、デプロイと削除を、実物で確かめた組だけ（config.VERIFIED_REGIONS）。
     `primary` は、主リージョンにできるもの。常設部分のストレージ（GZRS）が、可用性ゾーンと、
-    組になるリージョンの両方に写しを置くので、どちらもあるリージョンに限る。
+    組になるリージョンの両方に写しを置くので、このサブスクリプションで、どちらも使えるものに限る。
     """
+    verified = config.VERIFIED_REGIONS
     found = {
         item["name"]: item
         for item in arm.list(f"/subscriptions/{subscription_id}/locations", SUBSCRIPTION_API)
-        if item["name"] in known and item.get("metadata", {}).get("regionType") == "Physical"
+        if item["name"] in known
+        and item["name"] in {*verified, *verified.values()}
+        and item.get("metadata", {}).get("regionType") == "Physical"
     }
     result = []
     for name, item in found.items():
         pairs = [pair["name"] for pair in item["metadata"].get("pairedRegion", [])]
+        paired = verified.get(name, "")
         result.append(
             {
                 "name": name,
                 "display_name": item["displayName"],
-                "paired": next((pair for pair in pairs if pair in found), ""),
-                "primary": bool(pairs and item.get("availabilityZoneMappings")),
+                "paired": paired if paired in found else "",
+                "primary": name in verified
+                and bool(pairs and item.get("availabilityZoneMappings")),
             }
         )
     return sorted(result, key=lambda item: item["display_name"])

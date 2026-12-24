@@ -49,6 +49,14 @@ def read_toggle_definitions(schemas_dir: Path) -> dict[str, Any]:
     return schema["properties"]
 
 
+# 選べるリージョン（主リージョン → 2 つ目にできるリージョン）。
+# ここに書くのは、初期設定、基盤のデプロイ、削除を、実物で通した組だけ。
+# Azure が断る理由（提供していないサービス、ゾーンの制限）は、リージョンごとに違い、
+# plan では分からない。
+# 足すときは、その組で通してから（MAINTAINING.md）。
+VERIFIED_REGIONS: Mapping[str, str] = {"japaneast": "japanwest"}
+
+
 @dataclass(frozen=True)
 class Region:
     name: str

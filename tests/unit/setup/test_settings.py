@@ -99,8 +99,11 @@ def test_faults_outside_the_form_name_the_file(source, answers, tmp_path):
 
 
 @pytest.mark.req("FR-SET-02")
-def test_primary_region_is_fixed_once_seeded(scratch_repo, answers, tmp_path):
+def test_primary_region_is_fixed_once_seeded(scratch_repo, answers, tmp_path, monkeypatch):
     """常設部分がもうあれば、主リージョンの変更を、始める前に断る。片付けた後なら、変えられる。"""
+    monkeypatch.setattr(
+        config, "VERIFIED_REGIONS", {"japaneast": "japanwest", "koreacentral": "koreasouth"}
+    )
     original = config.load(scratch_repo.config)
     primary = original.primary_region
     (scratch_repo.config / config.SEED_FILE).write_text(
@@ -167,14 +170,61 @@ def test_same_subscription_for_two_roles_is_refused(source, answers, tmp_path):
 
 
 @pytest.mark.req("FR-SET-02")
-def test_every_region_can_be_chosen(source, answers, tmp_path):
-    """表にあるどのリージョンも、そのまま短縮名に使える。"""
+def test_every_verified_region_can_be_chosen(source, answers, tmp_path):
+    """選べる組は、どれも、初期設定の検査を通る。種まきの記録（短縮名）を書いた後も通る。"""
+    codes = dns.region_codes(source.config)
+    for index, (primary, secondary) in enumerate(config.VERIFIED_REGIONS.items()):
+        for count, names in enumerate(([primary], [primary, secondary])):
+            given = answers(
+                regions=[
+                    {"name": name, "address_space": f"10.{10 * (at + 1)}.0.0/16"}
+                    for at, name in enumerate(names)
+                ]
+            )
+            paths, _ = settings.write(source, _edited(source, given), tmp_path / f"{index}-{count}")
+            assert settings.check(paths, given) == [], names
+            seed = {
+                "region": primary,
+                "region_short_name": codes[primary],
+                "plan_client_id": TENANT,
+            }
+            (paths.config / config.SEED_FILE).write_text(yaml.safe_dump(seed), "utf-8")
+            assert settings.check(paths, given) == [], names
+
+
+@pytest.mark.req("FR-SET-02")
+def test_other_regions_are_refused_before_anything_is_created(source, answers, tmp_path):
+    """確かめていないリージョンと、組でない 2 つ目は、入力欄を示して断る。"""
+    for at, regions in enumerate(
+        (
+            [("westeurope", "10.10.0.0/16")],
+            [("japaneast", "10.10.0.0/16"), ("koreacentral", "10.20.0.0/16")],
+        )
+    ):
+        given = answers(regions=[{"name": name, "address_space": space} for name, space in regions])
+        paths, _ = settings.write(source, _edited(source, given), tmp_path / str(at))
+        assert [fault.field for fault in settings.check(paths, given)] == [f"regions.{at}.name"]
+
+
+def test_region_short_names_fit_every_place_they_are_written(source):
+    """表の短縮名は、どれも、設定と、種まきの記録の、両方の形に合う。重なりもない。
+
+    選べるリージョンを足すときに、短縮名の形で止まらないようにする。
+    """
+    import json
+    import re
+
     codes = dns.region_codes(source.config)
     assert len(set(codes.values())) == len(codes)
-    for index, name in enumerate(codes):
-        given = answers(regions=[{"name": name, "address_space": "10.10.0.0/16"}])
-        paths, _ = settings.write(source, _edited(source, given), tmp_path / str(index))
-        assert settings.check(paths, given) == [], name
+    settings_schema = json.loads((source.schemas / "settings.schema.json").read_text("utf-8"))
+    seed_schema = json.loads((source.schemas / "seed.schema.json").read_text("utf-8"))
+    patterns = (
+        settings_schema["$defs"]["region"]["properties"]["short_name"]["pattern"],
+        seed_schema["properties"]["region_short_name"]["pattern"],
+    )
+    for pattern in patterns:
+        assert [code for code in codes.values() if not re.fullmatch(pattern[1:-1], code)] == []
+    assert set(config.VERIFIED_REGIONS) | set(config.VERIFIED_REGIONS.values()) <= set(codes)
 
 
 @pytest.mark.req("FR-SET-02")

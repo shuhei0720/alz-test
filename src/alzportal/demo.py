@@ -1196,11 +1196,13 @@ class DemoGitHub:
         """PR の検査を、失敗させる。"""
         self.apply_fails = False
         """払い出しの適用を、失敗させる。"""
+        self.deploy_fails = False
+        """これから起動する基盤のデプロイを、途中（接続の適用）で失敗させる。"""
         self.reset_runs()
 
     def reset_runs(self) -> None:
         """基盤のパイプラインの履歴と、リポジトリの中身を、はじめの状態に戻す。"""
-        self.vending = self.checks_fail = self.apply_fails = False
+        self.vending = self.checks_fail = self.apply_fails = self.deploy_fails = False
         self.files = {
             f"{_LANDING_ZONES}{name}.yaml": yaml.safe_dump(definition, allow_unicode=True)
             for name, definition in LANDING_ZONES.items()
@@ -1422,6 +1424,19 @@ class DemoGitHub:
         """失敗した検査の注釈。GitHub が、失敗したステップに必ず付けるものと、パイプラインが
         書いた落ちた理由（alzkit.annotations）。静的検査には、理由を書いていない（ログを見る）。"""
         exit_code = {"annotation_level": "failure", "title": "", "message": _EXIT_CODE}
+        if any(run["id"] == check_id // _JOBS_PER_RUN for run in self.runs):
+            # 基盤のパイプラインのジョブ。失敗するのは、接続の適用だけ（FAILING_JOB）。
+            reason = {
+                "title": "connectivity の適用: Failed to create/update resource",
+                "message": (
+                    "creating/updating Resource: (ResourceId "
+                    '"/subscriptions/bbbbbbbb-0000-4000-8000-000000000002/resourceGroups'
+                    "/rg-alz-network-jpe"
+                    '/providers/Microsoft.Network/virtualNetworks/vnet-alz-hub-jpe"): PUT ...\n'
+                    "RESPONSE 409: 409 Conflict\nERROR CODE: AnotherOperationInProgress"
+                ),
+            }
+            return [exit_code, {"annotation_level": "failure", **reason}]
         pull = self.pulls.get(check_id // 10)
         if pull is None or check_id % 10 == 0:
             return [exit_code]
@@ -1519,6 +1534,7 @@ class DemoGitHub:
                 ),
                 "at": self.clock(),
                 "reported": False,
+                "fails": self.deploy_fails and inputs["action"] == "deploy",
             }
             self.runs.insert(0, run)
             return _json({"workflow_run_id": run["id"], "html_url": self._page()})
@@ -1587,27 +1603,47 @@ class DemoGitHub:
             together += [[f"{job} / {phase}" for job in jobs] for phase in phases if jobs]
         if stacks[0].startswith("destroy "):
             together.append(["Verify nothing is left"])
-        timeline, at = [], run["at"]
+        timeline, at = [], self._begins(run)
         for names in together:
             # 削除のあとに、実環境テストはない（飛ばす）。
             skipped = names[0].startswith("destroy ") and names[0].endswith("Live spec")
             length = 0.0 if skipped else PACE
             timeline += [(name, at, at + length) for name in names]
             at += length
+            if run.get("fails") and names == [FAILING_JOB]:
+                # 失敗したら、その先は動かない。
+                break
         return timeline
 
+    def _begins(self, run: dict[str, Any]) -> float:
+        """この実行が、動き出す時刻。先に始まった実行が終わるまで、順番を待つ（本物と同じ）。"""
+        older = [other for other in self.runs if other["at"] < run["at"]]
+        if not older:
+            return float(run["at"])
+        return max(float(run["at"]), self._timeline(max(older, key=lambda item: item["at"]))[-1][2])
+
+    def busy(self) -> None:
+        """main へのマージで始まった実行が、いま動いていることにする。"""
+        self._newest_run += 1
+        run = {"id": self._newest_run, "event": "push", "title": "feat: 通知先を足す"}
+        self.runs.insert(0, {**run, "at": self.clock(), "reported": True})
+
     def _run(self, run: dict[str, Any]) -> dict[str, Any]:
-        finished = self._timeline(run)[-1][2] <= self.clock()
+        now = self.clock()
+        finished = self._timeline(run)[-1][2] <= now
+        failed = bool(run.get("fails"))
         if finished and not run["reported"]:
             run["reported"] = True
-            self.on_finish(run["title"].split(" ")[0])
+            if not failed:
+                self.on_finish(run["title"].split(" ")[0])
         started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(run["at"]))
+        waiting = now < self._begins(run)
         return {
             "id": run["id"],
             "event": run["event"],
             "display_title": run["title"],
-            "status": "completed" if finished else "in_progress",
-            "conclusion": "success" if finished else None,
+            "status": "completed" if finished else "queued" if waiting else "in_progress",
+            "conclusion": ("failure" if failed else "success") if finished else None,
             "run_started_at": started,
             "created_at": started,
             "html_url": self._page(),
@@ -1618,16 +1654,19 @@ class DemoGitHub:
     def _jobs(self, run: dict[str, Any]) -> list[dict[str, Any]]:
         now = self.clock()
         jobs = []
-        for name, start, end in self._timeline(run):
+        for index, (name, start, end) in enumerate(self._timeline(run)):
             if start > now:
                 # 順番が来ていないジョブは、本物でも、まだ一覧に出てこない。
                 break
             done = end <= now
             conclusion = ("skipped" if start == end else "success") if done else None
+            if done and run.get("fails") and name == FAILING_JOB:
+                conclusion = "failure"
             # 毎日の確認が、1 つのスタックに、設定との差分を見つけている。
             drifted = run["event"] == "schedule" and name == f"{DRIFTED_STACK} / Plan"
             jobs.append(
                 {
+                    "id": run["id"] * _JOBS_PER_RUN + index,
                     "name": name,
                     "status": "completed" if done else "in_progress",
                     "conclusion": conclusion,
@@ -1815,6 +1854,10 @@ _EXIT_CODE = "Process completed with exit code 1."
 _TEAMS = f"config/{config.TEAMS_DIR}/"
 _VENDING_RUNS = 2000
 """払い出しのパイプラインの実行の番号は、これに PR の番号を足したもの。"""
+_JOBS_PER_RUN = 1000
+"""基盤のパイプラインのジョブの番号は、実行の番号 × これ + 順番。検査（PR）の番号と重ならない。"""
+FAILING_JOB = "connectivity / Apply"
+"""失敗させる基盤のデプロイ（`deploy_fails`）が、止まるジョブ。"""
 DRIFTED_STACK = "management"
 """見本で、毎日の確認が差分を見つけているスタック。"""
 

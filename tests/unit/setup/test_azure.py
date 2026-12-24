@@ -141,7 +141,9 @@ def test_late_role_is_still_removed(credential: Any) -> None:
     assert not access.held
 
 
-def test_primary_region_needs_zones_and_a_pair(credential: Any) -> None:
+def test_only_verified_regions_can_be_chosen(credential: Any) -> None:
+    """選べるのは、実物で確かめた組だけ。2 つ目にできるのは、その組の相手。"""
+
     def region(name: str, paired: list[str], zones: int) -> dict[str, Any]:
         return {
             "name": name,
@@ -155,18 +157,34 @@ def test_primary_region_needs_zones_and_a_pair(credential: Any) -> None:
 
     listed = [
         region("japaneast", ["japanwest"], 3),
-        region("westus", ["eastus"], 0),
-        region("italynorth", [], 3),
+        region("japanwest", ["japaneast"], 3),
+        region("westeurope", ["northeurope"], 3),
         region("unknown", ["x"], 3),
     ]
     answer = httpx.Response(200, json={"value": listed})
+    known = {"japaneast", "japanwest", "westeurope"}
     with ArmWriter(credential, transport=httpx.MockTransport(lambda _: answer)) as arm:
-        found = azure.regions(arm, "s", {"japaneast", "westus", "italynorth"})
-    assert {item["name"]: item["primary"] for item in found} == {
-        "japaneast": True,
-        "westus": False,
-        "italynorth": False,
-    }
+        found = azure.regions(arm, "s", known)
+    assert [(item["name"], item["primary"], item["paired"]) for item in found] == [
+        ("japaneast", True, "japanwest"),
+        ("japanwest", False, ""),
+    ]
+
+
+def test_primary_region_needs_zones_in_this_subscription(credential: Any) -> None:
+    """確かめたリージョンでも、このサブスクリプションでゾーンを使えなければ、主リージョンにできない。"""
+    listed = [
+        {
+            "name": name,
+            "displayName": name,
+            "metadata": {"regionType": "Physical", "pairedRegion": [{"name": pair}]},
+        }
+        for name, pair in (("japaneast", "japanwest"), ("japanwest", "japaneast"))
+    ]
+    answer = httpx.Response(200, json={"value": listed})
+    with ArmWriter(credential, transport=httpx.MockTransport(lambda _: answer)) as arm:
+        found = azure.regions(arm, "s", {"japaneast", "japanwest"})
+    assert [item["primary"] for item in found] == [False, False]
 
 
 def test_other_people_are_told_that_an_administrator_is_needed(credential: Any) -> None:

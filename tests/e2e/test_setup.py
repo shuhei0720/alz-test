@@ -92,6 +92,15 @@ def test_setup_from_the_introduction_to_the_portal(page: Page, site: str) -> Non
     expect(page.get_by_text("直すところがあります")).to_be_visible(timeout=30_000)
 
     _choose_subscriptions(page)
+
+    # リージョンは、実物で確かめた組だけ（見本の Azure には、ほかのリージョンもある）。
+    values = "(select) => [...select.options].map((option) => option.value).filter(Boolean)"
+    assert page.get_by_label("主リージョン").evaluate(values) == ["japaneast"]
+    second = page.get_by_label("2 つ目のリージョンも使う")
+    second.check()
+    assert page.get_by_label("副リージョン").evaluate(values) == ["japanwest"]
+    second.uncheck()
+
     _run(page)
     expect(page.get_by_text("ポータルができました")).to_be_visible(timeout=60_000)
     expect(page.get_by_role("link", name="ポータルを開く")).to_have_attribute(

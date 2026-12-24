@@ -61,7 +61,7 @@
         "description": "Used in the names of the always-on part."
       },
       "type": "string",
-      "pattern": "^[a-z]{3,4}$"
+      "pattern": "^[a-z][a-z0-9]{1,3}$"
     }
   }
 }

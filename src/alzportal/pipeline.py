@@ -15,7 +15,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -24,7 +24,7 @@ from azure.core.exceptions import AzureError
 from alzkit.config import Stack
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
-from alzportal.github import GitHubApp, GitHubError
+from alzportal.github import MAX_REASONS, GitHubApp, GitHubError, Reason, failure_reasons
 from alzportal.i18n import t
 from alzportal.records import Records, RecordsError
 
@@ -109,6 +109,8 @@ class Run:
     """ポータルの記録と結び付ける番号。"""
     everything: bool = False
     """削除で、ふだんは残すスタックも消すか。"""
+    approval: bool = False
+    """GitHub の環境の承認を待って、止まっているか（環境に、承認者を設定してあるとき）。"""
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,18 @@ class Step:
     """実行中のとき、いまの段階（`plan`、`apply`、`spec`）。"""
     url: str = ""
     """GitHub での、ログのページ。"""
+    reasons: list[Reason] = field(default_factory=list)
+    """失敗した理由。パイプラインが理由を書いていない失敗（ログを見る）は、空。"""
+
+
+@dataclass(frozen=True)
+class Failure:
+    """スタックのジョブでないところ（設定の検査など）での失敗。進み具合の一覧には、出てこない。"""
+
+    name: str
+    """ジョブの名前。"""
+    url: str
+    reasons: list[Reason] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -158,6 +172,8 @@ class Pipeline:
         self._activity_remembered = TtlCache(activity_remember)
         self._finished_jobs: dict[int, list[dict[str, Any]]] = {}
         """終わった実行のジョブ。もう変わらないので、聞き直さない。"""
+        self._reasons_remembered = TtlCache(24 * 60 * 60)
+        """失敗したジョブの理由。終わったジョブの注釈は、変わらない。"""
         self._starting = threading.Lock()
         self._started: tuple[float, Run] | None = None
         """起動した直後。GitHub の一覧に出てくるまでの数秒は、これで「動いている」と答える。"""
@@ -185,11 +201,33 @@ class Pipeline:
         active = [run for run in operations if run.state in ACTIVE]
         return next(iter(active or operations), None)
 
+    def ahead(self, run: Run) -> Run | None:
+        """`run` が、順番を待っている相手。なければ None。
+
+        基盤のパイプラインの実行は、1 つずつ動く（ワークフローの concurrency）。
+        デプロイを起動しても、main へのマージや、毎日の実行が先に動いていれば、
+        それが終わるまで始まらない。
+        """
+        if run.state != QUEUED:
+            return None
+        return next(
+            (other for other in self.runs() if other.id != run.id and other.state == RUNNING),
+            None,
+        )
+
     def steps(self, run: Run) -> list[Step]:
         """スタックごとの進み具合。実行する順に並べる。"""
         key = ("steps", run.id, run.state)
         steps: list[Step] = self._remembered.get(key, lambda: self._steps(run))
         return steps
+
+    def failures(self, run: Run) -> list[Failure]:
+        """スタックのジョブでないところ（設定の検査など）で失敗したもの。失敗した実行だけ。"""
+        if run.state != FAILED:
+            return []
+        key = ("failures", run.id)
+        failures: list[Failure] = self._remembered.get(key, lambda: self._failures(run))
+        return failures
 
     def activity(self) -> tuple[dict[tuple[str, str], Activity], bool]:
         """スタックごとの、いまの状態と、パイプラインが、いま動いているか。
@@ -381,7 +419,43 @@ class Pipeline:
         else:
             names = [stack.name for stack in self._stacks]
         active = run.state in ACTIVE
-        return [_step(name, by_stack.get(name, []), active) for name in names]
+        steps = [_step(name, by_stack.get(name, []), active) for name in names]
+        return [
+            replace(step, reasons=self._reasons(by_stack[step.name]))
+            if step.state == FAILED
+            else step
+            for step in steps
+        ]
+
+    def _failures(self, run: Run) -> list[Failure]:
+        destroying = run.action == DESTROY
+        listed = {step.name for step in self.steps(run)}
+        found = []
+        for job in self._jobs(run):
+            if _state(job) != FAILED or job["name"] == _VERIFY_JOB:
+                continue
+            parsed = _JOB.fullmatch(job["name"])
+            if parsed and bool(parsed["destroy"]) == destroying and parsed["stack"] in listed:
+                # スタックのジョブ。進み具合の一覧に出ている。
+                continue
+            found.append(Failure(job["name"], job["html_url"], self._reasons([job])))
+        return found
+
+    def _reasons(self, jobs: Iterable[dict[str, Any]]) -> list[Reason]:
+        """失敗したジョブに、パイプラインが書いた理由（.github/workflows/terraform.yaml と、
+        alzkit validate）。読めないときは、出さない（ログへのリンクは、いつも出している）。
+        """
+        reasons: list[Reason] = []
+        for job in jobs:
+            if _state(job) != FAILED or "id" not in job:
+                continue
+            try:
+                reasons += self._reasons_remembered.get(
+                    job["id"], lambda job=job: failure_reasons(self._github, job["id"])
+                )
+            except GitHubError as error:
+                log.warning("ジョブの注釈を読めませんでした: %s", error)
+        return reasons[:MAX_REASONS]
 
 
 def _run(item: dict[str, Any], bot: str) -> Run:
@@ -401,6 +475,7 @@ def _run(item: dict[str, Any], bot: str) -> Run:
         url=item["html_url"],
         operation=operation,
         everything=everything,
+        approval=item["status"] == "waiting",
     )
 
 

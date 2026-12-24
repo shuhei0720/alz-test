@@ -93,6 +93,36 @@ class GitHubError(Exception):
         self.status = status
 
 
+@dataclass(frozen=True)
+class Reason:
+    """検査やジョブが落ちた理由。パイプラインが、ジョブの結果に書いた注釈（alzkit.annotations）。"""
+
+    title: str
+    message: str
+
+
+_EXIT_CODE = re.compile(r"Process completed with exit code \d+\.?")
+"""GitHub が、失敗したステップに必ず付ける注釈。理由ではないので、出さない。"""
+MAX_REASONS = 10
+
+
+def failure_reasons(github: GitHubApp, check_run_id: int) -> list[Reason]:
+    """失敗した検査（ジョブ）に、パイプラインが `::error::` で書いた理由。
+
+    Actions のジョブの ID は、検査（チェックラン）の ID と同じ。
+    """
+    found = github.request(
+        "GET", f"/check-runs/{check_run_id}/annotations", params={"per_page": "50"}
+    )
+    return [
+        Reason(item.get("title") or "", item.get("message") or "")
+        for item in found
+        if item.get("annotation_level") == "failure"
+        and item.get("message")
+        and not _EXIT_CODE.fullmatch(item["message"].strip())
+    ][:MAX_REASONS]
+
+
 def client(
     api_url: str = API_URL, transport: httpx.BaseTransport | None = None, timeout: float = 10
 ) -> httpx.Client:

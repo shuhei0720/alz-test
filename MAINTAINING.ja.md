@@ -27,6 +27,15 @@ GitHub は、60 日間リポジトリに動きがないと、定期実行を止�
 3. 設計を変える判断は、`docs/adr/` に新しい ADR として残す（形式は、最新のものを写す）。
 4. 利用者か運用者が気づく変更は、[CHANGELOG.md](CHANGELOG.md) の **Unreleased** に 1 行足す。
 
+## 選べるリージョンを足す
+
+初期設定と設定の検証は、`src/alzkit/config.py` の `VERIFIED_REGIONS`（主リージョン → 2 つ目）にある組だけを通す。
+Azure が断る理由（提供していないサービス、ゾーンの制限）は、リージョンごとに違い、plan では分からないため。足すときは:
+
+1. その組で、初期設定、基盤のデプロイ（`production` の構成。費用の高いネットワークの部品は、外してよい）、
+   基盤の削除、常設部分の削除を、実物で 1 回ずつ通す。
+2. 通ったら、`VERIFIED_REGIONS` に 1 行足す。短縮名は、`config/private-dns-zones.yaml` の表から決まる。
+
 ## Azure Landing Zones のライブラリを上げる
 
 ALZ と AMBA のライブラリの参照は固定している。`alzkit versions update` で上げたら:

@@ -839,10 +839,23 @@ def create_app(services: Services) -> FastAPI:
         if services.github.status().state != INSTALLED:
             return {"runs": [], "shown": None}
         shown = services.pipeline.shown()
-        steps = [asdict(step) for step in services.pipeline.steps(shown)] if shown else []
+        if not shown:
+            return {"runs": [asdict(run) for run in services.pipeline.runs()], "shown": None}
+        ahead = services.pipeline.ahead(shown)
         return {
             "runs": [asdict(run) for run in services.pipeline.runs()],
-            "shown": {**asdict(shown), "steps": steps} if shown else None,
+            "shown": {
+                **asdict(shown),
+                "steps": [asdict(step) for step in services.pipeline.steps(shown)],
+                "failures": [asdict(failure) for failure in services.pipeline.failures(shown)],
+                # 順番を待っているときは、先に動いている実行と、その進み具合。
+                "ahead": {
+                    **asdict(ahead),
+                    "steps": [asdict(step) for step in services.pipeline.steps(ahead)],
+                }
+                if ahead
+                else None,
+            },
         }
 
     @app.post("/api/platform/deploy")
@@ -893,6 +906,19 @@ def create_app(services: Services) -> FastAPI:
             """
             demo.github.checks_fail = bool(body.get("fail"))
             return {"fail": demo.github.checks_fail}
+
+        @app.post("/api/demo/pipeline")
+        def set_demo_pipeline(body: dict[str, bool]) -> dict[str, bool]:
+            """基盤のパイプラインが止まる場面の見本。状態を切り替えると戻る。
+
+            `fail` は、これから起動するデプロイを、途中で失敗させる。`busy` は、main へのマージで
+            始まった実行が、いま動いていることにする（次のデプロイは、順番を待つ）。
+            """
+            demo.github.deploy_fails = bool(body.get("fail"))
+            if body.get("busy"):
+                demo.github.busy()
+                services.pipeline.forget()
+            return {"fail": demo.github.deploy_fails}
 
         # GitHub の画面の代わり。本物では、基盤管理者が GitHub の画面で確かめてから、戻ってくる。
         @app.post(f"{demo_data.GITHUB_WEB}/settings/apps/new", include_in_schema=False)

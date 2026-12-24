@@ -31,6 +31,18 @@ enable them again on the Actions page.
 4. Add a line to [CHANGELOG.md](CHANGELOG.md) under **Unreleased** for anything a user or an operator
    would notice.
 
+## Adding a region that can be chosen
+
+The initial setup and the validation accept only the pairs in `VERIFIED_REGIONS` in `src/alzkit/config.py`
+(primary region → second region). The reasons Azure refuses a deployment (services that are not offered,
+zone restrictions) differ by region and do not show up in a plan. To add a pair:
+
+1. With that pair, run the initial setup, the platform deployment (the `production` profile; the
+   expensive network parts may be turned off), the platform removal and the removal of the always-on
+   part, once each, for real.
+2. When they pass, add one line to `VERIFIED_REGIONS`. Short names come from the table in
+   `config/private-dns-zones.yaml`.
+
 ## Updating the Azure Landing Zones library
 
 The ALZ and AMBA library references are pinned. After `alzkit versions update` moves them:

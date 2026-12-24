@@ -176,6 +176,58 @@ def test_second_operation_waits_for_the_first(pipeline: Pipeline, later: Any) ->
         pipeline.start(TANAKA, DEPLOY)
 
 
+def test_deploy_started_during_another_run_tells_what_it_waits_for(
+    pipeline: Pipeline, hub: demo.DemoGitHub, repo: RepoPaths, later: Any
+) -> None:
+    """main へのマージで始まった実行が動いている間に起動したデプロイは、順番を待つ。
+
+    画面は、待っている相手と、その進み具合を見せる。先の実行が終わると、動き出す。
+    """
+    later(0)
+    hub.busy()
+    later(2.5)
+    run = pipeline.start(TANAKA, DEPLOY)
+
+    shown = pipeline.shown()
+    assert shown and (shown.id, shown.state) == (run.id, QUEUED)
+    ahead = pipeline.ahead(shown)
+    assert ahead and (ahead.action, ahead.state) == (CHANGE, RUNNING)
+    assert [step.phase for step in pipeline.steps(ahead) if step.state == RUNNING] == ["apply"]
+    assert {step.state for step in pipeline.steps(shown)} == {QUEUED}
+
+    # 先の実行（スタックごとに 3 つのジョブ）が終わると、動き出す。
+    later(3 * len(_names(repo)))
+    shown = pipeline.shown()
+    assert shown and (shown.id, shown.state) == (run.id, RUNNING)
+    assert pipeline.ahead(shown) is None
+
+
+def test_failed_deploy_tells_why_and_where(
+    pipeline: Pipeline, hub: demo.DemoGitHub, repo: RepoPaths, later: Any
+) -> None:
+    """失敗したスタックに、パイプラインが書いた理由を出す。後ろのスタックは、実行されない。"""
+    hub.deploy_fails = True
+    pipeline.start(TANAKA, DEPLOY)
+    later(100)
+
+    shown = pipeline.shown()
+    assert shown and shown.state == FAILED
+    steps = {step.name: step for step in pipeline.steps(shown)}
+    names = _names(repo)
+    failed = names.index("connectivity")
+    assert [steps[name].state for name in names[:failed]] == [SUCCEEDED] * failed
+    assert steps["connectivity"].state == FAILED
+    assert [reason.title for reason in steps["connectivity"].reasons] == [
+        "connectivity の適用: Failed to create/update resource"
+    ]
+    assert "AnotherOperationInProgress" in steps["connectivity"].reasons[0].message
+    assert {steps[name].state for name in names[failed + 1 :]} == {SKIPPED}
+    # スタックのところで失敗しているので、ほかに知らせるものはない。
+    assert pipeline.failures(shown) == []
+    # 失敗しても、次のデプロイは始められる。
+    assert pipeline.current() is None
+
+
 def test_destroy_waits_for_a_vending_run(
     pipeline: Pipeline, hub: demo.DemoGitHub, table: demo.DemoTable
 ) -> None:
@@ -301,6 +353,8 @@ class Canned:
         self._drifted = set(drifted)
         self.asked: list[str] = []
         """聞かれたこと。"""
+        self.annotations: dict[int, list[dict[str, str]]] = {}
+        """ジョブ（一覧での順番）に、パイプラインが書いた注釈。"""
 
     def status(self) -> AppStatus:
         return AppStatus(INSTALLED, "portal")
@@ -310,10 +364,17 @@ class Canned:
         listed = re.fullmatch(r"/actions/workflows/(.+)/runs", path)
         if listed:
             return {"workflow_runs": self._runs[listed[1]]}
+        annotations = re.fullmatch(r"/check-runs/(\d+)/annotations", path)
+        if annotations:
+            return [
+                {"annotation_level": "failure", "message": "Process completed with exit code 1."},
+                *self.annotations.get(int(annotations[1]), []),
+            ]
         jobs = self._jobs[int(path.split("/")[3])]
         return {
             "jobs": [
                 {
+                    "id": index,
                     "name": name,
                     "status": status,
                     "conclusion": conclusion,
@@ -326,7 +387,7 @@ class Canned:
                         },
                     ],
                 }
-                for name, status, conclusion in jobs
+                for index, (name, status, conclusion) in enumerate(jobs)
             ]
         }
 
@@ -425,6 +486,64 @@ def test_cancelled_and_failed_steps_point_at_their_logs(repo: RepoPaths, records
     assert (steps["bootstrap"].state, steps["bootstrap"].url) == (FAILED, "log/bootstrap / Apply")
     assert steps["management-groups-canary"].state == CANCELLED
     assert steps["policy-canary"].state == SKIPPED
+
+
+def test_failure_outside_the_stacks_is_shown_with_its_reason(
+    repo: RepoPaths, records: Records
+) -> None:
+    """設定の検査で落ちると、スタックは 1 つも動かない。どこで、なぜ落ちたかを、別に出す。"""
+    jobs: list[tuple[str, str, str | None]] = [
+        ("Settings", DONE, "failure"),
+        ("bootstrap", DONE, SKIP),
+        ("policy", DONE, SKIP),
+        ("Report", DONE, SKIP),
+    ]
+    canned: Any = Canned(_a_run(7, "deploy", DONE, "failure", "2026-12-18T06:36:34Z"), jobs)
+    reason = {"annotation_level": "failure", "title": "config/settings.yaml", "message": "x"}
+    canned.annotations[0] = [reason, {**reason, "annotation_level": "warning"}]
+    made = Pipeline(canned, records, config.load_stacks(repo.config), remember=0)
+
+    shown = made.shown()
+    assert shown and shown.state == FAILED
+    assert {step.state for step in made.steps(shown)} == {SKIPPED}
+    (failure,) = made.failures(shown)
+    assert (failure.name, failure.url) == ("Settings", "log/Settings")
+    # GitHub が必ず付ける「exit code」と、警告は、理由にしない。
+    assert [(item.title, item.message) for item in failure.reasons] == [
+        ("config/settings.yaml", "x")
+    ]
+
+
+def test_reasons_of_a_finished_job_are_read_once(repo: RepoPaths, records: Records) -> None:
+    jobs: list[tuple[str, str, str | None]] = [
+        ("bootstrap / Plan", DONE, OK),
+        ("bootstrap / Apply", DONE, "failure"),
+    ]
+    canned: Any = Canned(_a_run(7, "deploy", DONE, "failure", "2026-12-18T06:36:34Z"), jobs)
+    canned.annotations[1] = [{"annotation_level": "failure", "title": "t", "message": "m"}]
+    made = Pipeline(canned, records, config.load_stacks(repo.config), remember=0)
+
+    shown = made.shown()
+    assert shown
+    for _ in range(3):
+        (step,) = [step for step in made.steps(shown) if step.state == FAILED]
+        assert [(item.title, item.message) for item in step.reasons] == [("t", "m")]
+        assert made.failures(shown) == []
+    assert canned.asked.count("/check-runs/1/annotations") == 1
+
+
+def test_run_held_for_approval_says_so(repo: RepoPaths, records: Records) -> None:
+    """リポジトリの環境に承認者がいると、適用の前に、GitHub での承認を待って止まる。"""
+    jobs: list[tuple[str, str, str | None]] = [
+        ("Settings", DONE, OK),
+        ("bootstrap / Plan", DONE, OK),
+        ("bootstrap / Apply", "waiting", None),
+    ]
+
+    run, steps = _steps(repo, records, "deploy", "waiting", None, jobs)
+
+    assert (run.state, run.approval) == (QUEUED, True)
+    assert steps["bootstrap"].state == RUNNING
 
 
 def test_manual_run_without_a_known_title_is_just_manual(repo: RepoPaths, records: Records) -> None:

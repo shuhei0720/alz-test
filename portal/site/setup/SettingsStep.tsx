@@ -35,8 +35,7 @@ const TEXT = defineText(
     } as Record<Role, { name: string; use: string }>,
     regions: "リージョン",
     primary: "主リージョン",
-    primaryHelp:
-      "後から変えられません。動作を確かめてあるのは、東日本（Japan East）と西日本（Japan West）です。",
+    primaryHelp: "後から変えられません。選べるのは、デプロイと削除を実物で確かめたリージョンです。",
     second: "2 つ目のリージョンも使う",
     secondHelp: "後から、ポータルで足せます。",
     secondary: "副リージョン",
@@ -101,7 +100,7 @@ const TEXT = defineText(
     regions: "Regions",
     primary: "Primary region",
     primaryHelp:
-      "You cannot change this later. The platform has been verified in Japan East and Japan West.",
+      "You cannot change this later. You can choose the regions where deployment and removal have been verified.",
     second: "Use a second region too",
     secondHelp: "You can also add it later in the portal.",
     secondary: "Secondary region",
@@ -276,7 +275,15 @@ function SettingsForm({ options }: { options: Options }) {
                 id={id}
                 value={primary?.name ?? ""}
                 choices={regionChoices.filter((item) => primaryNames.has(item.value))}
-                onChange={(value) => setRegion(0, { name: value })}
+                onChange={(value) =>
+                  set({
+                    regions: answers.regions.map((region, at) =>
+                      at === 0
+                        ? { ...region, name: value }
+                        : { ...region, name: secondRegion(options, value) },
+                    ),
+                  })
+                }
               />
             )}
           </Field>
@@ -298,6 +305,7 @@ function SettingsForm({ options }: { options: Options }) {
               <input
                 type="checkbox"
                 checked={Boolean(secondary)}
+                disabled={!secondary && !secondRegion(options, primary?.name)}
                 onChange={(event) =>
                   set({
                     regions: event.target.checked
@@ -323,7 +331,9 @@ function SettingsForm({ options }: { options: Options }) {
                   <Select
                     id={id}
                     value={secondary.name}
-                    choices={regionChoices.filter((item) => item.value !== primary?.name)}
+                    choices={regionChoices.filter(
+                      (item) => item.value === secondRegion(options, primary?.name),
+                    )}
                     onChange={(value) => setRegion(1, { name: value })}
                   />
                 )}
@@ -477,10 +487,9 @@ function SettingsForm({ options }: { options: Options }) {
   );
 }
 
-/** 主リージョンの組になるリージョン。なければ、選べるもののうち、主リージョンでない最初のもの。 */
+/** 主リージョンと一緒に使えるリージョン（実物で確かめた組の相手）。なければ空。 */
 function secondRegion(options: Options, primary: string | undefined): string {
-  const paired = options.regions.find((region) => region.name === primary)?.paired;
-  return paired || (options.regions.find((region) => region.name !== primary)?.name ?? "");
+  return options.regions.find((region) => region.name === primary)?.paired ?? "";
 }
 
 function Field({

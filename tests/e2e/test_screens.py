@@ -395,6 +395,108 @@ def test_administrator_destroys_and_deploys_the_platform(
     expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", str(DEPLOY_STEPS))
 
 
+@pytest.mark.req("FR-PRT-12")
+def test_waiting_deploy_tells_what_it_waits_for(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """ほかの実行が動いている間に起動したデプロイは、順番を待つ。何を待っているかを、画面で知らせる。"""
+    sign_in("tanaka")
+    busy = page.request.post("/api/demo/pipeline", data={"busy": True}, headers=REQUEST_MARK)
+    assert busy.ok
+    page.goto("/admin")
+    page.get_by_role("button", name="基盤をデプロイする").click()
+    page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+        "button", name="デプロイを始める"
+    ).click()
+
+    expect(page.get_by_role("heading", name="いまのデプロイ")).to_contain_text("待ち")
+    waiting = page.get_by_role("main").locator(".callout").filter(has_text="先に、")
+    expect(waiting).to_contain_text("先に、「変更の反映」が動いています")
+    expect(waiting).to_contain_text("先の実行（main へのマージ）が終わると")
+    expect(waiting).to_contain_text("このデプロイが自動で始まります")
+    expect(waiting).to_contain_text("先の実行は、いま「")
+    expect(waiting.get_by_role("link", name="GitHub で見る")).to_be_visible()
+
+    # 先の実行が終わると、知らせは消えて、デプロイが動き出す。
+    expect(page.get_by_role("heading", name="いまのデプロイ")).to_contain_text(
+        "実行中", timeout=30_000
+    )
+    expect(waiting).to_have_count(0)
+    expect(page.get_by_role("heading", name="最後のデプロイ")).to_contain_text(
+        "成功", timeout=30_000
+    )
+
+
+@pytest.mark.req("FR-PRT-12")
+def test_deploy_held_for_approval_tells_where_to_approve(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """環境に承認者がいると、適用の前で止まる。GitHub で承認することを、画面で知らせる。"""
+
+    def held(route: Any) -> None:
+        # 見本の GitHub には、承認の設定がない。「承認待ち」と答えた場合の画面だけを確かめる。
+        answer = route.fetch()
+        body = answer.json()
+        if body["shown"]:
+            body["shown"]["approval"] = True
+        route.fulfill(response=answer, json=body)
+
+    sign_in("tanaka")
+    page.route("**/api/platform/pipeline", held)
+    try:
+        page.goto("/admin")
+        page.get_by_role("button", name="基盤をデプロイする").click()
+        page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+            "button", name="デプロイを始める"
+        ).click()
+
+        told = page.get_by_role("main").locator(".callout").filter(has_text="承認を待っています")
+        expect(told).to_contain_text("GitHub で、承認を待っています")
+        expect(told).to_contain_text("「Review deployments」で承認すると、進みます")
+    finally:
+        # 画面は 3 秒ごとに聞き直す。テストの後に、答えの書き換えが残らないようにする。
+        page.unroute_all(behavior="ignoreErrors")
+
+
+@pytest.mark.req("FR-PRT-12")
+def test_failed_deploy_tells_why_and_what_to_do(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """失敗したら、どこで、なぜ失敗したかと、次にすることを、画面で知らせる。"""
+    sign_in("tanaka")
+    failing = page.request.post("/api/demo/pipeline", data={"fail": True}, headers=REQUEST_MARK)
+    assert failing.ok
+    page.goto("/admin")
+    page.get_by_role("button", name="基盤をデプロイする").click()
+    page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+        "button", name="デプロイを始める"
+    ).click()
+
+    expect(page.get_by_role("heading", name="最後のデプロイ")).to_contain_text(
+        "失敗", timeout=30_000
+    )
+    # 失敗したスタックに、パイプラインが書いた理由が出る。
+    reasons = page.get_by_role("list", name="ネットワーク の失敗した理由")
+    expect(reasons).to_contain_text("connectivity の適用")
+    expect(reasons).to_contain_text("AnotherOperationInProgress")
+    told = page.get_by_role("main").locator(".callout").filter(has_text="途中で失敗しました")
+    expect(told).to_contain_text("できているものは、そのまま残っています")
+    steps = told.get_by_role("listitem")
+    expect(steps).to_have_count(3)
+    expect(steps.nth(0)).to_contain_text("もう一度、デプロイを実行する")
+    expect(steps.nth(1)).to_contain_text("「基盤の設定」で直してから")
+    expect(steps.nth(2).get_by_role("link", name="ひな形のリポジトリの Issue")).to_have_attribute(
+        "href", re.compile(r"^https://github\.com/[^/]+/[^/]+/issues/new/choose$")
+    )
+    expect(told).to_contain_text("料金はかかります")
+    expect(told.get_by_role("link", name="基盤のデプロイと削除の手順")).to_be_visible()
+
+    # 失敗しても、もう一度、始められる。スマホの幅でも、理由が、行の下に収まる。
+    expect(page.get_by_role("button", name="基盤をデプロイする")).to_be_enabled()
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
 @pytest.mark.req("FR-PRT-12", "FR-CICD-09")
 def test_administrator_also_deletes_what_normally_stays(
     page: Page, sign_in: Any, platform_state: Any
