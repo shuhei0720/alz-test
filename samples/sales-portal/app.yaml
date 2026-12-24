@@ -1,4 +1,4 @@
 # 見本をデプロイするチームのアプリ（config/teams/sales-portal.yaml の web）の、アプリケーション ID。
 # シークレットではない（サインインは、GitHub Actions のフェデレーション資格情報で行う）。
 # アプリを作り直したら、書き直す（ポータルのチームの画面か、Entra 管理センターで見られる）。
-client_id: f93b0b97-ff4d-4e0e-b75b-dc55b1ea5e19
+client_id: e8decb5c-7df5-47b3-abb4-6ba93d0d7497
