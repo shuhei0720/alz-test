@@ -23,7 +23,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
@@ -1457,7 +1457,9 @@ class Requests:
         runs = self._github.request(
             "GET", f"/commits/{pull['head']['sha']}/check-runs", params={"per_page": "100"}
         )["check_runs"]
-        checks = [self._check(run) for run in runs]
+        # 飛ばされたジョブ（PR では動かない、適用や実環境の検査）は、検査に数えない。出すと、承認の
+        # 前から「適用: 合格」と見える。GitHub は、名前を展開の前の形（${{ matrix.name }}）で返す。
+        checks = _distinct(self._check(run) for run in runs if run["conclusion"] != "skipped")
         if any(check.state == "failed" for check in checks):
             return Progress(CHECK_FAILED, checks, url)
         if not checks:
@@ -2197,6 +2199,18 @@ def _applies_main(run: Mapping[str, Any]) -> bool:
         return True
     title = (run.get("display_title") or "").split(" ")
     return run.get("event") == "workflow_dispatch" and title[0] == "deploy"
+
+
+def _distinct(checks: Iterable[Check]) -> list[Check]:
+    """同じ名前で、同じ結果の検査は、1 つにまとめる（別々のワークフローに、同じ名前のジョブが
+    ある）。失敗した検査は、落ちた理由がそれぞれ違うので、まとめない。"""
+    seen: set[tuple[str, str]] = set()
+    kept = []
+    for check in checks:
+        if check.state == "failed" or (check.name, check.state) not in seen:
+            kept.append(check)
+        seen.add((check.name, check.state))
+    return kept
 
 
 def _check_state(run: Mapping[str, Any]) -> str:

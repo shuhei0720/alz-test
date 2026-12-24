@@ -219,6 +219,27 @@ class Pipeline:
             return newest
         return None
 
+    def recovered(self, run: Run) -> Run | None:
+        """失敗したデプロイ `run` の後で、`main` の内容を最後まで適用した実行。なければ None。
+
+        デプロイが、基盤がデプロイ済みと見えるところまで進んでから失敗すると、次の「変更の反映」か
+        「毎日の実行」が、残りを適用する。それが成功していれば、「もう一度デプロイする」という案内は、
+        もう当たらない。適用した実行かは、基盤のスタックの実環境テストのジョブで見分ける
+        （plan だけの実行では、動かない）。
+        """
+        if run.action != DEPLOY or run.state != FAILED:
+            return None
+        for other in self.runs():
+            if other.id == run.id:
+                break
+            if (
+                other.action in (CHANGE, DAILY)
+                and other.state == SUCCEEDED
+                and self._applied(other)
+            ):
+                return other
+        return None
+
     def ahead(self, run: Run) -> Run | None:
         """`run` が、順番を待っている相手。なければ None。
 
@@ -373,6 +394,20 @@ class Pipeline:
                 del self._finished_jobs[old]
             self._finished_jobs[run.id] = jobs
         return jobs
+
+    def _applied(self, run: Run) -> bool:
+        """この実行で、基盤のスタックの実環境テストのジョブが成功したか（適用した実行だけで、動く）。
+
+        常設部分のスタックは、数えない。plan だけの実行でも、いつも適用して、実環境テストまで動く。
+        """
+        platform = {stack.name for stack in self._stacks if stack.layer != "control-plane"}
+        for job in self._jobs(run):
+            parsed = _JOB.fullmatch(job["name"])
+            if not parsed or parsed["destroy"] or parsed["stack"] not in platform:
+                continue
+            if _PHASES.get(parsed["phase"] or "") == _LAST_PHASE and _state(job) == SUCCEEDED:
+                return True
+        return False
 
     def _activity(self) -> tuple[dict[tuple[str, str], Activity], bool]:
         found = self._github.request(

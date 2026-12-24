@@ -1442,6 +1442,19 @@ class DemoGitHub:
                     },
                 }
             )
+        # PR では動かないジョブ。本物の GitHub は、飛ばされた検査として、すぐに返す。
+        # 行列のジョブの名前は、展開の前の形のまま。
+        for index, name in enumerate(("Apply", "purchases (${{ matrix.name }})"), len(checks)):
+            checks.append(
+                {
+                    "id": pull["number"] * 10 + index,
+                    "name": name,
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "html_url": self._page(),
+                    "output": {"annotations_count": 0},
+                }
+            )
         return checks
 
     def _annotations(self, check_id: int) -> list[dict[str, Any]]:

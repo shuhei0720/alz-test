@@ -891,6 +891,7 @@ def create_app(services: Services) -> FastAPI:
 
         shown = services.pipeline.shown()
         ahead = services.pipeline.ahead(shown) if shown else None
+        recovered = services.pipeline.recovered(shown) if shown else None
         broken = services.pipeline.broken()
         return {
             "runs": [asdict(run) for run in services.pipeline.runs()],
@@ -903,6 +904,8 @@ def create_app(services: Services) -> FastAPI:
                 }
                 if ahead
                 else None,
+                # 失敗したデプロイの後で、残りを適用して成功した「変更の反映」か「毎日の実行」。
+                "recovered": asdict(recovered) if recovered else None,
             }
             if shown
             else None,

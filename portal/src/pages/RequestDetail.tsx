@@ -82,7 +82,7 @@ const TEXT = defineText(
     actionsLink: "リポジトリの Actions",
     checkingTitle: "検査が動いています",
     checkingNote:
-      "数分で終わります。検査に通ると、基盤管理者の承認を待ちます。この画面は、自動で変わります。",
+      "15 分ほどで終わります。検査に通ると、基盤管理者の承認を待ちます。この画面は、自動で変わります。",
     checkFailedTitle: "検査に通りませんでした",
     checkFailedAdmin:
       "下の「検査」から、原因を確かめられます。差し戻すと、申請した人が、直して出し直せます。",
@@ -206,7 +206,7 @@ const TEXT = defineText(
     actionsLink: "the repository's Actions",
     checkingTitle: "The checks are running",
     checkingNote:
-      "They finish in a few minutes. When the checks pass, the request waits for approval by a platform administrator. This page updates by itself.",
+      "They finish in about 15 minutes. When the checks pass, the request waits for approval by a platform administrator. This page updates by itself.",
     checkFailedTitle: "The checks did not pass",
     checkFailedAdmin:
       "See the cause under “Checks” below. If you reject the request, the requester can fix it and send it again.",
@@ -1299,7 +1299,7 @@ function Checks({ item }: { item: RequestItem }) {
       <div className="entry__body">
         <ul className="checks">
           {item.checks.map((check) => (
-            <CheckRow key={check.name} check={check} />
+            <CheckRow key={`${check.name}\n${check.url}`} check={check} />
           ))}
         </ul>
       </div>

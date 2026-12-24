@@ -97,6 +97,9 @@ const TEXT = defineText(
     brokenWhere: "失敗したところ",
     brokenRetry:
       "上の「基盤をデプロイする」を押す。main の内容を、まとめて適用し直します。Azure や GitHub の一時的な失敗なら、これで終わります。",
+    recovered: (action: string) => `この後の「${action}」が、残りを適用しました`,
+    recoveredBody:
+      "このデプロイは途中で失敗しましたが、その後の実行が、main の内容を最後まで適用して、成功しました。もう一度デプロイする必要はありません。",
     failed: (action: string) => `${action}が、途中で失敗しました`,
     failedLead: "できているものは、そのまま残っています。次の順に進めてください。",
     failedRetry: (action: string) =>
@@ -222,6 +225,9 @@ const TEXT = defineText(
     brokenWhere: "What failed",
     brokenRetry:
       "Choose “Deploy the platform” above. It applies everything on main again. If the failure was temporary on the side of Azure or GitHub, this finishes it.",
+    recovered: (action: string) => `A later “${action}” applied the rest`,
+    recoveredBody:
+      "This deploy failed partway through, but a later run applied everything on main and succeeded. You do not need to deploy again.",
     failed: (action: string) => `${action} failed partway through`,
     failedLead: "What is already done stays as it is. Go through these steps in order.",
     failedRetry: (action: string) =>
@@ -562,7 +568,24 @@ function Progress({ run }: { run: ShownRun }) {
           ))}
         </ul>
       )}
-      {run.state === "failed" && (
+      {run.state === "failed" && run.recovered && (
+        <Callout title={text.recovered(text.actions[run.recovered.action])}>
+          <p>{text.recoveredBody}</p>
+          <p>
+            <time dateTime={run.recovered.started}>{timeName(run.recovered.started)}</time>
+            {run.recovered.url && (
+              <>
+                {text.dot}
+                <a href={run.recovered.url} target="_blank" rel="noreferrer">
+                  {text.onGitHub}
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+              </>
+            )}
+          </p>
+        </Callout>
+      )}
+      {run.state === "failed" && !run.recovered && (
         <Callout tone="danger" title={text.failed(action)}>
           <p>{text.failedLead}</p>
           <ol>

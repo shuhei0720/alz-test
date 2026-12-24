@@ -2,7 +2,7 @@
 id: LRN-006
 title: パイプラインと ID
 status: approved
-updated: 2026-12-23
+updated: 2026-12-24
 summary: 変更が Azure に届くまで。ワークフロー、plan と apply、CI 用の ID、種まき
 minutes: 40
 ---
@@ -66,7 +66,7 @@ minutes: 40
       - "!config/teams/**" # チームの申請も vending.yaml が扱う
 ```
 
-（[.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml) の 41〜43 行目）
+（[.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml) の 43〜45 行目）
 
 `config/settings.yaml` の変更（ポータルの「基盤の設定」や「基盤の構成」の申請）は、基盤のパイプラインが扱います。
 基盤の全体に効く設定だからです。
@@ -92,7 +92,7 @@ minutes: 40
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
 
-（[src/alzkit/ci.py](../../src/alzkit/ci.py) の 306〜316 行目）
+（[src/alzkit/ci.py](../../src/alzkit/ci.py) の 312〜322 行目）
 
 | きっかけ | 基盤のスタック | 常設部分（`bootstrap`） |
 |:--|:--|:--|

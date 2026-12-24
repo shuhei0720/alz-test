@@ -2,8 +2,8 @@
 id: GUIDE-001
 title: Using the portal
 status: approved
-updated: 2026-12-21
-source_hash: "ac755ebb0041"
+updated: 2026-12-24
+source_hash: "effbdf3b19cf"
 ---
 
 # Using the portal
@@ -241,7 +241,7 @@ While the screen is open, it refreshes automatically.
 
 | Status | Meaning | What you do |
 |:--|:--|:--|
-| Checking | The content of the request is being checked automatically. It takes a few minutes | Wait |
+| Checking | The content of the request is being checked automatically. It takes about 15 minutes | Wait |
 | Waiting for approval | It passed the checks. It is waiting for approval by a platform administrator | Wait. If it is urgent, tell a platform administrator the request number |
 | Applying | It was approved. It is being applied to Azure. It takes about 10 minutes | Wait |
 | Completed | It was applied to Azure | - |

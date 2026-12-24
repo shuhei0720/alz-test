@@ -71,6 +71,8 @@ export type ShownRun = Run & {
   failures: RunFailure[];
   /** 順番を待っているときの、先に動いている実行。 */
   ahead: (Run & { steps: Step[] }) | null;
+  /** 失敗したデプロイの後で、残りを適用して成功した「変更の反映」か「毎日の実行」。 */
+  recovered: Run | null;
 };
 
 /** いちばん新しい「変更の反映」か「毎日の実行」が、失敗している。 */

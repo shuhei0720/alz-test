@@ -35,7 +35,7 @@
 | ADR-0025 | [1 つのリポジトリが 1 つの基盤に対応する。ほかの環境へは、フォークしてデプロイする](adr/ADR-0025-one-repository-per-platform.md) | 承認済み | 2026-12-18 |
 | ADR-0026 | [払い出しは、1 つのスタックを、払い出しごとに 1 回ずつ実行する](adr/ADR-0026-one-run-per-landing-zone.md) | 承認済み | 2026-12-18 |
 | ADR-0027 | [基盤の変更は、検証用の階層に通してから本番に進める](adr/ADR-0027-canary-first.md) | 承認済み | 2026-12-18 |
-| ADR-0028 | [パイプラインは、だれの変更かで 2 本に分ける](adr/ADR-0028-pipelines-by-who-changes.md) | 承認済み | 2026-12-22 |
+| ADR-0028 | [パイプラインは、だれの変更かで 2 本に分ける](adr/ADR-0028-pipelines-by-who-changes.md) | 承認済み | 2026-12-24 |
 | ADR-0029 | [サブスクリプションごとの設定は、ポリシーの修復ではなく Terraform が置く](adr/ADR-0029-subscription-settings-by-terraform.md) | 承認済み | 2026-12-20 |
 | ADR-0030 | [サービス別のガードレールは、どちらのプロファイルでも強制する](adr/ADR-0030-service-guardrails.md) | 承認済み | 2026-12-19 |
 | ADR-0031 | [ポータルは、Python の API と React の画面を 1 つのコンテナーにして、Container Apps に置く](adr/ADR-0031-portal-on-container-apps.md) | 承認済み | 2026-12-18 |
@@ -68,16 +68,16 @@
 | DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-22 |
 | DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-24 |
 | DES-008 | [詳細設計書（チームとアプリの登録）](design/DES-008-teams.md) | 承認済み | 2026-12-22 |
-| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-21 |
+| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-24 |
 | GUIDE-002 | [基盤の決まり（ガードレール）と適用除外](guide/GUIDE-002-guardrails.md) | 承認済み | 2026-12-21 |
 | LRN-001 | [全体像と思想](learn/LRN-001-overview.md) | 承認済み | 2026-12-21 |
 | LRN-002 | [管理グループとポリシー](learn/LRN-002-management-groups-and-policy.md) | 承認済み | 2026-12-22 |
 | LRN-003 | [ログとセキュリティ](learn/LRN-003-logs-and-security.md) | 承認済み | 2026-12-22 |
 | LRN-004 | [ネットワーク](learn/LRN-004-network.md) | 承認済み | 2026-12-22 |
 | LRN-005 | [払い出しとチーム](learn/LRN-005-vending-and-teams.md) | 承認済み | 2026-12-22 |
-| LRN-006 | [パイプラインと ID](learn/LRN-006-pipelines-and-identities.md) | 承認済み | 2026-12-23 |
+| LRN-006 | [パイプラインと ID](learn/LRN-006-pipelines-and-identities.md) | 承認済み | 2026-12-24 |
 | LRN-007 | [コードの歩き方](learn/LRN-007-code-walkthrough.md) | 承認済み | 2026-12-22 |
-| LRN-008 | [運用](learn/LRN-008-operations.md) | 承認済み | 2026-12-22 |
+| LRN-008 | [運用](learn/LRN-008-operations.md) | 承認済み | 2026-12-24 |
 | LRN-009 | [ポータルの操作](learn/LRN-009-portal-operations.md) | 承認済み | 2026-12-21 |
 | OPS-001 | [初期設定の手順](operations/OPS-001-initial-setup.md) | 承認済み | 2026-12-24 |
 | OPS-002 | [基盤のデプロイと削除の手順](operations/OPS-002-landing-zone-lifecycle.md) | 承認済み | 2026-12-24 |

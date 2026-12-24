@@ -45,7 +45,9 @@ Two things are needed beforehand (already done in this repository):
 1. Merge and apply the changes to the team definition and the landing zone definition (the app's federated
    credential, and the app's permissions)
 2. Write the application ID of the team's app in [sales-portal/app.yaml](sales-portal/app.yaml)
-   (shown on the team page of the portal, or in the Entra admin center; it is not a secret)
+   (shown on the team page of the portal, or in the Entra admin center; it is not a secret).
+   When the platform is destroyed and deployed again, the team's application is created again and its ID changes.
+   Write the new ID then
 
 GitHub creates the environment `sample-sales-portal` the first time the workflow runs. The team's app trusts only
 jobs that run in this environment. To run it only from `main`, restrict the deployable branches of the environment

@@ -3,7 +3,7 @@ id: OPS-002
 title: Deploying and destroying the platform
 status: approved
 updated: 2026-12-24
-source_hash: "5f1cce05e7c8"
+source_hash: "5a43dba1b2ce"
 ---
 
 # Deploying and destroying the platform
@@ -50,10 +50,15 @@ When it fails, what has been created stays as it is. Go through these steps in o
 2. If it fails at the same place again, read the reason shown on the row of the failed stack (open "Log" if none is shown).
    If a setting is the cause (address range, budgets, contacts and so on), fix it under "Platform settings", then deploy again.
 3. If settings cannot fix it, or the reason is unclear, report it in an issue on the template repository and paste the reason text.
-   When a fix lands in `main` of your repository (a request that changes settings works the same way), and the platform is
-   partly deployed, applying continues from where it stopped (you do not need to press Deploy again).
+   When a fix lands in `main` of your repository (a request that changes settings works the same way), deploy again.
 
 Resources that were already created keep costing money while the run is stopped. If you will not use them for a while, destroy the platform.
+
+Neither a merge into `main` nor the daily run applies the platform stacks to a platform whose deploy or destroy stopped
+part-way (they only plan). While it is stopped, the rest is not created and what was destroyed is not created again. You decide
+whether to build the rest or remove the rest, by running a deploy or a destroy again. Whether the platform is deployed is checked
+with the `policy` stack (just before the vendings in a deploy, just after them in a destroy). When a deploy fails after `policy`,
+or a destroy fails before `policy` is removed, the platform counts as deployed, and merges and the daily run apply what is on `main`.
 
 While it is running, the next deploy or destroy cannot be started. Who started it and when are shown in the history of "Administration".
 
