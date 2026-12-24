@@ -1,0 +1,35 @@
+{
+  "type": "Microsoft.Authorization/policyAssignments",
+  "apiVersion": "2024-04-01",
+  "name": "Audit-Tag-DeployedBy",
+  "location": "${default_location}",
+  "dependsOn": [],
+  "properties": {
+    "description": "基盤のサブスクリプションにあるリソースのうち、共通タグ deployed_by がないものを検出する。Terraform で管理していないリソースを見つけるために使う。ポリシーが作るもの（AMBA のアラートのルール。タグ _deployed_by_amba が付く）は除く。",
+    "displayName": "基盤のリソースに deployed_by タグがあること",
+    "policyDefinitionId": "/providers/Microsoft.Management/managementGroups/placeholder/providers/Microsoft.Authorization/policyDefinitions/Audit-Tag-DeployedBy",
+    "enforcementMode": "Default",
+    "nonComplianceMessages": [
+      {
+        "message": "deployed_by タグがありません。基盤のサブスクリプションのリソースは Terraform で管理し、共通タグを付けます。"
+      }
+    ],
+    "parameters": {
+      "effect": {
+        "value": "Audit"
+      },
+      "mandatoryTags": {
+        "value": [
+          "deployed_by"
+        ]
+      },
+      "creatorTags": {
+        "value": [
+          "_deployed_by_amba"
+        ]
+      }
+    },
+    "scope": "/providers/Microsoft.Management/managementGroups/placeholder",
+    "notScopes": []
+  }
+}

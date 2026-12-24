@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "management-groups.schema.json",
+  "title": "管理グループの階層",
+  "description": "config/management-groups.yaml に置く。最上位の管理グループの下に作る階層と、適用するポリシーのまとまりを決める。",
+  "x-en": {
+    "title": "Management group hierarchy",
+    "description": "Kept in config/management-groups.yaml. Defines the hierarchy created under the top-level management group and the sets of policies to apply."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root", "management_groups"],
+  "properties": {
+    "root": {
+      "title": "最上位の管理グループ",
+      "description": "管理グループそのものは種まきが作る。ここでは適用するポリシーだけを決める。",
+      "x-en": {
+        "title": "Top-level management group",
+        "description": "The management group itself is created by seeding. Only the policies to apply are defined here."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["archetypes"],
+      "properties": {
+        "archetypes": { "$ref": "#/$defs/archetypes" }
+      }
+    },
+    "management_groups": {
+      "title": "最上位の下に作る管理グループ",
+      "description": "親を先に書く。",
+      "x-en": {
+        "title": "Management groups under the top level",
+        "description": "Write parents first."
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "display_name", "archetypes"],
+        "properties": {
+          "name": {
+            "title": "名前",
+            "description": "管理グループの ID は <最上位の ID>-<名前> になる。",
+            "x-en": {
+              "title": "Name",
+              "description": "The management group ID becomes <top-level ID>-<name>."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{1,30}$"
+          },
+          "display_name": {
+            "title": "表示名",
+            "x-en": {
+              "title": "Display name"
+            },
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "parent": {
+            "title": "親の名前",
+            "description": "省略すると最上位の直下に作る。",
+            "x-en": {
+              "title": "Parent name",
+              "description": "If omitted, created directly under the top level."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{1,30}$"
+          },
+          "archetypes": { "$ref": "#/$defs/archetypes" },
+          "subscriptions": {
+            "title": "ここに置く基盤用サブスクリプション",
+            "description": "config/platform.yaml の subscriptions のキー。",
+            "x-en": {
+              "title": "Platform subscriptions placed here",
+              "description": "Keys of subscriptions in config/platform.yaml."
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "enum": ["management", "connectivity", "identity", "security"] }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "archetypes": {
+      "title": "アーキタイプ",
+      "description": "適用するポリシーのまとまりの名前。ALZ ライブラリか lib/ にあるもの。",
+      "x-en": {
+        "title": "Archetypes",
+        "description": "Names of the sets of policies to apply, from the ALZ library or lib/."
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{1,60}$"
+      }
+    }
+  }
+}

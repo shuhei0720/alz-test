@@ -1,0 +1,87 @@
+# 基盤全体の入力のうち、運用で変えるもの。ポータルの申請（「基盤の設定」、
+# 「基盤の構成」、「アドレスの予約と解放」）が、このファイルを書き換える。
+# コメントは残らない。
+# 項目の意味と制約は schemas/settings.schema.json にある。
+# 手で変えるときは、PR にする。検証: uv run alzkit validate --strict
+#
+# リポジトリを公開しているなら、ここに書いたメールアドレスは誰でも読める。
+
+regions:
+  japaneast:
+    role: primary
+    short_name: jpe
+    address_space: 10.10.0.0/16
+  japanwest:
+    role: secondary
+    short_name: jpw
+    address_space: 10.20.0.0/16
+reservations:
+- name: onprem-sample
+  prefix: 10.10.252.0/22
+  description: 見本。事業所で使っている範囲（検証用）
+custom_dns_suffixes:
+- internal
+budgets:
+  management: 3000
+  connectivity: 5000
+  security: 1000
+  control_plane: 5000
+contacts:
+  security:
+  - platform@contoso.onmicrosoft.com
+  platform_alerts:
+  - platform@contoso.onmicrosoft.com
+notifications:
+  frequency: weekly
+  email: true
+agents:
+  window_hours: 5
+  window_yen: 100
+  weekly_yen: 500
+purchases:
+  currency: JPY
+  limit: 300000
+ai_models:
+  publishers:
+  - OpenAI
+  - Microsoft
+tags:
+  deployed_by: terraform
+profile: free
+firewall_rules:
+- name: azure-monitor
+  description: Azure Monitor エージェントが、ログと性能のデータを送る
+  type: network
+  protocols:
+  - TCP
+  addresses:
+  - AzureMonitor
+  ports:
+  - '443'
+- name: windows-update
+  description: Windows Update と、Microsoft Update からの更新の取得
+  type: application
+  fqdn_tags:
+  - WindowsUpdate
+  protocols:
+  - Https
+  - Http
+- name: windows-activation
+  description: Windows のライセンス認証（KMS）
+  type: network
+  protocols:
+  - TCP
+  fqdns:
+  - azkms.core.windows.net
+  - kms.core.windows.net
+  ports:
+  - '1688'
+- name: time
+  description: 時刻の同期（NTP）
+  type: network
+  protocols:
+  - UDP
+  fqdns:
+  - time.windows.com
+  ports:
+  - '123'

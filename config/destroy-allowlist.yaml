@@ -1,0 +1,26 @@
+# 削除・作り直しを意図して行うリソースを、期限つきで書く。
+#
+# plan の検査（tests/plan）は、作り直すと影響が大きい種類のリソースの削除・作り直しを
+# 失敗にする。意図した変更は、その変更を含む PR でここに 1 行足す。期限を過ぎた行は無効。
+#
+#   allow:
+#     - address: azapi_resource.hub["japaneast"]
+#       until: 2027-01-31
+#       reason: アドレス空間の変更
+#
+# 払い出しのスタックのリソースは、払い出しの名前も書く（その払い出しにだけ効く）。
+# 払い出しを取り消すときは、ここではなく、その定義に removed: true を書く（ここに書かなくてよい）。
+# ここに書くのは、払い出しを残したまま VNet を消すときだけ。
+#
+#     - address: azapi_resource.network["japanwest"]
+#       landing_zone: sales-portal
+#       until: 2027-01-31
+#       reason: リージョンの VNet の返却
+#
+# チーム（Entra のグループ）とアプリの登録をやめるときも、ここに書く。
+#
+#     - address: msgraph_resource.team["sales"]
+#       until: 2027-01-31
+#       reason: 営業チームをやめる
+
+allow: []

@@ -1,0 +1,148 @@
+/* IP アドレスの画面。プールの入れ子と、範囲の中の位置の帯。帯の色は 1 色（藍）。数字は、文と表にある。 */
+
+.pools {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pool {
+  padding: 12px 14px 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+}
+
+/* 下のプール。上のプールの中に、字下げして並べる。 */
+.pool > .pools {
+  margin-top: 12px;
+}
+
+.pool .pool {
+  border-style: dashed;
+  background: var(--paper-2);
+}
+
+.pool .pool .pool {
+  background: var(--paper);
+}
+
+.pool__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.pool__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.range-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* 範囲の中の位置。左が、アドレスの若いほう。範囲が複数あるプールは、範囲ごとに区切る。 */
+.address-map {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+  margin-top: 10px;
+}
+
+.address-map__space {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--chart-soft);
+}
+
+.address-map__taken {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* 小さい範囲も、見えるようにする。 */
+  min-width: 2px;
+  background: var(--chart);
+}
+
+.pool__numbers {
+  margin-top: 8px;
+  font-size: 13.5px;
+}
+
+.pool__free {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.pool__free summary {
+  width: fit-content;
+  color: var(--link);
+  list-style: none;
+  cursor: pointer;
+}
+
+.pool__free summary::-webkit-details-marker {
+  display: none;
+}
+
+.pool__free summary::before {
+  content: "▸";
+  margin-right: 6px;
+  color: var(--accent);
+}
+
+.pool__free[open] summary::before {
+  content: "▾";
+}
+
+.ranges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 2px 20px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ranges li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranges span {
+  color: var(--ink-2);
+}
+
+.pool__name {
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* 幅の狭い画面。入れ子の余白を詰める。 */
+@media (max-width: 600px) {
+  .pool {
+    padding: 10px 10px 10px;
+  }
+}
+
+/* 指で押す端末では、開くところを大きくする。 */
+@media (pointer: coarse) {
+  .pool__free summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,300 @@
+# ポータルのパイプライン。ポータルの変更を確かめ、デプロイする（docs/design/DES-007-portal.md の 11 章）。
+#
+# - PR:             画面を検査してビルドし、見本のデータで起動して、ブラウザーを自動で操作して確かめる。
+#                   配布物を作り、ポータルのスタックの plan を表示する
+# - main へのマージ: 上に加えて、配布物をストレージに置き、ポータルのスタックを apply し、
+#                   デプロイしたポータルを、ブラウザーを自動で操作して確かめる。エージェントの振る舞いを
+#                   変えうるもの（指示文、ツール、モデル、評価の質問）が変わったときは、配る前に
+#                   エージェントを評価し（agents.yaml）、落ちたら配らない。
+#                   ひな形のリポジトリでは、紹介ページを GitHub Pages に置く（Azure には、つながない）
+#
+# ポータルは、基盤をデプロイしていなくても動く。基盤と払い出しのパイプラインは起動しない。
+# ポータルの ID と権限は bootstrap スタックが作るので、デプロイの前に、bootstrap スタックを apply する。
+name: Portal
+
+on:
+  pull_request:
+    paths: &paths
+      - portal/**
+      - src/** # ポータルの API（alzportal）は、alzkit を使う
+      - stacks/portal/**
+      - modules/config/**
+      - tests/e2e/**
+      - tests/agents/**
+      - tests/spec/test_portal.py
+      # 文書と設定は、ポータルに入れて配る。画面のテストが、その内容を読む
+      - docs/**
+      - config/**
+      - schemas/**
+      - pyproject.toml
+      - uv.lock
+      - .github/actions/setup/**
+      - .github/workflows/portal.yaml
+      - .github/workflows/terraform.yaml
+      - .github/workflows/agents.yaml
+  push:
+    branches:
+      - main
+    paths: *paths
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # PR の古い実行は取り消す（Azure を変更しない）。main の実行は、apply の途中で止めずに、順番に実行する。
+  group: portal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Azure に接続せず、資格情報も使わない。手元でも同じコマンドで実行できる（README の「ポータル」）。
+  screens:
+    name: Screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # リポジトリを読むだけ
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: portal/.node-version
+          # ほかの実行が作ったキャッシュは持ち込まない。
+          package-manager-cache: false
+
+      - name: Install screen dependencies
+        working-directory: portal
+        run: npm ci
+
+      - name: Check screens
+        working-directory: portal
+        run: npm run check
+
+      - name: Build screens
+        working-directory: portal
+        run: npm run build
+
+      # ブラウザーの操作の部品は、このジョブだけが使う（pyproject.toml の e2e）。
+      - name: Install browser
+        run: uv run --locked --group e2e playwright install --with-deps chromium
+
+      - name: Screen tests
+        run: >-
+          uv run --locked --group e2e pytest tests/e2e
+          --screenshot only-on-failure --output test-results
+
+      - name: Upload screenshots of failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-test-failures
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 確かめた紹介ページ。次のジョブ（site）が公開する。
+      - name: Keep the introduction for the publish job
+        if: github.event.repository.is_template
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: portal/dist
+
+      # 確かめた画面を入れて、配布物を作る。デプロイのジョブが、これをストレージに置く。
+      - name: Build the release
+        run: uv run alzkit ci release build "$RUNNER_TEMP/release.tar.gz"
+
+      - name: Keep the release for the deploy job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # 紹介ページと、初期設定の画面（portal/site/）を、GitHub Pages に置く。ひな形のリポジトリだけで動き、
+  # Azure は使わない。リポジトリの設定の Pages で、Source を「GitHub Actions」にしておく。
+  site:
+    name: Publish the introduction
+    needs: screens
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      github.event.repository.is_template
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      pages: write # GitHub Pages に置く
+      id-token: write # 置くのがこのワークフローだと、GitHub Pages に示す（Azure には使わない）
+    steps:
+      - name: Publish
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # 初期設定が済んでいるか。エージェントの振る舞いを変えうるものが変わったか（main だけ）。
+  # エージェントの評価は本物のモデルに聞くので、費用がかかる。ほかの変更では評価せず、
+  # 週 1 回の評価（agents.yaml）に任せる。
+  settings:
+    name: Settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # リポジトリを読む
+    outputs:
+      ready: ${{ steps.ready.outputs.ready }}
+      agents: ${{ steps.agents.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # 前のコミットとの差分を見る
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 初期設定がまだのリポジトリ（ひな形から作った直後）では、Azure につながない。
+      # ひな形そのものは、紹介ページを置くだけなので、聞かない（手で起動しても、失敗にしない）。
+      - name: Find whether this repository is set up
+        id: ready
+        if: ${{ !github.event.repository.is_template }}
+        run: uv run alzkit ci ready >> "$GITHUB_OUTPUT"
+
+      # 手で起動したときは、いつも評価する。
+      - name: Find whether the agents changed
+        id: agents
+        if: steps.ready.outputs.ready == 'true' && github.event_name != 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "changed=$(uv run alzkit ci agents-changed --changed-from "$BEFORE")" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ポータルの ID と権限、state の置き場所を作る。基盤のパイプラインも同じスタックを apply する
+  # （同時には動かない）。先に動いたほうが作り、後のほうは差分なしで通る。
+  bootstrap:
+    name: bootstrap
+    needs: [screens, settings]
+    if: >-
+      needs.settings.outputs.ready == 'true' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    uses: $/.github/workflows/terraform.yaml
+    with:
+      stack: bootstrap
+      identity: bootstrap
+      mode: apply
+
+  # 配る前に、エージェントを評価する。ポータルの CI 用の ID と権限は、bootstrap スタックが作る。
+  agents:
+    name: agents
+    needs: [bootstrap, settings]
+    if: needs.bootstrap.result == 'success' && needs.settings.outputs.agents == 'true'
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+      issues: write # 落ちたら Issue を開く
+    uses: $/.github/workflows/agents.yaml
+
+  # PR では plan だけ。main では、配布物をストレージに置いてから apply し、実環境テストを通す。
+  # フォークと Dependabot の PR には、Azure を読む ID を使わせない（画面の検査とビルドまでで終わる）。
+  portal:
+    name: portal
+    needs: [screens, settings, bootstrap, agents]
+    if: >-
+      !cancelled() && needs.screens.result == 'success' && needs.settings.outputs.ready == 'true' &&
+      (needs.bootstrap.result == 'success' || needs.bootstrap.result == 'skipped') &&
+      (needs.agents.result == 'success' || needs.agents.result == 'skipped') &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'dependabot[bot]'))
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    uses: $/.github/workflows/terraform.yaml
+    with:
+      stack: portal
+      identity: portal
+      mode: ${{ needs.bootstrap.result == 'success' && 'apply' || 'plan' }}
+      # 配布物の名前は、コミット ID。
+      release: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  # デプロイしたポータルを、読み取り専用の CI 用の ID でサインインして確かめる。
+  deployed:
+    name: Deployed screens
+    needs: [bootstrap, portal]
+    # 条件は明示する。既定（success()）は、依存の先の先まで見るので、エージェントの評価（agents）を
+    # 飛ばした実行（エージェントが変わっていない、ふだんの実行）で、このジョブも飛んでしまう。
+    if: >-
+      !cancelled() && needs.bootstrap.result == 'success' && needs.portal.result == 'success'
+    runs-on: ubuntu-24.04
+    # ロールが効くのを待つテストがある（費用は最長 25 分、アドレスは最長 15 分）。ふだんは数分で終わる。
+    timeout-minutes: 60
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Sign-in settings
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      - name: Install browser
+        run: uv run --locked --group e2e playwright install --with-deps chromium
+
+      - name: Deployed screen tests
+        run: >-
+          uv run --locked --group e2e pytest tests/e2e
+          --base-url "$(uv run alzkit ci portal-url)"
+          --screenshot only-on-failure --output test-results
+
+      - name: Upload screenshots of failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployed-screen-test-failures
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # main へのデプロイの結果を、Issue で知らせる。正常なら、開いている Issue を閉じる。
+  # エージェントの評価（agents）は、自分で Issue を開くので、ここでは見ない。
+  report:
+    name: Report
+    needs: [screens, site, bootstrap, portal, deployed]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Report
+        uses: $/.github/actions/report
+        with:
+          scope: portal
+          jobs: ${{ toJSON(needs) }}

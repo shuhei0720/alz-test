@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/archetype_definition.json",
+  "name": "platform_custom",
+  "policy_assignments": [
+    "Audit-Tag-DeployedBy",
+    "Audit-Tag-DeployedBy-Rg"
+  ],
+  "policy_definitions": [],
+  "policy_set_definitions": [],
+  "role_definitions": []
+}

@@ -1,0 +1,28 @@
+{
+  "type": "Microsoft.Authorization/policyAssignments",
+  "apiVersion": "2024-04-01",
+  "name": "Deny-VNet-Without-Ipam",
+  "location": "${default_location}",
+  "dependsOn": [],
+  "properties": {
+    "description": "利用者のサブスクリプションで、基盤の IPAM プールからアドレスを取っていない VNet を拒否する。VNet は、申請（払い出し）で作る。",
+    "displayName": "VNet のアドレスは、基盤の IPAM プールから取ること",
+    "policyDefinitionId": "/providers/Microsoft.Management/managementGroups/placeholder/providers/Microsoft.Authorization/policyDefinitions/Deny-VNet-Without-Ipam",
+    "enforcementMode": "Default",
+    "nonComplianceMessages": [
+      {
+        "message": "VNet のアドレスは、基盤の IPAM プールから取ります。VNet は、ポータルの申請（払い出し）で作ってください。"
+      }
+    ],
+    "parameters": {
+      "effect": {
+        "value": "Deny"
+      },
+      "networkManagerId": {
+        "value": "placeholder"
+      }
+    },
+    "scope": "/providers/Microsoft.Management/managementGroups/placeholder",
+    "notScopes": []
+  }
+}

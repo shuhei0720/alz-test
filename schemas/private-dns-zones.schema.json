@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "private-dns-zones.schema.json",
+  "title": "基盤の共有の Private DNS ゾーン",
+  "description": "config/private-dns-zones.yaml に置く。Private Link 用のゾーンの一覧。ALZ のポリシー（Deploy-Private-DNS-Zones）が登録先にするものと同じにする。",
+  "x-en": {
+    "title": "Shared platform Private DNS zones",
+    "description": "Kept in config/private-dns-zones.yaml. The list of zones for Private Link. Must match the zones in which the ALZ policy (Deploy-Private-DNS-Zones) registers records."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["backup_region_codes", "zones"],
+  "properties": {
+    "backup_region_codes": {
+      "title": "Azure Backup のリージョンの略号",
+      "description": "キーはリージョン名。ALZ のポリシーが持つ表と同じ値にする。",
+      "x-en": {
+        "title": "Azure Backup region codes",
+        "description": "The keys are region names. Use the same values as the table in the ALZ policy."
+      },
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+$"
+      }
+    },
+    "zones": {
+      "title": "ゾーンの名前",
+      "description": "{regionName} と {regionCode} は、主リージョンの名前と略号に置き換わる。",
+      "x-en": {
+        "title": "Zone names",
+        "description": "{regionName} and {regionCode} are replaced with the name and code of the primary region."
+      },
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:[a-z0-9.-]|\\{regionName\\}|\\{regionCode\\})+$"
+      }
+    }
+  }
+}

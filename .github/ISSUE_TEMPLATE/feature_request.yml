@@ -1,0 +1,23 @@
+name: Feature request / 機能の提案
+description: Propose a change before writing code / コードを書く前に、変更を提案する
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 困っていること
+      description: Who is affected and why. / だれが、なぜ困っているか。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal / 提案
+      description: Which documents, stacks or screens change. Related ADRs. / 変わる文書、スタック、画面。関係する ADR。
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost and operations / 費用と運用
+      description: New Azure costs, and new work left to people. / 増える Azure の費用と、人に残る作業。

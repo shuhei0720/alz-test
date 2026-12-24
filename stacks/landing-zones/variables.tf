@@ -1,0 +1,19 @@
+variable "name" {
+  description = "払い出しの名前。config/landing-zones/<名前>.yaml を読む。state は、払い出しごとに分ける。"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{1,28}[a-z0-9]$", var.name))
+    error_message = "払い出しの名前は、英小文字で始まる 3〜30 文字（英小文字、数字、ハイフン）にしてください。"
+  }
+}
+
+variable "platform_deployed" {
+  description = <<-EOT
+    基盤（policy のスタックまで）がデプロイ済みか。パイプラインが、plan の直前に読んで渡す（alzkit ci platform-deployed）。
+    基盤を削除しているあいだは false になり、基盤にあるものを読む部分（適用除外の対象の割り当て、ハブ）を飛ばす。
+    読む相手がないので、plan が失敗するため。そのあいだの plan は見るだけで、適用は、基盤のデプロイの後になる。
+  EOT
+  type        = bool
+  default     = true
+}

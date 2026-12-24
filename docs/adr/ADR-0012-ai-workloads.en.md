@@ -1,0 +1,39 @@
+---
+id: ADR-0012
+title: Place AI workloads in the existing management group hierarchy
+status: approved
+updated: 2026-12-20
+source_hash: "b080138c3158"
+---
+
+# ADR-0012: Place AI workloads in the existing management group hierarchy
+
+## Context
+
+The Microsoft AI landing zone is not separate from the platform.
+It is defined as a kind of vended subscription (application landing zone) that sits on top of the platform.
+What the platform side has to do is meet the network, name resolution and policy prerequisites.
+
+## Decision
+
+- No management group dedicated to AI is created. Internal workloads go in `corp`, internet-facing ones in `online`.
+- Guardrails for AI services (OpenAI, Cognitive Services, Machine Learning) are applied.
+  The models allowed for use (publisher and model ID) are decided in the settings and denied with built-in policies.
+  The location of AI resources is not restricted (where data is processed is decided by the deployment type).
+- Vending has an "AI" kind.
+  - The VNet is /21 or larger.
+  - A subnet for agents and a subnet for MCP servers are provided.
+  - The platform side provides the Private DNS zones of the AI services.
+  - The DNS Private Resolver ruleset is linked to the spoke.
+- AI Gateway (sharing models through API Management) is not part of the platform. Teams that need it build it inside their vending.
+
+## Reasons
+
+- AI workloads get the same policy and network controls as other workloads. Separating the hierarchy would duplicate the policy assignments.
+- Foundry Agent Service does not use the DNS settings of the VNet. To use it privately, the DNS Private Resolver ruleset has to be linked to the VNet.
+  Pointing the DNS of the spoke to the firewall is not enough.
+
+## Consequences
+
+- AI vending is possible only in regions where DNS Private Resolver is enabled. In `free` it is off by default.
+- AI vending uses many addresses. The size of the IPAM pools is decided with that in mind.

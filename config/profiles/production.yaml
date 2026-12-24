@@ -1,0 +1,39 @@
+description: すべての部品を置く構成。
+
+toggles:
+  firewall: true
+  firewall_sku: Premium
+  bastion: true
+  bastion_sku: Premium
+  dns_private_resolver: true
+  expressroute_gateway: true
+  vpn_gateway: true
+  ddos_protection: network
+  sentinel: true
+  # 脅威を検知するプラン。production では、すべてを既定で有効にする（基盤用も、払い出しも）。
+  # 払い出しごとに外すときは、払い出しの定義に書く。
+  defender_plans:
+    - resource_manager
+    - key_vault
+    - servers_p2
+    - storage
+    - app_service
+    - sql
+    - sql_on_vm
+    - open_source_databases
+    - cosmos_db
+    - containers
+    - cspm
+    - ai
+  # ログの複製は VM Insights・Container Insights と併用できないため、ここだけ無効にしている。
+  log_replication: false
+  log_immutable_export: true
+  resource_logs_all: true
+  amba: true
+  traffic_analytics: true
+  vm_insights: true
+  change_tracking: true
+  # ポリシーが作るバックアップの保管庫を、ガードレールが断るので、有効にできない（docs/design/DES-003 の 3.4）。
+  vm_backup: false
+  # サービス別のガードレール（28 個）も、違反を拒否する。通したいものは、適用除外を申請する。
+  guardrails_enforced: true

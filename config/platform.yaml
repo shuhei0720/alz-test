@@ -1,0 +1,35 @@
+# 基盤全体の入力のうち、種まきで決めるもの。項目の意味と制約は schemas/platform.schema.json にある。
+# ここを変えたら、種まき（uv run alzkit seed apply）をやり直す（docs/operations/OPS-001-initial-setup.md）。
+# 運用で変える設定（リージョン、予算、通知先、共通タグ、アドレスの予約、プロファイルと切り替え項目）は、config/settings.yaml にある。
+# 検証: uv run alzkit validate --strict
+#
+# このリポジトリは公開している。ここに書いた ID は誰でも読める。
+
+root_id: alz
+root_display_name: Azure Landing Zones
+tenant_id: 00000000-0000-4000-8000-000000000001
+
+# ポータルの申請で作る、利用者のアカウントのドメイン（サインインの名前の @ のあと）。
+# 省略すると、アカウントの作成の申請は出せない。変えても、種まきは要らない。
+user_domain: contoso.onmicrosoft.com
+
+# identity（ID 用。ドメインコントローラーなどを置く）は、置くものがなければ省略できる。
+# この環境では省略し、その分のサブスクリプションを払い出しに回している。
+subscriptions:
+  management: 00000000-0000-4000-8000-000000000002
+  connectivity: 00000000-0000-4000-8000-000000000003
+  security: 00000000-0000-4000-8000-000000000004
+
+# 常設部分（ポータル、state、CI 用の ID）を置くサブスクリプション。
+# 管理グループ階層の外に置く。基盤を削除しても残る。
+control_plane:
+  subscription_id: 00000000-0000-4000-8000-000000000005
+
+# このリポジトリ。CI 用の ID は、ここに書いたリポジトリの GitHub Actions だけを信頼する。
+# ID は https://api.github.com/repos/<owner>/<repository> の id と owner.id。
+# 組織のリポジトリなら、owner_type: Organization を足す（同じ場所の owner.type。省略すると User）。
+github:
+  owner: shuhei0720
+  owner_id: 155175491
+  repository: alz-platform
+  repository_id: 1500841674

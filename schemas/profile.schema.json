@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "profile.schema.json",
+  "title": "プロファイル",
+  "description": "切り替え項目の値をまとめたもの。config/profiles/<名前>.yaml に置く。すべての項目に値を書く。",
+  "x-en": {
+    "title": "Profile",
+    "description": "A set of toggle values. Kept in config/profiles/<name>.yaml. Write a value for every toggle."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["description", "toggles"],
+  "properties": {
+    "description": {
+      "title": "説明",
+      "x-en": {
+        "title": "Description"
+      },
+      "type": "string",
+      "minLength": 1
+    },
+    "toggles": {
+      "title": "切り替え項目の値",
+      "x-en": {
+        "title": "Toggle values"
+      },
+      "$ref": "toggles.schema.json"
+    }
+  }
+}

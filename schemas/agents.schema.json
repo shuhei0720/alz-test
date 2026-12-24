@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agents.schema.json",
+  "title": "エージェントのモデルと上限",
+  "description": "config/agents.yaml に置く。モデルは、評価（tests/agents/）に合格したものだけを書く（ADR-0036）。ポータルからは変えられない。",
+  "x-en": {
+    "title": "Agent models and limits",
+    "description": "Kept in config/agents.yaml. List only models that passed the evaluations (tests/agents/) (ADR-0036). Cannot be changed from the portal."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["models", "agents", "judge", "limits"],
+  "$defs": {
+    "model": {
+      "title": "モデル",
+      "description": "models に書いたモデルの名前。",
+      "x-en": {
+        "title": "Model",
+        "description": "The name of a model listed in models."
+      },
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]*$"
+    }
+  },
+  "properties": {
+    "models": {
+      "title": "置くモデル",
+      "description": "Foundry に置くモデル。名前がそのまま配置の名前になる。Global Standard（使った分だけの課金）で置く。",
+      "x-en": {
+        "title": "Deployed models",
+        "description": "Models deployed to Foundry. The name is used as the deployment name. Deployed as Global Standard (pay per use)."
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version", "capacity", "price"],
+        "properties": {
+          "name": { "$ref": "#/$defs/model" },
+          "version": {
+            "title": "版",
+            "description": "固定する版。自動で替わるのは、この版が廃止される日だけ。",
+            "x-en": {
+              "title": "Version",
+              "description": "The pinned version. It changes automatically only on the day this version is retired."
+            },
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "capacity": {
+            "title": "処理量の上限（1 分あたり千トークン）",
+            "description": "超えた分は、少し待ってからやり直すよう、利用者に伝える。",
+            "x-en": {
+              "title": "Throughput limit (thousand tokens per minute)",
+              "description": "Requests over the limit tell the user to wait a moment and try again."
+            },
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "price": {
+            "title": "単価（100 万トークンあたりの円）",
+            "description": "Global Standard の小売価格（Azure Retail Prices API の円）。利用の上限を数えるのに使う。週 1 回、小売価格と違わないか確かめる。",
+            "x-en": {
+              "title": "Unit price (yen per million tokens)",
+              "description": "The Global Standard retail price (in yen, from the Azure Retail Prices API). Used to count usage against the limits. Checked against the retail price once a week."
+            },
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["input", "cached_input", "cache_write", "output"],
+            "properties": {
+              "input": {
+                "title": "入力",
+                "x-en": {
+                  "title": "Input"
+                },
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cached_input": {
+                "title": "キャッシュから読んだ入力",
+                "x-en": {
+                  "title": "Input read from the cache"
+                },
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cache_write": {
+                "title": "キャッシュに書いた入力",
+                "x-en": {
+                  "title": "Input written to the cache"
+                },
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "output": {
+                "title": "出力",
+                "x-en": {
+                  "title": "Output"
+                },
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "agents": {
+      "title": "エージェントごとのモデル",
+      "description": "評価に合格したモデルのうち、いちばん安いもの。",
+      "x-en": {
+        "title": "Model per agent",
+        "description": "The cheapest of the models that passed the evaluations."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consult", "inquiry", "investigate"],
+      "properties": {
+        "consult": {
+          "$ref": "#/$defs/model",
+          "title": "構成の相談",
+          "x-en": {
+            "title": "Configuration advice"
+          }
+        },
+        "inquiry": {
+          "$ref": "#/$defs/model",
+          "title": "問い合わせ",
+          "x-en": {
+            "title": "Questions"
+          }
+        },
+        "investigate": {
+          "$ref": "#/$defs/model",
+          "title": "基盤管理者の調査",
+          "x-en": {
+            "title": "Administrator investigation"
+          }
+        }
+      }
+    },
+    "judge": {
+      "$ref": "#/$defs/model",
+      "title": "評価の採点に使うモデル",
+      "description": "答えを、評価の基準文に照らして採点する。",
+      "x-en": {
+        "title": "Model for scoring evaluations",
+        "description": "Scores answers against the criteria of the evaluations."
+      }
+    },
+    "limits": {
+      "title": "1 回の回答の上限",
+      "x-en": {
+        "title": "Limits per answer"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_tool_calls", "max_output_tokens"],
+      "properties": {
+        "max_tool_calls": {
+          "title": "ツールの呼び出しの回数",
+          "x-en": {
+            "title": "Number of tool calls"
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_output_tokens": {
+          "title": "出力のトークン数",
+          "x-en": {
+            "title": "Number of output tokens"
+          },
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 64000
+        }
+      }
+    }
+  }
+}

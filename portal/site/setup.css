@@ -1,0 +1,48 @@
+/* 初期設定の画面（setup/）。ポータルの部品のほかに要るものだけ。 */
+.setup {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 18px 28px 36px;
+}
+
+.setup > * + * {
+  margin-top: 12px;
+}
+
+.setup__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* サインインのコード。離れて見ても、写し間違えない大きさにする。 */
+.setup__code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 26px;
+  letter-spacing: 0.12em;
+}
+
+.setup__other > * + * {
+  margin-top: 8px;
+}
+
+.setup section + section {
+  margin-top: 22px;
+}
+
+.setup section > * + * {
+  margin-top: 8px;
+}
+
+/* いましていること。段の名前の下に、小さく出す。 */
+.setup__latest {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .setup {
+    padding: 14px 16px 28px;
+  }
+}

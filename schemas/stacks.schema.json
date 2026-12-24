@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stacks.schema.json",
+  "title": "スタックの一覧",
+  "description": "config/stacks.yaml に置く。基盤のパイプラインが、上から順にデプロイし、下から順に削除する。ポータルのスタックは、ポータルのパイプラインがデプロイする。",
+  "x-en": {
+    "title": "Stack list",
+    "description": "Kept in config/stacks.yaml. The platform pipeline deploys the stacks from top to bottom and destroys them from bottom to top. The portal stack is deployed by the portal pipeline."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stacks"
+  ],
+  "properties": {
+    "stacks": {
+      "title": "スタック",
+      "x-en": {
+        "title": "Stacks"
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "identity",
+          "layer",
+          "resource_types"
+        ],
+        "properties": {
+          "name": {
+            "title": "スタックの名前（stacks/ の下のディレクトリ名）",
+            "x-en": {
+              "title": "Stack name (directory name under stacks/)"
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,40}$"
+          },
+          "identity": {
+            "title": "apply に使う CI 用の ID の名前。GitHub の環境の名前と同じ",
+            "x-en": {
+              "title": "Name of the CI identity used for apply. Same as the GitHub environment name"
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "layer": {
+            "title": "区分",
+            "description": "control-plane は常設部分、landing-zone は基盤、portal はポータル。",
+            "x-en": {
+              "title": "Layer",
+              "description": "control-plane: the always-on part. landing-zone: the platform. portal: the portal."
+            },
+            "enum": [
+              "control-plane",
+              "landing-zone",
+              "portal"
+            ]
+          },
+          "resource_types": {
+            "title": "扱ってよいリソースの種類",
+            "description": "このスタックが作成・変更・削除してよい ARM のリソースの種類（API バージョンなし）。plan にこれ以外の種類があれば、plan の検査が失敗する。",
+            "x-en": {
+              "title": "Allowed resource types",
+              "description": "ARM resource types (without API versions) that this stack may create, change and delete. If the plan has any other type, the plan check fails."
+            },
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[Mm]icrosoft\\.[A-Za-z]+(/[A-Za-z]+)+$"
+            }
+          },
+          "destroy": {
+            "title": "基盤を削除するときの扱い",
+            "description": "基盤の削除で、このスタックをどう扱うか。always は削除する。on_request は、ふだんは残し（state も残す）、「残すものも消す」を選んだときだけ削除する。never は削除しない。取り消せないもの（予約の購入）を持つスタックに使う。landing-zone のスタックだけに書く。",
+            "x-en": {
+              "title": "What happens when the platform is destroyed",
+              "description": "What destroying the platform does to this stack. always destroys it. on_request normally keeps it (its state too) and destroys it only when \"also delete what normally stays\" is chosen. never keeps it; used for stacks that hold things that cannot be undone (reservation purchases). Only for landing-zone stacks."
+            },
+            "enum": ["always", "on_request", "never"],
+            "default": "always"
+          },
+          "resource_providers": {
+            "title": "登録するリソースプロバイダー",
+            "description": "このスタックが、デプロイ先のサブスクリプションに登録するリソースプロバイダー。plan にこれ以外の登録があれば、plan の検査が失敗する。",
+            "x-en": {
+              "title": "Resource providers to register",
+              "description": "Resource providers that this stack registers in the target subscriptions. If the plan has any other registration, the plan check fails."
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^Microsoft\\.[A-Za-z]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

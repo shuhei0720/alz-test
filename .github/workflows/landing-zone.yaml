@@ -1,0 +1,548 @@
+# 基盤のパイプライン。基盤管理者の変更を、依存の順に適用する。
+#
+#   常設部分（bootstrap） → 検証用の階層 → 本番の基盤 → すべての払い出し
+#
+# - 常設部分は、CI 用の ID と権限、state の置き場所。後ろのスタックが使うので、先に適用する。
+#   基盤をデプロイしていなくても適用し、削除はしない
+# - 検証用の階層（本番と同じ構成の管理グループ）へ階層とポリシーをデプロイし、実環境テストに合格してから、
+#   本番へ進む。どれかが失敗すると、後ろのジョブは動かないので、本番は変わらない
+# - 最後に、すべての払い出しへ反映する（払い出しの仕組みや共通の設定の変更、毎日のずれの修正）
+#
+# 利用者の申請（config/landing-zones/ と config/teams/ の定義の変更）では、このパイプラインは起動しない。
+# 申請は vending.yaml が、その 1 件だけ適用する（docs/adr/ADR-0028-pipelines-by-who-changes.md）。
+#
+# - PR:              すべてのスタックの plan と、plan の検査
+# - main へのマージ: 常設部分に apply する。基盤がデプロイ済みなら、基盤のすべてのスタックにも apply する
+#                    （足したスタックも、ここでデプロイされる）。デプロイしていなければ、基盤は plan だけ
+# - 毎日:            main へのマージと同じことをする。手で変えたものを設定どおりに戻し、ポリシーの修復と
+#                    実環境テストを実行する。差分と失敗は Issue で知らせる。
+#                    ポリシーの適用除外の期限も確かめ、近いものと過ぎたものを Issue で知らせる
+# - 手動 deploy:     すべてのスタックを、上から順に apply し、実環境テストを通す
+# - 手動 destroy:    基盤のスタックを、下から順に削除する。確認の入力が要る。常設部分は残す。
+#                    ログの書き出し先とチームも、ふだんは残す（everything を選んだときだけ、一緒に消す）
+# - 手動 plan:       差分を表示するだけ
+#
+# スタックの順序と ID は config/stacks.yaml と同じにする（tests/unit/test_ci.py が一致を確かめる）。
+# スタックを足すときは、一覧と同じ位置に、デプロイのジョブと削除のジョブ（逆順）を足す。
+name: Landing zone
+
+# 手動で起動した実行の題。何をしたか（action、everything）と、ポータルが付けた番号（request）を出す。
+# ポータルは、この題から、実行の種類と、起動した人の記録を見分ける（src/alzportal/pipeline.py）。
+# 手動でないとき（PR、マージ、毎日）は空になり、GitHub が決める題になる。
+run-name: ${{ inputs.action }}${{ inputs.everything && ' everything' || '' }}${{ inputs.request && format(' {0}', inputs.request) || '' }}
+
+on:
+  pull_request:
+    paths: &paths
+      - stacks/**
+      - "!stacks/portal/**" # ポータルのスタックは portal.yaml が扱う
+      - modules/**
+      - lib/**
+      - config/**
+      - "!config/landing-zones/**" # 利用者の申請は vending.yaml が扱う
+      - "!config/teams/**" # チームの申請も vending.yaml が扱う
+      - schemas/**
+      - src/alzkit/** # ポータルの API（src/alzportal）は portal.yaml が扱う
+      - tests/plan/**
+      - tests/spec/**
+      - "!tests/spec/test_portal.py"
+      - pyproject.toml
+      - uv.lock
+      - .github/actions/**
+      - .github/workflows/landing-zone.yaml
+      - .github/workflows/terraform.yaml
+  push:
+    branches:
+      - main
+    paths: *paths
+  schedule:
+    - cron: "37 18 * * *" # 毎日 03:37（日本時間）
+  workflow_dispatch:
+    inputs:
+      action:
+        description: plan（差分の表示だけ）、deploy（デプロイ）、destroy（削除）
+        type: choice
+        options:
+          - plan
+          - deploy
+          - destroy
+        default: plan
+      confirm:
+        description: destroy のときだけ。最上位の管理グループ ID（config/platform.yaml の root_id）を入力する
+        type: string
+        required: false
+      everything:
+        description: destroy のときだけ。ふだんは残すもの（ログの書き出し先、チームのグループとアプリの登録）も消す
+        type: boolean
+        default: false
+      request:
+        description: ポータルが付ける番号（だれが起動したかの記録と結び付ける）。手で起動するときは空のまま
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  # デプロイと削除を同時に走らせない。apply の途中で止めると state が中途半端になるので、止めずに順番に実行する。
+  group: landing-zone-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  settings:
+    name: Settings
+    # フォークと Dependabot の PR には、Azure を読む ID を使わせない。以降のジョブも動かない。
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする（基盤がデプロイ済みかを読む）
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      control_plane_mode: ${{ steps.mode.outputs.control_plane_mode }}
+      landing_zones: ${{ steps.landing-zones.outputs.landing_zones }}
+      purchases: ${{ steps.landing-zones.outputs.purchases }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 初期設定がまだのリポジトリ（ひな形から作った直後）では、Azure につながない。
+      - name: Find whether this repository is set up
+        id: ready
+        run: uv run alzkit ci ready >> "$GITHUB_OUTPUT"
+
+      - name: Sign-in settings
+        if: steps.ready.outputs.ready == 'true'
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      # mode は、基盤のスタックの動作（plan、apply、destroy のどれか）。
+      # マージと定期実行では、基盤がデプロイ済みなら apply、なければ plan になる。
+      # control_plane_mode は、常設部分のスタックの動作（plan か apply）。マージと定期実行では、いつも apply。
+      # 初期設定がまだなら、どちらも空で、以降のジョブは動かない。
+      - name: Decide what to do
+        id: mode
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: uv run alzkit ci landing-zone-mode --event "$EVENT" --ref "$REF" --action "$ACTION" --confirm "$CONFIRM" >> "$GITHUB_OUTPUT"
+
+      # 払い出しの名前の一覧と、そのうち予約の購入があるものの一覧（JSON の配列）。
+      - name: List landing zones
+        id: landing-zones
+        if: steps.ready.outputs.ready == 'true'
+        run: uv run alzkit ci landing-zones >> "$GITHUB_OUTPUT"
+
+  # --- デプロイ（上から順）。plan だけのときも、この並びで実行する -----------------
+
+  # 常設部分。後ろのスタックが使う ID、権限、state の置き場所を、先に用意する。
+
+  bootstrap:
+    name: bootstrap
+    needs: settings
+    if: needs.settings.outputs.mode != '' && needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: bootstrap
+      identity: bootstrap
+      mode: ${{ needs.settings.outputs.control_plane_mode }}
+
+  # 検証用の階層（本番と同じ構成）。階層とポリシーをここへデプロイし、実環境テストに合格してから、
+  # 本番へ進む（docs/adr/ADR-0027-canary-first.md）。
+
+  management-groups-canary:
+    name: management-groups-canary
+    needs: [settings, bootstrap]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management-groups-canary
+      identity: bootstrap
+      mode: ${{ needs.settings.outputs.mode }}
+
+  policy-canary:
+    name: policy-canary
+    needs: [settings, management-groups-canary]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: policy-canary
+      identity: governance
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # 本番
+
+  management-groups:
+    name: management-groups
+    needs: [settings, policy-canary]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management-groups
+      identity: bootstrap
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # 不変ストレージへのログの書き出し先（docs/adr/ADR-0042）。管理のスタックの書き出しのルールが、ここを指す。
+  # 監査のログなので、基盤の削除では、ふだんは残す（config/stacks.yaml の destroy）。
+  log-archive:
+    name: log-archive
+    needs: [settings, management-groups]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: log-archive
+      identity: management
+      mode: ${{ needs.settings.outputs.mode }}
+
+  management:
+    name: management
+    needs: [settings, log-archive]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management
+      identity: management
+      mode: ${{ needs.settings.outputs.mode }}
+
+  connectivity:
+    name: connectivity
+    needs: [settings, management]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: connectivity
+      identity: connectivity
+      mode: ${{ needs.settings.outputs.mode }}
+
+  policy:
+    name: policy
+    needs: [settings, connectivity]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: policy
+      identity: governance
+      mode: ${{ needs.settings.outputs.mode }}
+      remediate: true
+
+  # チームとアプリの登録（Entra ID）。払い出しより前に置く。払い出しは、チームのグループにロールを割り当てる。
+  # チームのグループには、メンバーとロールがあるので、基盤の削除では、ふだんは残す（config/stacks.yaml の destroy）。
+  entra:
+    name: entra
+    needs: [settings, policy]
+    if: needs.settings.outputs.mode != 'destroy'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: entra
+      identity: directory
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # すべての払い出し。払い出しごとに 1 回ずつ実行し、1 件の失敗で、ほかを止めない。
+  landing-zones:
+    name: landing-zones (${{ matrix.name }})
+    needs: [settings, entra]
+    if: needs.settings.outputs.mode != 'destroy' && needs.settings.outputs.landing_zones != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.settings.outputs.landing_zones) }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: landing-zones
+      instance: ${{ matrix.name }}
+      identity: vending
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # 予約の購入。定義に購入のある払い出しごとに 1 回ずつ。払い出しのスタックが、購入用の ID に
+  # ロールを付けた後に動く。買ってあるものには何もしない。基盤の削除では、削除しない（config/stacks.yaml の destroy）。
+  purchases:
+    name: purchases (${{ matrix.name }})
+    needs: [settings, landing-zones]
+    if: needs.settings.outputs.mode != 'destroy' && needs.settings.outputs.purchases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.settings.outputs.purchases) }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: purchases
+      instance: ${{ matrix.name }}
+      identity: purchasing
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # main へのマージと定期実行の結果を、Issue で知らせる。正常なら、開いている Issue を閉じる。
+  report:
+    name: Report
+    needs:
+      - settings
+      - bootstrap
+      - management-groups-canary
+      - policy-canary
+      - management-groups
+      - log-archive
+      - management
+      - connectivity
+      - policy
+      - entra
+      - landing-zones
+      - purchases
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Report
+        uses: $/.github/actions/report
+        with:
+          scope: landing-zone
+          jobs: ${{ toJSON(needs) }}
+
+  # ポリシーの適用除外の期限を、毎日確かめる。期限まで 30 日以内のものと、過ぎたものを、Issue で知らせる。
+  # なくなれば、Issue を閉じる。払い出しの定義を読むだけで、Azure には接続しない。
+  exemptions:
+    name: Exemptions
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 知らせるものがあると 1 で終わり、「- 」で始まる行に出す。それ以外の失敗は、このジョブの失敗にする。
+      - name: Find exemptions near or past their expiry
+        run: |
+          set +e
+          uv run alzkit policy exemptions > "$RUNNER_TEMP/found.md"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/found.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '^- ' "$RUNNER_TEMP/found.md"; then
+            cp "$RUNNER_TEMP/found.md" "$RUNNER_TEMP/issue.md"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Report
+        uses: $/.github/actions/issue
+        with:
+          label: exemptions
+          title: 期限が近いか、期限を過ぎた適用除外があります
+          body-file: ${{ runner.temp }}/issue.md
+
+  # --- 削除（下から順）。手動で destroy を選び、確認の入力が合っているときだけ --------
+  #
+  # 払い出しがなければ、最初のジョブは飛ばされる。後ろのジョブは、前のジョブが飛ばされても動くように、
+  # 「失敗も中止もしていない」ことを条件にする（何も書かないと、前が飛ばされたジョブは飛ばされる）。
+  # ふだんは残すスタック（config/stacks.yaml の on_request）は、everything を選んだときだけ動く。
+
+  destroy-landing-zones:
+    name: destroy landing-zones (${{ matrix.name }})
+    needs: settings
+    if: needs.settings.outputs.mode == 'destroy' && needs.settings.outputs.landing_zones != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.settings.outputs.landing_zones) }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: landing-zones
+      instance: ${{ matrix.name }}
+      identity: vending
+      mode: destroy
+
+  # チームのグループとアプリの登録。払い出しが付けたロールの割り当ての後に消す。
+  destroy-entra:
+    name: destroy entra
+    needs: [settings, destroy-landing-zones]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' && inputs.everything }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: entra
+      identity: directory
+      mode: destroy
+
+  destroy-policy:
+    name: destroy policy
+    needs: [settings, destroy-entra]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: policy
+      identity: governance
+      mode: destroy
+
+  destroy-connectivity:
+    name: destroy connectivity
+    needs: [settings, destroy-policy]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: connectivity
+      identity: connectivity
+      mode: destroy
+
+  destroy-management:
+    name: destroy management
+    needs: [settings, destroy-connectivity]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management
+      identity: management
+      mode: destroy
+
+  # ログの書き出し先。保持の設定をロックしてあれば、だれにも消せないので、残したまま進む。
+  destroy-log-archive:
+    name: destroy log-archive
+    needs: [settings, destroy-management]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' && inputs.everything }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: log-archive
+      identity: management
+      mode: destroy
+
+  destroy-management-groups:
+    name: destroy management-groups
+    needs: [settings, destroy-log-archive]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management-groups
+      identity: bootstrap
+      mode: destroy
+
+  destroy-policy-canary:
+    name: destroy policy-canary
+    needs: [settings, destroy-management-groups]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: policy-canary
+      identity: governance
+      mode: destroy
+
+  destroy-management-groups-canary:
+    name: destroy management-groups-canary
+    needs: [settings, destroy-policy-canary]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: management-groups-canary
+      identity: bootstrap
+      mode: destroy
+
+  # 削除の後に、基盤のものが残っていないことと、常設部分が無事なことを確かめる。
+  verify-destroyed:
+    name: Verify nothing is left
+    needs: [settings, destroy-management-groups-canary]
+    if: ${{ !cancelled() && !failure() && needs.settings.outputs.mode == 'destroy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Sign-in settings
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      - name: Live spec
+        uses: $/.github/actions/live-spec
+        with:
+          arguments: >-
+            --after-destroy ${{ inputs.everything && '--everything' || '' }}
+            tests/spec/test_tenant.py tests/spec/test_destroyed.py tests/spec/test_bootstrap.py

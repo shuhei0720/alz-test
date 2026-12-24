@@ -1,0 +1,146 @@
+# 固定しているバージョンに新しい版が出ていないかを、週 1 回確かめる（NFR-OPS-04、NFR-OPS-09）。
+# - versions: Dependabot が見ないもの（Azure の API、ALZ ライブラリ、Terraform、uv、TFLint）。Azure には接続しない
+# - models: エージェントのモデルの新しい版、後継のモデル、廃止の予定、単価。モデルの一覧を、読み取り専用の ID で Azure から読む
+# - translations: 英語版がない文書と、訳したあとに日本語版が変わった文書（ADR-0048）。Azure には接続しない
+# 知らせることがあれば、種類ごとに Issue を 1 件開き、なくなれば閉じる。
+name: Updates
+
+on:
+  schedule:
+    - cron: "17 0 * * 1" # 月曜 09:17（日本時間）
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # 古い実行は取り消す。読むだけなので、途中で止めてよい。
+  group: updates
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  versions:
+    name: Versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 差があると 1 で終わり、差を「- 」で始まる行に出す。それ以外の失敗は、このジョブの失敗にする。
+      - name: Compare with the latest versions
+        run: |
+          set +e
+          uv run alzkit versions check > "$RUNNER_TEMP/found.md"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/found.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '^- ' "$RUNNER_TEMP/found.md"; then
+            cp "$RUNNER_TEMP/found.md" "$RUNNER_TEMP/issue.md"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Report
+        uses: $/.github/actions/issue
+        with:
+          label: updates
+          title: 新しいバージョンがあります
+          body-file: ${{ runner.temp }}/issue.md
+
+  models:
+    name: Agent models
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする（モデルの一覧を読む）
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 初期設定がまだのリポジトリ（ひな形から作った直後）では、Azure につながない。
+      - name: Find whether this repository is set up
+        id: ready
+        run: uv run alzkit ci ready >> "$GITHUB_OUTPUT"
+
+      - name: Sign-in settings
+        if: steps.ready.outputs.ready == 'true'
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      # 知らせることがあると 1 で終わり、「- 」で始まる行に出す。それ以外の失敗は、このジョブの失敗にする。
+      - name: Check the agent models
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          set +e
+          uv run alzkit models check > "$RUNNER_TEMP/found.md"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/found.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '^- ' "$RUNNER_TEMP/found.md"; then
+            cp "$RUNNER_TEMP/found.md" "$RUNNER_TEMP/issue.md"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Report
+        uses: $/.github/actions/issue
+        with:
+          label: agent-models
+          title: エージェントのモデルに知らせることがあります
+          body-file: ${{ runner.temp }}/issue.md
+
+  translations:
+    name: Translations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 直すものがあると 1 で終わり、「- 」で始まる行に出す。それ以外の失敗は、このジョブの失敗にする。
+      - name: Check the translations
+        run: |
+          set +e
+          uv run alzkit docs translations > "$RUNNER_TEMP/found.md"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/found.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q '^- ' "$RUNNER_TEMP/found.md"; then
+            cp "$RUNNER_TEMP/found.md" "$RUNNER_TEMP/issue.md"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Report
+        uses: $/.github/actions/issue
+        with:
+          label: translations
+          title: 英語版の文書を直すものがあります
+          body-file: ${{ runner.temp }}/issue.md

@@ -1,0 +1,37 @@
+# エージェント（構成の相談、問い合わせ、基盤管理者の調査）のモデルと上限（docs/adr/ADR-0036）。
+# 項目の意味と制約は schemas/agents.schema.json にある。ポータルからは変えられない。
+#
+# モデルは、評価（tests/agents/）に合格したもののうち、いちばん安いものを使う。使うもの（と採点用）だけを置く。
+# ほかのモデルに替えるときは、ここを書き換える PR を出す。マージすると、評価のための配置で試してから配る。
+# 版は固定し、自動で替わるのは、その版の廃止の日だけ。
+# 週 1 回、新しい版、後継のモデル、廃止の予定、単価を確かめ、Issue を作る（uv run alzkit models check）。
+# 替えたときは、ポータルのパイプラインが、配る前に評価する。落ちたら配らない。
+#
+# capacity は、1 分あたりに処理できるトークン数（千単位）。費用は使った分だけで、ここでは変わらない。
+# ツールを何度も使う回答は、回ごとにそれまでの会話を送り直すので、1 回の回答で 10 万トークンを超えることがある。
+# サブスクリプションの割り当て（モデルごとに 25 万）のうち、評価のための配置（10 万。src/alzportal/agents/evaluation.py）の分を残す。
+#
+# 単価は、Global Standard の小売価格（2026 年 12 月、100 万トークンあたりの円）。
+# 利用者ごとの利用の上限（config/settings.yaml の agents）を、この単価で数える。
+
+models:
+  - name: gpt-6-luna
+    version: "2026-09-22"
+    capacity: 150
+    price: { input: 15.9095, cached_input: 1.59095, cache_write: 19.886875, output: 79.5475 }
+  - name: gpt-6.2-sol
+    version: "2026-11-17"
+    capacity: 100
+    price: { input: 318.19, cached_input: 15.9095, cache_write: 397.7375, output: 1590.95 }
+
+agents:
+  consult: gpt-6-luna
+  inquiry: gpt-6-luna
+  investigate: gpt-6-luna
+
+# 評価の採点に使う。
+judge: gpt-6.2-sol
+
+limits:
+  max_tool_calls: 10
+  max_output_tokens: 8000

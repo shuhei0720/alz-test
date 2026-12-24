@@ -1,0 +1,32 @@
+description: 費用のかかる部品を置かない構成。管理グループ、ポリシー、ハブ VNet、AVNM、Private DNS、ログ基盤は置く。
+
+# production と違ってよいのは、費用のかかる項目（schemas/toggles.schema.json の x-cost）だけ。
+# 費用のかからない設定は、production と同じにする（tests/unit/test_config.py が確かめる）。
+
+toggles:
+  firewall: false
+  firewall_sku: Standard
+  bastion: false
+  bastion_sku: Standard
+  dns_private_resolver: false
+  expressroute_gateway: false
+  vpn_gateway: false
+  ddos_protection: none
+  sentinel: false
+  # 脅威を検知するプラン。free では、必要なものだけにする。
+  # 管理操作の検知（サブスクリプションごとに定額）と、Key Vault の検知（1 つごとに少額）。
+  # ほかのプランは、払い出しの定義に書いたサブスクリプションだけで有効になる。
+  defender_plans:
+    - resource_manager
+    - key_vault
+  log_replication: false
+  log_immutable_export: false
+  resource_logs_all: false
+  amba: false
+  traffic_analytics: false
+  vm_insights: false
+  change_tracking: false
+  vm_backup: false
+  # サービス別のガードレール（28 個）も、違反を拒否する。ポリシーに費用はかからないので、production と同じにする。
+  # 通したいものは、適用除外を申請する。
+  guardrails_enforced: true

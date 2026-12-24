@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- GitHub App の鍵を扱うので、つなぐ先を GitHub だけにする。 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src https://api.github.com; form-action https://github.com; base-uri 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>初期設定 — Azure Landing Zones</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./setup.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "seed.schema.json",
+  "title": "種まきの結果",
+  "description": "`alzkit seed apply` が config/seed.yaml に書く。パイプラインとポータルが使う ID とホスト名、常設部分の場所。どれも秘密ではない。plan_client_id のほかは、古い種まきが書いたファイルにはない（種まきをやり直すと入る）。",
+  "x-en": {
+    "title": "Seeding results",
+    "description": "Written to config/seed.yaml by `alzkit seed apply`. The IDs and host names used by the pipelines and the portal, and the location of the always-on part. None of them are secret. Except for plan_client_id, they are missing from files written by older seeding (they are added when seeding is run again)."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "plan_client_id"
+  ],
+  "properties": {
+    "plan_client_id": {
+      "title": "plan 用の ID のクライアント ID",
+      "description": "パイプラインが最初に Azure へサインインするときに使う。この ID を使えるのは、このリポジトリの GitHub Actions の環境 plan だけ。",
+      "x-en": {
+        "title": "Client ID of the plan identity",
+        "description": "Used when the pipeline first signs in to Azure. Only the GitHub Actions environment plan of this repository can use this identity."
+      },
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "portal_client_id": {
+      "title": "ポータルのサインイン用のアプリ登録のクライアント ID",
+      "description": "アプリ登録は、シークレットを持たない。",
+      "x-en": {
+        "title": "Client ID of the portal sign-in app registration",
+        "description": "The app registration has no secrets."
+      },
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "portal_hostname": {
+      "title": "ポータルのホスト名",
+      "description": "Container Apps の環境ごとに決まる。サインイン用のアプリ登録に、この URL を登録してある。",
+      "x-en": {
+        "title": "Portal host name",
+        "description": "Determined by the Container Apps environment. This URL is registered in the sign-in app registration."
+      },
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+    },
+    "region": {
+      "title": "常設部分を置いたリージョン",
+      "description": "種まきのときの主リージョン。ポータルと state の置き場所がここにある。これがあると、検証（alzkit validate）は、config/settings.yaml の主リージョンがこのままかを確かめる。",
+      "x-en": {
+        "title": "Region of the always-on part",
+        "description": "The primary region at seeding. The portal and the state are kept here. When this is set, validation (alzkit validate) checks that the primary region in config/settings.yaml has not changed."
+      },
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]+$"
+    },
+    "region_short_name": {
+      "title": "そのリージョンの短縮名",
+      "description": "常設部分の名前に入っている。",
+      "x-en": {
+        "title": "Short name of the region",
+        "description": "Used in the names of the always-on part."
+      },
+      "type": "string",
+      "pattern": "^[a-z]{3,4}$"
+    }
+  }
+}

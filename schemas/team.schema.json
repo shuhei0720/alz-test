@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "team.schema.json",
+  "title": "チーム",
+  "description": "サブスクリプションを使う人の集まり 1 つ。config/teams/<名前>.yaml に置く。ファイル名（拡張子を除く）が、チームの名前になる。Entra ID のセキュリティグループになり、払い出しの定義の access で、チームにロールを割り当てられる。メンバーは、チームの管理者がポータルで足し引きする（ここには書かない）。",
+  "x-en": {
+    "title": "Team",
+    "description": "One group of people who use subscriptions. Kept in config/teams/<name>.yaml. The file name (without the extension) becomes the name of the team. The team becomes an Entra ID security group, and roles can be assigned to it with access in a landing zone definition. Team administrators add and remove members in the portal (members are not written here)."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["display_name", "admins"],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
+    },
+    "upn": {
+      "type": "string",
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    },
+    "https": {
+      "type": "string",
+      "pattern": "^https://[^\\s#]+$",
+      "maxLength": 256
+    },
+    "credential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "oneOf": [{ "required": ["github"] }, { "required": ["managed_identity"] }],
+      "properties": {
+        "name": {
+          "title": "名前",
+          "description": "アプリの中で重ならない名前。",
+          "x-en": {
+            "title": "Name",
+            "description": "A name unique within the app."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,30}[a-z0-9]$"
+        },
+        "github": {
+          "title": "GitHub Actions",
+          "description": "このリポジトリの、この環境で動くジョブに、アプリとして動くことを許す。",
+          "x-en": {
+            "description": "Allows jobs that run in this environment of this repository to act as the app."
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "environment"],
+          "properties": {
+            "repository": {
+              "title": "リポジトリ",
+              "description": "<所有者>/<リポジトリ>。",
+              "x-en": {
+                "title": "Repository",
+                "description": "<owner>/<repository>."
+              },
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+            },
+            "environment": {
+              "title": "環境",
+              "description": "GitHub の環境の名前。",
+              "x-en": {
+                "title": "Environment",
+                "description": "Name of the GitHub environment."
+              },
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+            },
+            "owner_id": {
+              "title": "所有者の ID",
+              "description": "2026-07-15 以降に作ったリポジトリは、所有者とリポジトリの ID を含む subject になる。そのときは、所有者の ID とリポジトリの ID の両方を書く（GitHub の API で、リポジトリの owner.id と id）。",
+              "x-en": {
+                "title": "Owner ID",
+                "description": "For repositories created on or after 2026-07-15, the subject includes the IDs of the owner and the repository. In that case, write both the owner ID and the repository ID (owner.id and id of the repository in the GitHub API)."
+              },
+              "type": "integer",
+              "minimum": 1
+            },
+            "repository_id": {
+              "title": "リポジトリの ID",
+              "description": "所有者の ID と一緒に書く。",
+              "x-en": {
+                "title": "Repository ID",
+                "description": "Write it together with the owner ID."
+              },
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "dependentRequired": {
+            "owner_id": ["repository_id"],
+            "repository_id": ["owner_id"]
+          }
+        },
+        "managed_identity": {
+          "title": "マネージド ID",
+          "description": "このマネージド ID（オブジェクト ID）に、アプリとして動くことを許す。App Service と Container Apps の組み込みの認証で、シークレットの代わりに使う。",
+          "x-en": {
+            "title": "Managed identity",
+            "description": "Allows this managed identity (object ID) to act as the app. Used instead of a secret with the built-in authentication of App Service and Container Apps."
+          },
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      }
+    }
+  },
+  "properties": {
+    "display_name": {
+      "title": "表示名",
+      "description": "何をするチームか。ポータルに出る。",
+      "x-en": {
+        "title": "Display name",
+        "description": "What the team does. Shown in the portal."
+      },
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "title": "説明",
+      "x-en": {
+        "title": "Description"
+      },
+      "type": "string",
+      "maxLength": 200
+    },
+    "admins": {
+      "title": "チームの管理者",
+      "description": "ポータルで、チームのメンバーを、申請なしで足し引きできる人。UPN（サインインの名前）で書く。管理者を変えるのは申請。",
+      "x-en": {
+        "title": "Team administrators",
+        "description": "People who can add and remove team members in the portal without a request. Written as UPNs (sign-in names). Changing the administrators takes a request."
+      },
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/upn" }
+    },
+    "applications": {
+      "title": "アプリの登録",
+      "description": "Entra ID のアプリの登録。サインインと、API の呼び出しに使う。シークレットは作らない（GitHub Actions かマネージド ID の、フェデレーション資格情報を使う）。所有者は基盤だけで、変えるのは申請。",
+      "x-en": {
+        "title": "App registrations",
+        "description": "Entra ID app registrations, used for sign-in and for calling APIs. No secrets are created (federated credentials for GitHub Actions or a managed identity are used). Only the platform is the owner, and changes take a request."
+      },
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "display_name"],
+        "properties": {
+          "name": {
+            "title": "名前",
+            "description": "チームの中で重ならない名前。変えると、別のアプリとして作り直す。",
+            "x-en": {
+              "title": "Name",
+              "description": "A name unique within the team. Changing it recreates the app as a different app."
+            },
+            "$ref": "#/$defs/name"
+          },
+          "display_name": {
+            "title": "表示名",
+            "description": "サインインの画面に出る名前。",
+            "x-en": {
+              "title": "Display name",
+              "description": "The name shown on the sign-in screen."
+            },
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "web_redirect_uris": {
+            "title": "サインインの後に戻る URL（Web）",
+            "description": "サーバーで動くアプリ（App Service と Container Apps の組み込みの認証を含む）。https だけ。",
+            "x-en": {
+              "title": "Redirect URLs after sign-in (web)",
+              "description": "For apps that run on a server (including the built-in authentication of App Service and Container Apps). https only."
+            },
+            "type": "array",
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/https" }
+          },
+          "spa_redirect_uris": {
+            "title": "サインインの後に戻る URL（シングルページアプリ）",
+            "description": "ブラウザーの中で動くアプリ。https だけ。",
+            "x-en": {
+              "title": "Redirect URLs after sign-in (single-page app)",
+              "description": "For apps that run in the browser. https only."
+            },
+            "type": "array",
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/https" }
+          },
+          "federated_credentials": {
+            "title": "フェデレーション資格情報",
+            "description": "シークレットの代わりに、アプリとして動くことを許すもの。",
+            "x-en": {
+              "title": "Federated credentials",
+              "description": "Credentials that allow acting as the app instead of using a secret."
+            },
+            "type": "array",
+            "maxItems": 10,
+            "items": { "$ref": "#/$defs/credential" }
+          }
+        }
+      }
+    }
+  }
+}

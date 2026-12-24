@@ -1,0 +1,60 @@
+# パイプラインの結果を Issue で知らせる（NFR-OPS-08）。正常なら、開いている Issue を閉じる。
+#
+# - 失敗: 失敗したジョブがあれば知らせる。取り消された実行（失敗はない）では、Issue をそのままにする
+# - 差分: 定期実行で、デプロイ済みのスタックに設定との差分があれば知らせる。
+#         差分は、同じ実行の apply が設定どおりに戻している
+#
+# 呼び出すジョブには issues: write の権限が要る。
+name: Report
+description: スタックのジョブの結果から、失敗と差分の Issue を開く、書き換える、閉じる
+
+inputs:
+  scope:
+    description: ラベルの先頭に付ける名前（landing-zone か vending）
+    required: true
+  jobs:
+    description: 最初のジョブとスタックのジョブの結果。呼び出すジョブの needs を JSON にしたもの
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Summarise
+      id: summary
+      shell: bash
+      env:
+        JOBS: ${{ inputs.jobs }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        failed=$(jq -r '[to_entries[] | select(.value.result == "failure") | .key] | join("、")' <<< "$JOBS")
+        changed=$(jq -r '[to_entries[] | select(.value.outputs.changed == "true") | .key] | join("、")' <<< "$JOBS")
+        if [ -n "$failed" ]; then
+          printf '失敗したジョブ: %s\n\n実行の記録: %s\n\n対応は、運用設計書（docs/operations/OPS-003-operations.md）の 4 章にあります。\n' \
+            "$failed" "$RUN_URL" > "$RUNNER_TEMP/failure.md"
+        fi
+        # 取り消された実行は、最後まで確かめていない。失敗がなくても、開いている Issue は閉じない。
+        cancelled=$(jq -r '[to_entries[] | select(.value.result == "cancelled")] | length' <<< "$JOBS")
+        if [ -z "$failed" ] && [ "$cancelled" -gt 0 ]; then
+          echo "unsettled=true" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -n "$changed" ]; then
+          printf '設定と実環境に差分があったスタック: %s\n\n差分の内容（各スタックの plan）: %s\n\n同じ実行の apply が、設定どおりに戻しています。だれかが手で変えたのでなければ、Azure の側の変化です。設定を合わせてください。\n' \
+            "$changed" "$RUN_URL" > "$RUNNER_TEMP/drift.md"
+        fi
+
+    - name: Failure
+      if: steps.summary.outputs.unsettled != 'true'
+      uses: $/.github/actions/issue
+      with:
+        label: ${{ inputs.scope }}-failure
+        title: "パイプラインが失敗しました（${{ inputs.scope }}）"
+        body-file: ${{ runner.temp }}/failure.md
+
+    # main へのマージでは、差分があるのがふつう。知らせるのは定期実行のときだけ。
+    - name: Drift
+      if: github.event_name == 'schedule'
+      uses: $/.github/actions/issue
+      with:
+        label: ${{ inputs.scope }}-drift
+        title: "設定と実環境に差分がありました（${{ inputs.scope }}）"
+        body-file: ${{ runner.temp }}/drift.md

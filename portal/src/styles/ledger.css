@@ -1,0 +1,153 @@
+/* 台帳。絞り込みの欄、表、行を開いたときの中身。 */
+.ledger__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 18px 0 6px;
+}
+
+.ledger__search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.ledger__choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.ledger__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.ledger__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ledger__toggle:hover {
+  text-decoration: underline;
+}
+
+/* 長い名前（Private DNS ゾーン、適用除外、ID の名前）とスコープは、狭い画面で、どこでも折り返す。 */
+.ledger__toggle .mono,
+.ledger__toggle .ledger__name,
+.ledger__path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger__sub {
+  display: block;
+  margin-left: 19px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.ledger__line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ledger__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 開いた行の中身は、上の行と一続きに見せる。 */
+.ledger tr[data-open="true"] > * {
+  border-bottom: 0;
+}
+
+.ledger__more > td {
+  padding: 0 10px 12px 19px;
+  background: var(--paper-2);
+}
+
+.ledger__more .kv {
+  margin-top: 4px;
+}
+
+@media (max-width: 600px) {
+  .ledger__search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  /* 札にしたとき、開いた中身は、上の札の続きにする。 */
+  table.stack.ledger tbody tr[data-open="true"] {
+    margin-bottom: 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  table.stack.ledger tbody tr.ledger__more {
+    margin-top: 0;
+    border-top: 1px dotted var(--rule-strong);
+  }
+
+  table.stack.ledger tbody tr.ledger__more > :first-child {
+    margin-bottom: 0;
+    padding: 0;
+    border-bottom: 0;
+    font-weight: 400;
+  }
+
+  .ledger__more .kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger__more .kv dd {
+    margin-bottom: 4px;
+  }
+
+  .ledger__more .entry__foot {
+    justify-content: flex-start;
+  }
+}
+
+@media (pointer: coarse) {
+  .ledger__toggle {
+    min-height: 44px;
+  }
+
+  /* 文字が 16px より小さい欄は、iOS が、選ぶときに画面を拡大してしまう。 */
+  .ledger__choice select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* 項目を変える申請へのリンク。項目の値のすぐ後ろに、小さく置く。 */
+.ledger__change {
+  margin-left: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* 台帳から申請への入口が、いくつも並ぶとき（ファイアウォールのルール）。 */
+.ledger__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

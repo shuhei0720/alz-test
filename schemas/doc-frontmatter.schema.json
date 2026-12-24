@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "doc-frontmatter.schema.json",
+  "title": "文書の見出し情報",
+  "description": "docs/ 配下の各文書の先頭に置く情報。英語版（*.en.md）も同じ形で、source_hash を足す。",
+  "x-en": {
+    "title": "Document front matter",
+    "description": "Information at the top of each document under docs/. English versions (*.en.md) use the same form and add source_hash."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "status", "updated"],
+  "properties": {
+    "id": {
+      "title": "文書 ID",
+      "description": "REQ: 要件 / DES: 設計 / ADR: 設計判断 / OPS: 運用手順 / GUIDE: 利用者ガイド / LRN: 基盤管理者の学習資料",
+      "x-en": {
+        "title": "Document ID",
+        "description": "REQ: requirements / DES: design / ADR: design decision / OPS: operations / GUIDE: user guide / LRN: platform administrator course"
+      },
+      "type": "string",
+      "pattern": "^(REQ|DES|ADR|OPS|GUIDE|LRN)-[0-9]{3,4}$"
+    },
+    "title": {
+      "title": "題名",
+      "x-en": {
+        "title": "Title"
+      },
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "title": "状態",
+      "description": "draft: 作成中 / approved: 承認済み / superseded: 廃止",
+      "x-en": {
+        "title": "Status",
+        "description": "draft: Draft / approved: Approved / superseded: Superseded"
+      },
+      "enum": ["draft", "approved", "superseded"]
+    },
+    "updated": {
+      "title": "最終更新日",
+      "x-en": {
+        "title": "Last updated"
+      },
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "superseded_by": {
+      "title": "後継の文書 ID",
+      "x-en": {
+        "title": "ID of the superseding document"
+      },
+      "type": "string",
+      "pattern": "^(REQ|DES|ADR|OPS|GUIDE|LRN)-[0-9]{3,4}$"
+    },
+    "summary": {
+      "title": "ひとことの説明",
+      "description": "学習資料（LRN）だけに書く。ポータルの学習の画面で、章の一覧に出す。",
+      "x-en": {
+        "title": "One-line summary",
+        "description": "Written only in the course (LRN). Shown in the list of chapters on the portal's course screen."
+      },
+      "type": "string",
+      "minLength": 1
+    },
+    "minutes": {
+      "title": "読むのにかかる時間（分）",
+      "description": "学習資料（LRN）だけに書く。",
+      "x-en": {
+        "title": "Reading time (minutes)",
+        "description": "Written only in the course (LRN)."
+      },
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_hash": {
+      "title": "訳した日本語の本文のハッシュ",
+      "description": "英語版だけに書く。uv run alzkit docs translated <ファイル> で書き直す（ADR-0048）。",
+      "x-en": {
+        "title": "Hash of the translated Japanese text",
+        "description": "Written only in English versions. Rewrite it with uv run alzkit docs translated <file> (ADR-0048)."
+      },
+      "type": "string",
+      "pattern": "^[0-9a-f]{12}$"
+    }
+  }
+}

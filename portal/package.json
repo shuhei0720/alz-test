@@ -1,0 +1,32 @@
+{
+  "name": "alzportal-screens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "セルフサービスポータルの画面。ビルドした結果を、API（src/alzportal）が返す",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && vite build --config vite.site.config.ts",
+    "check": "biome check . && tsc --noEmit",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.8",
+    "lucide-react": "^1.94.0",
+    "mermaid": "^13.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.5.5",
+    "rehype-slug": "^6.0.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

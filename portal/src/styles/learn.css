@@ -1,0 +1,101 @@
+/* 学習の画面。章の一覧（番号、題、ひとことの説明、時間、読み終えた印）と、章の本文。 */
+
+.learn__chapters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 章は、番号を左に置いた札。狭い画面では、番号を題の上に出す。 */
+.learn__chapter {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  gap: 2px 14px;
+  padding: 12px 2px;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.learn__chapter > :not(.learn__number) {
+  grid-column: 2;
+}
+
+.learn__number {
+  grid-row: 1 / span 3;
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.learn__title {
+  font-family: var(--serif);
+  font-size: 16.5px;
+  letter-spacing: 0.03em;
+}
+
+.learn__summary {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.learn__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* サイドバーの章の一覧。いま読んでいる章を、印で示す。 */
+.learn__toc {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.learn__toc a[aria-current="page"] {
+  border-left-color: var(--accent);
+  font-weight: 700;
+}
+
+.learn__toc-done {
+  margin-left: 6px;
+  color: var(--ok);
+  vertical-align: -2px;
+}
+
+.learn__minutes {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* 章の終わりの、読み終えた印。 */
+.learn__finish {
+  margin-top: 24px;
+  padding: 12px 14px;
+  border: 1px dotted var(--rule-strong);
+  background: var(--paper-2);
+}
+
+.learn__done {
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .learn__chapter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .learn__chapter > :not(.learn__number) {
+    grid-column: 1;
+  }
+
+  .learn__number {
+    grid-row: auto;
+  }
+}

@@ -1,0 +1,104 @@
+# 見本のアプリ（samples/）を、利用者（チーム）の立場でデプロイし、確かめ、消す。基盤のパイプラインではない。
+#
+# 営業ポータル（模擬）のチームのアプリ（config/teams/sales-portal.yaml の web）として、OIDC で Azure にサインインする。
+# 権限は、払い出しの定義（config/landing-zones/sales-portal.yaml）の access で、そのアプリに付けたものだけ。
+# 基盤の ID は使わない。利用者の権限で、基盤の決まり（ポリシー）とネットワークの中で動くかを確かめるため
+# （docs/adr/ADR-0019-mock-users-and-sample-apps.md）。
+#
+# 手で起動する。deploy は作って（更新して）確かめる。check は確かめるだけ。destroy は消す。
+# 仮想マシンが動いている間は費用がかかる（1 時間に 13 円ほど）。確かめたら destroy で消す。
+#
+# サインインするアプリのアプリケーション ID は samples/sales-portal/app.yaml に書く。GitHub の環境 sample-sales-portal は、
+# はじめて実行したときに GitHub が作る。手順は samples/README.md。
+name: Samples
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy（作って確かめる）、check（確かめるだけ）、destroy（消す）
+        type: choice
+        options:
+          - deploy
+          - check
+          - destroy
+        default: deploy
+
+permissions: {}
+
+concurrency:
+  # 同じ見本の操作は、1 つずつ。
+  group: samples-sales-portal
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sales-portal:
+    name: sales-portal (${{ inputs.action }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # この環境の名前が、チームのアプリのフェデレーション資格情報の subject になる。
+    environment: sample-sales-portal
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # チームのアプリとして、Azure へ OIDC でサインインする
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Settings
+        run: uv run python samples/settings.py sales-portal >> "$GITHUB_ENV"
+
+      # azure/login と同じことを、Azure CLI だけで行う（チームのアプリには、シークレットがない）。
+      - name: Sign in as the team's application
+        run: |
+          token="$(curl -fsS --retry 5 --retry-all-errors \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -r .value)"
+          # つながらなかったときに備えて、3 回まで試す（トークンは、数分は使える）。
+          for attempt in 1 2 3; do
+            if az login --service-principal --username "$CLIENT_ID" --tenant "$TENANT_ID" \
+              --federated-token "$token" --output none; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 10
+          done
+          az account set --subscription "$SUBSCRIPTION_ID"
+
+      # SSH の鍵は、デプロイのたびに作って捨てる（だれもサインインしない）。
+      - name: Deploy
+        if: inputs.action == 'deploy'
+        run: |
+          az group create --name "$RESOURCE_GROUP" --location "$LOCATION" \
+            --tags workload=sales-portal purpose=sample --output none
+          key="$RUNNER_TEMP/sample-key"
+          ssh-keygen -t ed25519 -N '' -q -f "$key"
+          az deployment group create --resource-group "$RESOURCE_GROUP" --name sample \
+            --template-file samples/sales-portal/main.bicep \
+            --parameters appSubnetId="$APP_SUBNET_ID" dataSubnetId="$DATA_SUBNET_ID" \
+              sshPublicKey="$(cat "$key.pub")" \
+            --output none
+          rm -f "$key" "$key.pub"
+
+      - name: Check
+        if: inputs.action != 'destroy'
+        run: |
+          storage="$(az deployment group show --resource-group "$RESOURCE_GROUP" --name sample \
+            --query properties.outputs.storageName.value --output tsv)"
+          vm="$(az deployment group show --resource-group "$RESOURCE_GROUP" --name sample \
+            --query properties.outputs.vmName.value --output tsv)"
+          az vm run-command invoke --resource-group "$RESOURCE_GROUP" --name "$vm" \
+            --command-id RunShellScript --scripts @samples/sales-portal/check.sh \
+            --parameters "$storage" --output json > "$RUNNER_TEMP/check.json"
+          uv run python samples/judge.py < "$RUNNER_TEMP/check.json"
+
+      - name: Destroy
+        if: inputs.action == 'destroy'
+        run: az group delete --name "$RESOURCE_GROUP" --yes

@@ -1,0 +1,129 @@
+# エージェントの評価（docs/adr/ADR-0036 の「評価」、tests/agents）。決まった質問を本物のモデルに聞き、
+# 答えを機械の判定と、採点のモデルで確かめる。
+#
+# - ポータルのパイプライン（main）: エージェントの振る舞いを変えうるもの（指示文、ツール、モデル、評価の質問）が
+#                                 変わったとき、配る前に評価する。落ちたら配らない
+# - 週 1 回: モデルの振る舞いや、MCP サーバーのツールが変わっていないかを確かめる
+#
+# ツールの結果は、見本のデータ（利用者の会話や Azure の資源は読まない）。まだ置いていないモデルの版は、
+# 評価のための配置を一時的に作り、終わったら消す。結果は配布物のコンテナーに置き、ポータルの管理の画面に出す。
+# 落ちたら Issue（ラベル agent-evaluation）を開き、合格したら閉じる。1 回の評価の費用は数十円。
+name: Agents
+
+on:
+  workflow_call:
+  schedule:
+    - cron: "41 1 * * 1" # 月曜 10:41（日本時間）
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # 評価のための配置は、どの評価も同じ名前で作り、最後にすべて消す。同時に動かさず、途中で止めない。
+  group: agent-evaluation
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ポータルの CI 用の ID のクライアント ID は秘密ではない。命名規則で探して、評価のジョブへ渡す。
+  identity:
+    name: Identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    outputs:
+      ready: ${{ steps.ready.outputs.ready }}
+      client_id: ${{ steps.identity.outputs.client_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 初期設定がまだのリポジトリ（ひな形から作った直後）では、Azure につながない。
+      - name: Find whether this repository is set up
+        id: ready
+        run: uv run alzkit ci ready >> "$GITHUB_OUTPUT"
+
+      - name: Sign-in settings
+        if: steps.ready.outputs.ready == 'true'
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      - name: Find the portal identity
+        id: identity
+        if: steps.ready.outputs.ready == 'true'
+        run: echo "client_id=$(uv run alzkit ci client-id portal)" >> "$GITHUB_OUTPUT"
+
+  evaluate:
+    name: Evaluate
+    needs: identity
+    if: needs.identity.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    # 1 問あたり、ふつうは 1 分ほど。混み合うと待ってやり直す。
+    timeout-minutes: 45
+    environment: portal
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする（エージェントに聞く、配置を置いて消す、結果を置く）
+      issues: write # Issue を開く、書き換える、閉じる
+    env:
+      CLIENT_ID: ${{ needs.identity.outputs.client_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Sign-in settings
+        run: uv run alzkit ci env --client-id "$CLIENT_ID" >> "$GITHUB_ENV"
+
+      # 落ちても、結果を置き、Issue を書いてから、このジョブを失敗にする（最後のステップ）。
+      - name: Evaluate the agents
+        id: evaluate
+        run: |
+          set +e
+          uv run pytest tests/agents --agents -p no:cacheprovider \
+            --result "$RUNNER_TEMP/evaluation.json" --report "$RUNNER_TEMP/report.md"
+          code=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/report.md" ]; then cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$code" -ne 0 ]; then
+            if [ -s "$RUNNER_TEMP/report.md" ]; then
+              cp "$RUNNER_TEMP/report.md" "$RUNNER_TEMP/issue.md"
+            else
+              printf '評価を最後まで実行できませんでした。実行の記録を確かめてください: %s\n' "$RUN_URL" > "$RUNNER_TEMP/issue.md"
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the result for the portal
+        run: |
+          if [ -f "$RUNNER_TEMP/evaluation.json" ]; then
+            uv run alzkit ci release evaluation "$RUNNER_TEMP/evaluation.json"
+          fi
+
+      - name: Report
+        uses: $/.github/actions/issue
+        with:
+          label: agent-evaluation
+          title: エージェントの評価に落ちました
+          body-file: ${{ runner.temp }}/issue.md
+
+      - name: Fail when the evaluation failed
+        if: steps.evaluate.outputs.code != '0'
+        env:
+          CODE: ${{ steps.evaluate.outputs.code }}
+        run: exit "$CODE"

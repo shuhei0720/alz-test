@@ -1,0 +1,60 @@
+# 管理グループの階層。最上位（config/platform.yaml の root_id）の下に作るものを書く。
+# 項目の意味と制約は schemas/management-groups.schema.json にある。
+#
+# - ID は <最上位の ID>-<name>（例: alz-corp）
+# - 検証用の階層は、同じ構成を <root_id>-canary の下に作る（サブスクリプションは置かない）
+# - archetypes は、その管理グループに適用するポリシーのまとまり（ALZ ライブラリと lib/ にある）。
+#   amba_* は、AMBA のライブラリのもの。割り当ては、切り替え項目 amba が有効なときだけ（config/policy.yaml）
+# - subscriptions は、そこに置く基盤用サブスクリプション（config/platform.yaml の subscriptions のキー）
+#
+# 変えたら uv run alzkit lib generate で lib/architecture_definitions/ を作り直す。
+
+root:
+  # root_custom は、この基盤だけの割り当て（lib/archetype_definitions/）
+  archetypes: [root, root_custom, amba_root]
+
+management_groups:
+  - name: platform
+    display_name: Platform
+    # platform_custom は、この基盤だけの割り当て（lib/archetype_definitions/）
+    archetypes: [platform, platform_custom, amba_platform]
+  - name: management
+    display_name: Management
+    parent: platform
+    archetypes: [management, amba_management]
+    subscriptions: [management]
+  - name: connectivity
+    display_name: Connectivity
+    parent: platform
+    archetypes: [connectivity, amba_connectivity]
+    subscriptions: [connectivity]
+  # ID 用サブスクリプションを使うときは、subscriptions: [identity] を足す。
+  - name: identity
+    display_name: Identity
+    parent: platform
+    archetypes: [identity, amba_identity]
+  - name: security
+    display_name: Security
+    parent: platform
+    archetypes: [security]
+    subscriptions: [security]
+
+  - name: landingzones
+    display_name: Landing zones
+    # landing_zones_custom は、この基盤だけの割り当て（lib/archetype_definitions/）
+    archetypes: [landing_zones, landing_zones_custom, amba_landing_zones]
+  - name: corp
+    display_name: Corp
+    parent: landingzones
+    archetypes: [corp]
+  - name: online
+    display_name: Online
+    parent: landingzones
+    archetypes: [online]
+
+  - name: sandbox
+    display_name: Sandbox
+    archetypes: [sandbox]
+  - name: decommissioned
+    display_name: Decommissioned
+    archetypes: [decommissioned]

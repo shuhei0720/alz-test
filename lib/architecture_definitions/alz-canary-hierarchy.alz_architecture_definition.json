@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/architecture_definition.json",
+  "name": "alz-canary-hierarchy",
+  "management_groups": [
+    {
+      "id": "alz-canary",
+      "display_name": "Azure Landing Zones (canary)",
+      "archetypes": [
+        "root",
+        "root_custom",
+        "amba_root"
+      ],
+      "parent_id": null,
+      "exists": true
+    },
+    {
+      "id": "alz-canary-platform",
+      "display_name": "Platform (canary)",
+      "archetypes": [
+        "platform",
+        "platform_custom",
+        "amba_platform"
+      ],
+      "parent_id": "alz-canary",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-management",
+      "display_name": "Management (canary)",
+      "archetypes": [
+        "management",
+        "amba_management"
+      ],
+      "parent_id": "alz-canary-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-connectivity",
+      "display_name": "Connectivity (canary)",
+      "archetypes": [
+        "connectivity",
+        "amba_connectivity"
+      ],
+      "parent_id": "alz-canary-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-identity",
+      "display_name": "Identity (canary)",
+      "archetypes": [
+        "identity",
+        "amba_identity"
+      ],
+      "parent_id": "alz-canary-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-security",
+      "display_name": "Security (canary)",
+      "archetypes": [
+        "security"
+      ],
+      "parent_id": "alz-canary-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-landingzones",
+      "display_name": "Landing zones (canary)",
+      "archetypes": [
+        "landing_zones",
+        "landing_zones_custom",
+        "amba_landing_zones"
+      ],
+      "parent_id": "alz-canary",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-corp",
+      "display_name": "Corp (canary)",
+      "archetypes": [
+        "corp"
+      ],
+      "parent_id": "alz-canary-landingzones",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-online",
+      "display_name": "Online (canary)",
+      "archetypes": [
+        "online"
+      ],
+      "parent_id": "alz-canary-landingzones",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-sandbox",
+      "display_name": "Sandbox (canary)",
+      "archetypes": [
+        "sandbox"
+      ],
+      "parent_id": "alz-canary",
+      "exists": false
+    },
+    {
+      "id": "alz-canary-decommissioned",
+      "display_name": "Decommissioned (canary)",
+      "archetypes": [
+        "decommissioned"
+      ],
+      "parent_id": "alz-canary",
+      "exists": false
+    }
+  ]
+}

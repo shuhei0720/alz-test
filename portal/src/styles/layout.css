@@ -1,0 +1,526 @@
+/* 全体の枠。方眼紙の上に、紙を 1 枚置く。上から、題字の帯、メニュー、記事とサイドバー、奥付。 */
+.site {
+  width: 100%;
+  max-width: var(--site);
+  margin: 22px auto 44px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  box-shadow: 5px 5px 0 var(--shadow);
+}
+
+/* 題字の帯。 */
+.banner {
+  position: relative;
+  padding: 26px 28px 22px;
+  background-color: var(--banner);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--banner-line) 0 2px,
+    transparent 2px 9px
+  );
+  color: var(--banner-ink);
+}
+
+.banner__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--banner-ink);
+  font-family: var(--serif);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+
+.banner__title:visited {
+  color: var(--banner-ink);
+}
+
+.banner__title:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+.banner__mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--banner-ink-2);
+  flex: none;
+}
+
+.banner__sub {
+  margin-top: 6px;
+  color: var(--banner-ink-2);
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+}
+
+.banner__menu {
+  display: none;
+}
+
+.banner__title:focus-visible,
+.banner__menu:focus-visible {
+  outline-color: var(--banner-ink);
+}
+
+/* メニュー。見出しの札を横に並べる。右に、文書を探す欄。 */
+.gnav {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 0 20px;
+  border-top: 3px double var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--paper-2);
+}
+
+.gnav__links {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.gnav__link {
+  position: relative;
+  display: block;
+  padding: 9px 20px;
+  border-right: 1px dotted var(--rule-strong);
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+}
+
+.gnav__link:first-child {
+  border-left: 1px dotted var(--rule-strong);
+}
+
+.gnav__link:visited {
+  color: var(--ink-2);
+}
+
+.gnav__link:hover {
+  background: var(--mark);
+  color: var(--ink);
+}
+
+/* いまいる場所は、紙の色にして、上に朱の線を引く。 */
+.gnav__link[aria-current="page"] {
+  margin-bottom: -1px;
+  border-bottom: 1px solid var(--paper);
+  background: var(--paper);
+  box-shadow: inset 0 3px 0 var(--accent);
+  color: var(--ink);
+}
+
+/* 英語の札は日本語より長い。横に並べる幅では、字間を詰め、狭いときは左右の余白も詰めて、1 行に収める。 */
+@media (min-width: 861px) {
+  :root:lang(en) .gnav__link {
+    padding-inline: clamp(12px, 1.3vw, 20px);
+    letter-spacing: 0.02em;
+  }
+}
+
+.gnav__search {
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+}
+
+/* 記事（左）とサイドバー（右）。 */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  gap: 34px;
+  padding: 28px 28px 40px;
+}
+
+.columns > main {
+  min-width: 0;
+}
+
+.columns > main:focus {
+  outline: 0;
+}
+
+.side {
+  min-width: 0;
+  padding-left: 22px;
+  border-left: 1px dotted var(--rule-strong);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+/* サイドバーの箱。題と、その下の中身。 */
+.module {
+  margin-bottom: 26px;
+}
+
+.module__title {
+  padding: 4px 10px;
+  border-left: 5px solid var(--accent);
+  border-bottom: 1px dotted var(--rule-strong);
+  background: var(--paper-2);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+
+.module__body {
+  padding: 8px 2px 0;
+}
+
+.module__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module__list li {
+  position: relative;
+  padding: 6px 0 6px 14px;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.module__list li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 1.05em;
+  width: 5px;
+  height: 5px;
+  background: var(--rule-strong);
+}
+
+.module__meta {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.module__more {
+  margin-top: 8px;
+  text-align: right;
+  font-size: 12.5px;
+}
+
+/* 文書を読んでいる間、見出しの一覧は、画面に残す。 */
+.module--sticky {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  margin-bottom: 0;
+  overflow-y: auto;
+}
+
+/* 奥付。 */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  padding: 12px 28px 14px;
+  border-top: 3px double var(--rule-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* 見本のデータで動いているときの帯。紙の上に貼った付箋。 */
+.demobar {
+  border-bottom: 1px dotted var(--rule-strong);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.demobar__inner {
+  display: flex;
+  align-items: center;
+  gap: 4px 18px;
+  flex-wrap: wrap;
+  max-width: var(--site);
+  margin: 0 auto;
+  padding: 6px 12px;
+}
+
+.demobar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.demobar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.demobar select {
+  padding: 1px 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+/* 幅が狭いときは、紙を画面いっぱいに広げ、サイドバーを記事の下に回す。メニューは、題字の帯のボタンで開く。 */
+@media (max-width: 860px) {
+  .site {
+    margin: 0;
+    border-width: 0 0 1px;
+    box-shadow: none;
+  }
+
+  /* 題字の帯とメニューは、画面を下へ動かしても、上に残す。長い文書の途中からでも、ほかの画面へ移れる。 */
+  .masthead {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .banner {
+    padding: 12px 64px 12px max(16px, env(safe-area-inset-left));
+  }
+
+  .banner__title {
+    gap: 10px;
+    font-size: 19px;
+    letter-spacing: 0.04em;
+  }
+
+  .banner__mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* 上に残す帯は、低くする。副題は出さない。 */
+  .banner__sub {
+    display: none;
+  }
+
+  .banner__menu {
+    position: absolute;
+    top: 50%;
+    right: max(12px, env(safe-area-inset-right));
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    border: 1px solid var(--banner-ink-2);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--banner-ink);
+    cursor: pointer;
+  }
+
+  .gnav {
+    display: none;
+    padding: 0;
+  }
+
+  /* 開いたメニューは、帯のすぐ下に、本文に重ねて出す。本文の位置は動かない。 */
+  .gnav[data-open="true"] {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: block;
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
+    box-shadow: 0 8px 14px var(--shadow);
+  }
+
+  .gnav__links {
+    display: block;
+  }
+
+  .gnav__link,
+  .gnav__link:first-child {
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px dotted var(--rule-strong);
+  }
+
+  .gnav__link[aria-current="page"] {
+    margin-bottom: 0;
+    border-bottom: 1px dotted var(--rule-strong);
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+
+  .gnav__search {
+    padding: 10px 16px;
+  }
+
+  .gnav__search .field {
+    flex: 1;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+    padding: 20px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
+  }
+
+  .side {
+    padding: 22px 0 0;
+    border-left: 0;
+    border-top: 3px double var(--rule-strong);
+  }
+
+  /* 見出しの一覧は、本文の下では役に立たないので出さない。 */
+  .module--sticky {
+    display: none;
+  }
+
+  .footer {
+    padding: 12px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  /* 見本の帯は、1 行にまとめる。 */
+  .demobar__inner {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .demobar__title span {
+    display: none;
+  }
+
+  .demobar label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .demobar select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* 指で押す端末では、押すものを大きくする。 */
+@media (pointer: coarse) {
+  .module__list li {
+    padding-block: 0;
+  }
+
+  .module__list a,
+  .module__more a {
+    display: inline-block;
+    padding-block: 11px;
+  }
+
+  .banner__title {
+    min-height: 44px;
+  }
+
+  .footer a {
+    display: inline-block;
+    padding-block: 11px;
+  }
+
+  .module__list li::before {
+    top: 1.5em;
+  }
+
+  .demobar select {
+    min-height: 36px;
+    font-size: 16px;
+  }
+}
+
+/* サイドバーのプロフィール。昔のブログの、写真と名前の欄。 */
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.profile__picture {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-2);
+  box-shadow: 2px 2px 0 var(--rule);
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 700;
+  flex: none;
+}
+
+.profile__text {
+  min-width: 0;
+}
+
+.profile__name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile__role {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* 画面ごとの箱を出す場所。箱を、サイドバーにじかに置いたのと同じに扱う（見出しの一覧を画面に残すため）。 */
+.side__slot {
+  display: contents;
+}
+
+/* メニューの右の、文書を探す欄と言語の切り替え。 */
+.gnav__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.language {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+}
+
+.language select {
+  min-height: 32px;
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .gnav__tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0;
+    padding-right: 16px;
+  }
+
+  /* 16px より小さいと、iOS が選ぶときに画面を拡大してしまう。 */
+  .language select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

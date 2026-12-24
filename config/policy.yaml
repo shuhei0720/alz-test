@@ -1,0 +1,237 @@
+# ポリシーの設定。項目の意味と制約は schemas/policy.schema.json にある。
+#
+# どの管理グループに何を割り当てるかは、ALZ ライブラリと lib/ のアーキタイプで決まる
+# （config/management-groups.yaml の archetypes）。ここには、それを基盤の設定に合わせて
+# 調整する内容を書く。
+
+# 割り当てないポリシー。ALZ ライブラリにはあるが、この基盤では使わないもの。
+#
+# assignments: 割り当ての名前
+removed_assignments:
+  # Defender for Cloud のプランと連絡先は、Terraform が設定する（modules/subscription-settings）。
+  # どのサブスクリプションで何を有効にするかは、設定（プロファイルと払い出しの定義）で決め、plan に出す。
+  # ポリシーには有効にさせない（docs/adr/ADR-0016-defender-for-cloud.md）。
+  - reason: Defender for Cloud のプラン、連絡先、ワークスペースへの書き出しを、サブスクリプションに自動で設定する
+    assignments:
+      - Deploy-MDFC-Config-H224
+  - reason: Defender for Cloud の保護やエージェントを、リソースに自動で設定する（プランを有効にしていないサブスクリプションにも掛かる）
+    assignments:
+      - Deploy-MDEndpoints
+      - Deploy-MDEndpointsAMA
+      - Deploy-MDFC-DefSQL-AMA
+      - Deploy-MDFC-OssDb
+      - Deploy-MDFC-SqlAtp
+      - Deploy-SQL-Threat
+  # アクティビティログの送信とサービス正常性の通知も、同じ理由で Terraform が置く
+  # （docs/adr/ADR-0029-subscription-settings-by-terraform.md）。
+  - reason: アクティビティログの送信と、サービス正常性の通知を、サブスクリプションに自動で設定する
+    assignments:
+      - Deploy-AzActivity-Log
+      - Deploy-SvcHealth-BuiltIn
+      - Deploy-AMBA-Res-SvcHlth
+  # AMBA のアラートの通知先（アクショングループとアラート処理ルール）も、Terraform が置く。
+  # 宛先を、サービス正常性の通知と同じにする（基盤用は基盤の担当、払い出しはその責任者。
+  # docs/adr/ADR-0044-amba.md）。
+  - reason: AMBA のアラートの通知先を、サブスクリプションごとに自動で作る
+    assignments:
+      - Deploy-AMBA-Notification
+
+# 切り替え項目が有効なときだけ割り当てるポリシー。無効なら割り当てない。
+# どれも、対象のリソースに対して費用のかかる機能を自動で有効にするもの。
+#
+# toggle:      切り替え項目（config/profiles/*.yaml の toggles）
+# equals:      項目がこの値のときだけ割り当てる（省略時は、項目が true のとき）
+# assignments: 割り当ての名前
+gated_assignments:
+  - toggle: ddos_protection
+    equals: network
+    reason: DDoS ネットワーク保護プランへの VNet の関連付け。プランがあるときだけ
+    assignments:
+      - Enable-DDoS-VNET
+
+  # リソースの診断ログ。どちらか一方だけを割り当てる。
+  - toggle: resource_logs_all
+    reason: すべての種類の診断ログ（ログの取り込みに費用がかかる）
+    assignments:
+      - Deploy-Diag-LogsCat
+  - toggle: resource_logs_all
+    equals: false
+    reason: 監査の種類の診断ログ。すべての種類を集めないときの既定
+    assignments:
+      - Deploy-Diag-LogsAudit
+
+  - toggle: vm_insights
+    reason: VM Insights（ログの取り込みに費用がかかる）
+    assignments:
+      - Deploy-VM-Monitoring
+      - Deploy-VMSS-Monitoring
+      - Deploy-vmHybr-Monitoring
+
+  - toggle: change_tracking
+    reason: 変更履歴とインベントリ（ログの取り込みに費用がかかる）
+    assignments:
+      - Deploy-VM-ChangeTrack
+      - Deploy-VMSS-ChangeTrack
+      - Deploy-vmArc-ChangeTrack
+
+  - toggle: vm_backup
+    reason: 仮想マシンの自動バックアップ
+    assignments:
+      - Deploy-VM-Backup
+
+  - toggle: amba
+    reason: AMBA（Azure Monitor Baseline Alerts）のアラート（アラートのルールに費用がかかる）
+    assignments:
+      - Deploy-AMBA-Connectivity
+      - Deploy-AMBAConnectivity2
+      - Deploy-AMBA-HybridVM
+      - Deploy-AMBA-Identity
+      - Deploy-AMBA-KeyMgmt
+      - Deploy-AMBA-LoadBalance
+      - Deploy-AMBA-Management
+      - Deploy-AMBA-NetworkChang
+      - Deploy-AMBA-RecoverySvc
+      - Deploy-AMBA-Storage
+      - Deploy-AMBA-VM
+      - Deploy-AMBA-VMSS
+      - Deploy-AMBA-Web
+
+# Microsoft Cloud Security Benchmark（MCSB。Defender for Cloud の推奨事項のもと）から、基盤全体で
+# 除外するポリシー。最上位の管理グループに割り当てた v1 と v2 に、まとめて掛ける（Azure での名前は
+# <名前>-<版>。その版にないポリシーは、その版には掛けない）。
+#
+# ALZ の割り当てと同じポリシーは、ここに書かなくても、その割り当てのある管理グループで、自動で除外する
+# （modules/policy/benchmark.tf。名前は alz-overlap-<版>）。違反は、ALZ の割り当ての非準拠として出る。
+# ここには、自動では分からないものを書く。基盤の別の仕組みで満たしているもの、廃止された機能、
+# この基盤では意味のないもの。
+#
+# name:              適用除外の名前
+# category:          waiver（承知のうえで受け入れる）か mitigated（別の方法で満たしている）
+# reason:            理由
+# policies:          ポリシーの定義の名前（GUID）
+# management_groups: 除外する管理グループ（省略時は、最上位。基盤全体）
+# toggle, equals:    書いたときは、切り替え項目がこの値のときだけ除外する（gated_assignments と同じ）
+benchmark_exemptions:
+  - name: defender-plans
+    category: waiver
+    reason: Defender for Cloud のプランは、基盤が Terraform で決める（free は必要なものだけ、production はすべて。払い出しごとの変更は申請）。
+    policies:
+      - 2913021d-f2fd-4f3d-b958-22354e2bdbcb # Azure Defender for App Service を有効にする必要がある
+      - 7fe3b40f-802b-4cdd-8bd4-fd799c948cc2 # Azure Defender for Azure SQL Database servers を有効にする必要がある
+      - 0e6763cc-5078-4e64-889d-ff4d9a839047 # Azure Defender for Key Vault を有効にする必要がある
+      - c3d20c29-b36d-48fe-808b-99a87530ad99 # Azure Defender for Resource Manager を有効にする必要がある
+      - 6581d072-105e-4418-827f-bd446d56421b # Azure Defender for SQL servers on machines を有効にする必要がある
+      - 4da35fc9-c9e7-4960-aec9-797fe7d9051d # Azure Defender for servers を有効にする必要がある
+      - 1f90fc71-a595-4066-8974-d4d0802e8ef0 # Microsoft Defender CSPM を有効にする必要がある
+      - 7926a6d1-b268-4586-8197-e8ae90c877d7 # Microsoft Defender for API を有効にする必要がある
+      - adbe85b5-83e6-4350-ab58-bf3a4f736e5e # Microsoft Defender for Azure Cosmos DB を有効にする必要がある
+      - 1c988dd6-ade4-430f-a608-2a3e5b0a6d38 # Microsoft Defender for Containers を有効にする必要がある
+      - 640d2586-54d2-465f-877f-9ffc1d2109f4 # Microsoft Defender for Storage を有効にする必要がある
+      - a1181c5f-672a-477a-979a-7d58aa086233 # Security Center の Standard 価格レベルを選択する必要がある
+      - 0a9fbe0d-c5c4-4da8-87d8-f4fd77338835 # オープンソース リレーショナル データベース用 Azure Defender を有効にする必要があります
+      - abfb4388-5bf4-4ad7-ba82-2cd2f41ceae9 # 保護されていない Azure SQL サーバーに対して、Azure Defender for SQL を有効にする必要がある
+      - d31e5c31-63b2-4f12-887b-e49456834fa1 # 保護されていない Azure Synapse ワークスペースに対して、Microsoft Defender for SQL を有効にする必要がある
+      - 3bc8a0d5-38e0-4a3d-a657-2cb64468fc34 # 保護されていない MySQL フレキシブル サーバーに対して、Azure Defender for SQL を有効にする必要があります
+      - d38668f5-d155-42c7-ab3d-9b57b50f8fbf # 保護されていない PostgreSQL フレキシブル サーバーに対して、Azure Defender for SQL を有効にする必要があります
+      - abfb7388-5bf4-4ad7-ba99-2cd2f41cebb9 # 保護されていない SQL マネージド インスタンスに対して、Azure Defender for SQL を有効にする必要がある
+  - name: service-health-alert
+    category: mitigated
+    reason: サービス正常性のアラートは、基盤が Terraform で、サブスクリプションごとに作る。
+    policies:
+      - 98903777-a9f6-47f5-90a9-acaf62ab01a8 # サービス正常性アラート監視ルールを有効にするようにサブスクリプションを構成する
+  - name: activity-log-profile
+    category: mitigated
+    reason: ログ プロファイルは、廃止された仕組み。アクティビティログは、基盤が診断設定で Log Analytics に送る（Terraform）。
+    policies:
+      - 41388f1c-2db0-4c25-95b2-35d7f5ccbfa9 # Azure Monitor はすべてのリージョンからアクティビティ ログを収集する必要がある
+      - 1a4e592a-6a6e-44a5-9814-e36264ca96e7 # Azure Monitor ログ プロファイルでは、'書き込み'、'削除'、'アクション' の各カテゴリのログが収集される
+      - 7796937f-307b-4598-941c-67d3a05ebfe7 # Azure サブスクリプションにはアクティビティ ログのログ プロファイルが必要
+      - fbb99e8e-e444-4da0-9ff1-75c92f5a85b2 # アクティビティ ログがあるコンテナーを含むストレージ アカウントは、BYOK を使用して暗号化する必要がある
+      - b02aacc0-b073-424e-8298-42b22829ee0a # アクティビティ ログを 1 年以上保持する必要がある
+  - name: custom-roles
+    category: waiver
+    reason: 基盤は、権限を最小にするため、自前のカスタムロール（alz-*）を使う。
+    policies:
+      - a451c1ef-c6ca-483d-87ed-f49761e3ffb5 # カスタム RBAC ロールの使用状況を監査する
+  - name: legacy-solution
+    category: mitigated
+    reason: Security and Audit は、古い Log Analytics のソリューション。同じ働きは Defender for Cloud が持つ。
+    policies:
+      - 3e596b57-105f-48a6-be97-03e9243bad6e # Azure Monitor ソリューション 'Security and Audit' をデプロイする必要がある
+  - name: nsg-flow-logs
+    category: waiver
+    reason: NSG フロー ログは、廃止される（新しく作れない）。代わりは VNet フロー ログ。
+    policies:
+      - c251913d-7d24-4958-af87-478ed3b9ba41 # すべてのネットワーク セキュリティ グループに対してフロー ログを構成する必要がある
+  - name: retired-databases
+    category: waiver
+    reason: Azure Database for MySQL 単一サーバーと Azure Database for MariaDB は、廃止されたサービス（新しく作れない）。
+    policies:
+      - 0ec47710-77ff-4a3d-9181-6aa50af424d0 # Azure Database for MariaDB の geo 冗長バックアップを有効にする必要があります
+      - 82339799-d096-41ae-8538-b108becf0970 # Azure Database for MySQL の geo 冗長バックアップを有効にする必要があります
+      - 3a58212a-c829-4f13-9872-6371df2fd0b4 # Azure Database for MySQL サーバーに対してインフラストラクチャ暗号化を有効にする必要がある
+      - 0a1302fb-a631-4106-9753-f3d494733990 # MariaDB サーバーではプライベート エンドポイントを有効にする必要がある
+      - fdccbe47-f3e3-4213-ad5d-ea459b2fa077 # MariaDB サーバーに対して公衆ネットワーク アクセスを無効にする必要がある
+      - 7595c971-233d-4bcf-bd18-596129188c49 # MySQL サーバーではプライベート エンドポイントを有効にする必要がある
+      - 146412e9-005c-472b-9e48-c87b72ac229e # MySQL サーバーに対して Microsoft Entra 管理者をプロビジョニングする必要がある
+      - d9844e8a-1437-4aeb-a32c-0c992f056095 # MySQL サーバーに対して公衆ネットワーク アクセスを無効にする必要がある
+      - e802a67a-daf5-4436-9ea6-f6d821dd0c5d # MySQL データベース サーバーでは [SSL 接続を強制する] が有効でなければならない
+  - name: specified-gateway
+    category: waiver
+    reason: 使うゲートウェイを指定しないと、すべての VNet が非準拠になるポリシー。ハブとスポークの経路は AVNM が決める。
+    policies:
+      - f1776c76-f58c-4245-a8d0-2b207198dc8b # 仮想ネットワークでは、指定された仮想ネットワーク ゲートウェイを使用する必要がある
+  - name: classic-resources
+    category: mitigated
+    reason: ALZ のポリシー（Deny-Classic-Resources）が、クラシックのリソースを作らせない。
+    policies:
+      - 37e0d2fe-28a5-43d6-a273-67d37d1f5606 # ストレージ アカウントを新しい Azure Resource Manager リソースに移行する必要がある
+      - 1d84d5fb-01f6-4d12-ba4f-4a26081d403d # 仮想マシンを新しい Azure Resource Manager リソースに移行する必要がある
+  - name: ddos-plan
+    category: waiver
+    toggle: ddos_protection
+    equals: none
+    reason: DDoS ネットワーク保護プランは、費用が大きいので使わない。Azure の基本の DDoS 対策（無料）で守る。
+    policies:
+      - a7aca53f-2ed4-4466-a25e-0b45ade68efd # Azure DDoS Protection を有効にする必要がある
+      - 94de2ad3-e0c1-4caf-ad78-5d47bbc83d3d # 仮想ネットワークを Azure DDoS Protection によって保護する必要がある
+  - name: service-endpoints
+    category: mitigated
+    management_groups:
+      - platform
+      - landingzones
+    reason: ALZ のガードレール（Enforce-GR-Network0）が、サービス エンドポイントを禁止して、プライベート エンドポイントを使わせる。
+    policies:
+      - 2d21331d-a4c2-4def-a9ad-ee4e1e023beb # App Service アプリでは仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - e0a2b1a3-f7f9-4569-807f-2a9edebdf4d9 # Cosmos DB は仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - ea4d6841-2173-4317-9747-ff522a45120f # Key Vault は仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - dfbd9a64-6114-48de-a47d-90574dc2e489 # MariaDB サーバーでは仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - 3375856c-3824-4e0e-ae6a-79e011dd4c47 # MySQL サーバーでは仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - ae5d2f14-d830-42b6-9899-df6cfe9c71a3 # SQL Server は仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - c4857be7-912a-4c75-87e6-e30292bcdf78 # [プレビュー]: Container Registry は仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - d63edb4a-c612-454d-b47d-191a724fcbf0 # イベント ハブは仮想ネットワーク サービス エンドポイントを使用する必要がある
+      - 60d21c4f-21a3-4d94-85f4-b924e6aeeda4 # ストレージ アカウントは仮想ネットワーク サービス エンドポイントを使用する必要がある
+  - name: vm-nsg
+    category: mitigated
+    management_groups:
+      - identity
+      - landingzones
+    reason: ALZ のガードレール（Deny-Subnet-Without-Nsg）が、NSG のないサブネットを作らせない。
+    policies:
+      - bb91dfba-c30d-4263-9add-9c2384e659a6 # インターネットに接続されていない仮想マシンをネットワーク セキュリティ グループで保護する必要がある
+      - f6de0be7-9a8a-4b8a-b349-43cf02d22f7c # インターネットに接続されている仮想マシンをネットワーク セキュリティ グループで保護する必要がある
+  - name: management-ports
+    category: mitigated
+    management_groups:
+      - identity
+      - landingzones
+    reason: ALZ のガードレール（Deny-MgmtPorts-Internet）が、インターネットからの管理ポートを開けさせない。
+    policies:
+      - 22730e10-96f6-4aac-ad84-9383d35b5917 # 仮想マシンで管理ポートを閉じる必要がある
+  - name: redis-tls
+    category: mitigated
+    management_groups:
+      - landingzones
+    reason: ALZ の暗号化のポリシー（Enforce-TLS-SSL-Q225）が、Redis の暗号化しない接続を閉じる。
+    policies:
+      - 22bee202-a82f-4305-9a2a-6d7f44d4dedb # Azure Cache for Redis へのセキュリティで保護された接続のみを有効にする必要がある

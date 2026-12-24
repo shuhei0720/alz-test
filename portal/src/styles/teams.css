@@ -1,0 +1,40 @@
+/* チームの画面。メンバーを探す欄と、見つかった人の並び。 */
+.team-search {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.team-search .field input {
+  width: 100%;
+}
+
+.team-search__results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule);
+}
+
+.team-search__results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px;
+}
+
+.team-search__results li + li {
+  border-top: 1px dotted var(--rule-strong);
+}
+
+.muted {
+  color: var(--ink-2);
+  font-size: 0.92em;
+}
+
+/* アプリの登録のカードは、縦に並べる。 */
+.entry__body > .card + .card {
+  margin-top: 12px;
+}

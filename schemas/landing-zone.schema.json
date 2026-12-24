@@ -1,0 +1,631 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "landing-zone.schema.json",
+  "title": "払い出し",
+  "description": "利用者に払い出すサブスクリプション 1 件。config/landing-zones/<名前>.yaml に置く。ファイル名（拡張子を除く）が、払い出しの名前になる。",
+  "x-en": {
+    "title": "Landing zone",
+    "description": "One subscription vended to users. Kept in config/landing-zones/<name>.yaml. The file name (without the extension) becomes the name of the landing zone."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "display_name",
+    "owner",
+    "management_group",
+    "budget",
+    "access"
+  ],
+  "properties": {
+    "display_name": {
+      "title": "表示名",
+      "description": "何のためのサブスクリプションか。ポータルと通知に出る。",
+      "x-en": {
+        "title": "Display name",
+        "description": "What the subscription is for. Shown in the portal and in notifications."
+      },
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "owner": {
+      "title": "責任者",
+      "description": "このサブスクリプションの責任者のメールアドレス。予算の通知と、基盤からのお知らせの宛先になる。",
+      "x-en": {
+        "title": "Owner",
+        "description": "Email address of the person responsible for this subscription. Budget notifications and notices from the platform are sent to it."
+      },
+      "$ref": "#/$defs/email"
+    },
+    "management_group": {
+      "title": "払い出し先",
+      "description": "corp: 社内向け。ハブにつながり、インターネットに直接は出入りしない。online: インターネット向け。ハブにはつながらない。sandbox: 試すための場所。ほかとはつながらない。",
+      "x-en": {
+        "title": "Management group",
+        "description": "corp: for internal use. Connected to the hub, with no direct traffic to or from the internet. online: for internet-facing use. Not connected to the hub. sandbox: a place to try things out. Not connected to anything else."
+      },
+      "enum": [
+        "corp",
+        "online",
+        "sandbox"
+      ]
+    },
+    "subscription_id": {
+      "title": "既存のサブスクリプション",
+      "description": "すでにあるサブスクリプションを使うときだけ書く。省略すると、新しく作る。",
+      "x-en": {
+        "title": "Existing subscription",
+        "description": "Write this only to use a subscription that already exists. If omitted, a new one is created."
+      },
+      "$ref": "#/$defs/guid"
+    },
+    "workload": {
+      "title": "種類",
+      "description": "新しく作るサブスクリプションの種類。DevTest は、開発とテスト用の料金になる（対象の契約だけ）。",
+      "x-en": {
+        "title": "Type",
+        "description": "Type of the new subscription. DevTest gets dev/test pricing (eligible agreements only)."
+      },
+      "enum": [
+        "Production",
+        "DevTest"
+      ],
+      "default": "Production"
+    },
+    "budget": {
+      "title": "月の予算",
+      "description": "1 か月の予算。単位は請求の通貨。実際の費用か、月末の見込みが超えると、責任者に知らせる。費用は止めない。",
+      "x-en": {
+        "title": "Monthly budget",
+        "description": "Budget for one month, in the billing currency. When the actual cost or the forecast for the end of the month goes over it, the owner is notified. Spending is not stopped."
+      },
+      "type": "integer",
+      "minimum": 1
+    },
+    "defender_plans": {
+      "title": "Defender for Cloud のプラン",
+      "description": "このサブスクリプションで有効にする Defender for Cloud の有料プラン。書かなければ、全体の既定（プロファイルの defender_plans）と同じになる。書くと、既定の代わりにこの内容になる（外す、足す、上位のプランにする）。費用は、守るリソースの数に応じて、このサブスクリプションに掛かる。",
+      "x-en": {
+        "title": "Defender for Cloud plans",
+        "description": "Paid Defender for Cloud plans to enable in this subscription. If omitted, the same as the platform default (defender_plans in the profile). If written, this list replaces the default (to remove plans, add plans or use a higher plan). The cost is charged to this subscription, based on the number of protected resources."
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "toggles.schema.json#/$defs/defender_plan"
+      }
+    },
+    "access": {
+      "title": "使う人",
+      "description": "サブスクリプションにロールを割り当てる相手。チーム（config/teams/）、チームのアプリ、Entra ID のオブジェクト ID のどれかで書く。",
+      "x-en": {
+        "title": "Access",
+        "description": "Who is assigned roles on the subscription. Each entry is a team (config/teams/), an app of a team, or an Entra ID object ID."
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "team": {
+            "title": "チーム",
+            "description": "チームの名前（config/teams/<名前>.yaml）。チームのメンバーに、ロールが付く。アプリ、オブジェクト ID とは、どれか 1 つだけを書く。",
+            "x-en": {
+              "title": "Team",
+              "description": "Name of the team (config/teams/<name>.yaml). The role is given to the members of the team. Write only one of team, app and object ID."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+          },
+          "application": {
+            "title": "アプリ",
+            "description": "チームのアプリの登録。<チーム>/<アプリの名前>（チームの定義の applications の name）で書く。アプリのサービスプリンシパルに、ロールが付く。GitHub Actions などが、アプリとして Azure を操作するときに使う。チーム、オブジェクト ID とは、どれか 1 つだけを書く。",
+            "x-en": {
+              "title": "App",
+              "description": "An app registration of a team, written as <team>/<app name> (the name in applications of the team definition). The role is given to the service principal of the app. Used when GitHub Actions or similar works with Azure as the app. Write only one of team, app and object ID."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]/[a-z][a-z0-9-]{0,18}[a-z0-9]$"
+          },
+          "principal_id": {
+            "title": "オブジェクト ID",
+            "description": "Entra ID のグループ、ユーザー、またはサービスプリンシパルのオブジェクト ID。チーム、アプリとは、どれか 1 つだけを書く。",
+            "x-en": {
+              "title": "Object ID",
+              "description": "Object ID of an Entra ID group, user or service principal. Write only one of team, app and object ID."
+            },
+            "$ref": "#/$defs/guid"
+          },
+          "principal_type": {
+            "title": "相手の種類",
+            "x-en": {
+              "title": "Principal type"
+            },
+            "enum": [
+              "Group",
+              "User",
+              "ServicePrincipal"
+            ]
+          },
+          "role": {
+            "title": "ロール",
+            "description": "owner: 所有者。contributor: 共同作成者。reader: 閲覧者。",
+            "x-en": {
+              "title": "Role",
+              "description": "owner: Owner. contributor: Contributor. reader: Reader."
+            },
+            "enum": [
+              "owner",
+              "contributor",
+              "reader"
+            ]
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "team"
+            ]
+          },
+          {
+            "required": [
+              "application"
+            ]
+          },
+          {
+            "required": [
+              "principal_id",
+              "principal_type"
+            ]
+          }
+        ]
+      }
+    },
+    "networks": {
+      "title": "ネットワーク",
+      "description": "VNet を払い出すときだけ書く。キーはリージョン名（config/settings.yaml の regions にあるもの）。1 つのリージョンに 1 つ。アドレスは、基盤が空いている範囲から割り当てる。sandbox には払い出せない。",
+      "x-en": {
+        "title": "Networks",
+        "description": "Write this only to vend VNets. The keys are region names (from regions in config/settings.yaml). One per region. The platform assigns the addresses from the free ranges. Cannot be vended to sandbox."
+      },
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/network"
+      }
+    },
+    "private_dns_zones": {
+      "title": "カスタムの Private DNS ゾーン",
+      "description": "基盤が接続用サブスクリプションに作る Private DNS ゾーンの名前。すべてのハブと、この払い出しの VNet にリンクする。使う人の所有者と共同作成者は、ゾーンのレコードを登録・変更・削除でき、閲覧者は読める。名前は、基盤の設定（custom_dns_suffixes）に書いた末尾の下にする。ほかの払い出しのゾーンや、基盤の共有のゾーンと重なる名前（同じ名前と、一方が他方の下にある名前）は使えない。作ったゾーンは、申請では消せない（基盤管理者に依頼する）。sandbox には作れない。",
+      "x-en": {
+        "title": "Custom Private DNS zones",
+        "description": "Names of Private DNS zones that the platform creates in the connectivity subscription. They are linked to all hubs and to the VNets of this landing zone. Owners and contributors in access can add, change and delete records in the zones, and readers can read them. Names must be under one of the suffixes in the platform settings (custom_dns_suffixes). Names that overlap the zones of other landing zones or the shared platform zones (the same name, or one name under the other) cannot be used. A created zone cannot be deleted by a request (ask a platform administrator). Cannot be created for sandbox."
+      },
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+      }
+    },
+    "firewall_rules": {
+      "title": "ファイアウォールのルール（穴あけ）",
+      "description": "この払い出しの VNet から（inbound は VNet へ）、Azure Firewall で通す通信。production（firewall が有効）の corp で効く。free にはファイアウォールがないので、書いても効かない（corp のスポークは、インターネットへの出口を持たない）。",
+      "x-en": {
+        "title": "Firewall rules (openings)",
+        "description": "Traffic allowed through Azure Firewall from the VNets of this landing zone (to the VNets for inbound). Takes effect for corp in production (firewall enabled). free has no firewall, so the rules have no effect there (corp spokes have no outbound path to the internet)."
+      },
+      "$ref": "firewall-rules.schema.json"
+    },
+    "exemptions": {
+      "title": "ポリシーの適用除外",
+      "description": "基盤のポリシーのうち、このサブスクリプションでは掛けないもの。期限は付けても付けなくてもよい。期限を付けたものは、期限が来ると消え、ポリシーがまた掛かる。期限のないものは、外す申請をするまで効く。",
+      "x-en": {
+        "title": "Policy exemptions",
+        "description": "Platform policies that are not applied to this subscription. An expiry date is optional. An exemption with an expiry date is deleted when it expires, and the policy applies again. One without an expiry date stays in effect until a request removes it."
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/exemption"
+      }
+    },
+    "purchases": {
+      "title": "予約の購入",
+      "description": "このサブスクリプションで使う予約（期間の分を前もって買い、従量課金より安くする）。承認されると、購入用の ID が 1 回だけ買う。予約は、このサブスクリプションにだけ効き、このサブスクリプションに請求する。買ったものは取り消せないので、書いた項目は、変えることも消すこともできない。買い足すときは、新しい項目を足す。",
+      "x-en": {
+        "title": "Reservation purchases",
+        "description": "Reservations used in this subscription (paying for a term in advance, to cost less than pay-as-you-go). When approved, the purchasing identity buys each one once. A reservation applies only to this subscription and is billed to it. Purchases cannot be cancelled, so an entry cannot be changed or deleted once written. To buy more, add a new entry."
+      },
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/purchase"
+      }
+    },
+    "decommissioned": {
+      "title": "廃止",
+      "description": "使い終えたサブスクリプションを、廃止用の管理グループへ移す。リソースは消さない。新しいリソースは作れなくなる。",
+      "x-en": {
+        "title": "Decommissioned",
+        "description": "Moves a subscription that is no longer used to the decommissioned management group. Resources are not deleted. New resources can no longer be created."
+      },
+      "type": "boolean",
+      "default": false
+    },
+    "removed": {
+      "title": "取り消し",
+      "description": "true にすると、この払い出しのために作ったもの（ロール割り当て、予算、VNet など）を消す。サブスクリプションそのものは消さず、最上位の管理グループの直下に戻る。消し終えたら、このファイルは消してよい。",
+      "x-en": {
+        "title": "Cancellation",
+        "description": "If true, deletes what was created for this landing zone (role assignments, budget, VNets and so on). The subscription itself is not deleted and goes back directly under the top-level management group. When the deletion is done, this file can be deleted."
+      },
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "email": {
+      "type": "string",
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size"
+      ],
+      "properties": {
+        "size": {
+          "title": "VNet の大きさ",
+          "description": "プレフィックス長（/20〜/28）。24 なら、アドレス 256 個。払い出した後は、広げられる（数を小さくする）が、狭められない。",
+          "x-en": {
+            "title": "VNet size",
+            "description": "Prefix length (/20 to /28). 24 means 256 addresses. After vending, the VNet can be made larger (a smaller number) but not smaller."
+          },
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 28
+        },
+        "ai": {
+          "title": "AI ワークロード用",
+          "description": "Foundry Agent Service のエージェントと MCP サーバーを、この VNet の中で動かす。/21 以上の corp の VNet だけ。基盤が、エージェント用（snet-agents、/24）と MCP サーバー用（snet-mcp、/26）のサブネットを Microsoft.App/environments に委任して作り、プライベートエンドポイント用（snet-pe、/26）も作る。DNS は Azure の既定のまま、基盤の Private DNS ゾーンに直接リンクする（DNS Private Resolver があれば、転送ルールセットにもリンクする）。払い出した後は変えられない。",
+          "x-en": {
+            "title": "For AI workloads",
+            "description": "Runs Foundry Agent Service agents and MCP servers inside this VNet. Only for corp VNets of /21 or larger. The platform creates subnets for agents (snet-agents, /24) and MCP servers (snet-mcp, /26) delegated to Microsoft.App/environments, and also one for private endpoints (snet-pe, /26). DNS stays the Azure default, and the VNet is linked directly to the Private DNS zones of the platform (and also to the forwarding ruleset if there is a DNS Private Resolver). Cannot be changed after vending."
+          },
+          "type": "boolean",
+          "default": false
+        },
+        "subnets": {
+          "title": "サブネット",
+          "description": "基盤が作るサブネット。範囲は、Azure が VNet の中の空きから選ぶ（IPAM の割り当て。順番は関係ない）。省略すると、サブネットは利用者が作る。",
+          "x-en": {
+            "title": "Subnets",
+            "description": "Subnets created by the platform. Azure picks their ranges from the free space in the VNet (IPAM allocation; the order does not matter). If omitted, users create the subnets."
+          },
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "size"
+            ],
+            "properties": {
+              "name": {
+                "title": "名前",
+                "x-en": {
+                  "title": "Name"
+                },
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+              },
+              "size": {
+                "title": "大きさ",
+                "description": "プレフィックス長（/29 まで）。VNet より小さくする。",
+                "x-en": {
+                  "title": "Size",
+                  "description": "Prefix length (up to /29). Must be smaller than the VNet."
+                },
+                "type": "integer",
+                "minimum": 21,
+                "maximum": 29
+              }
+            }
+          }
+        }
+      }
+    },
+    "purchase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "resource_type",
+        "sku",
+        "quantity",
+        "term",
+        "billing",
+        "reason"
+      ],
+      "properties": {
+        "name": {
+          "title": "名前",
+          "description": "この払い出しの中で重ならない名前。Azure での予約の名前は、<root_id>-<払い出しの名前>-<この名前> になる。",
+          "x-en": {
+            "title": "Name",
+            "description": "A name unique within this landing zone. The reservation in Azure is named <root_id>-<landing zone name>-<this name>."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+        },
+        "resource_type": {
+          "title": "リソースの種類",
+          "description": "予約するものの種類。リージョンを書く種類: VirtualMachines（仮想マシン）、AppService（App Service）、SqlDatabases（SQL Database と SQL Managed Instance）、PostgreSql（Azure Database for PostgreSQL）、MySql（Azure Database for MySQL）、RedisCache（Azure Cache for Redis と Azure Managed Redis）、ManagedDisk（マネージドディスク）、DedicatedHost（専用ホスト）、FabricCapacity（Microsoft Fabric の容量）、OpenAIPTU（Foundry のモデルのプロビジョニング済みスループット）、SqlDataWarehouse（Synapse の専用 SQL プール）、DataFactory（Data Factory のデータフロー）、BlockBlob（Blob Storage の容量）、AzureFiles（Azure Files の容量）、NetAppStorage（Azure NetApp Files）。リージョンを書かない種類: CosmosDb（Cosmos DB）、Databricks（Azure Databricks の事前購入）、AzureDataExplorer（Data Explorer のマークアップ）、MDC（Defender for Cloud の事前購入）。",
+          "x-en": {
+            "title": "Resource type",
+            "description": "The type of what is reserved. Types with a region: VirtualMachines (virtual machines), AppService (App Service), SqlDatabases (SQL Database and SQL Managed Instance), PostgreSql (Azure Database for PostgreSQL), MySql (Azure Database for MySQL), RedisCache (Azure Cache for Redis and Azure Managed Redis), ManagedDisk (managed disks), DedicatedHost (dedicated hosts), FabricCapacity (Microsoft Fabric capacity), OpenAIPTU (provisioned throughput for Foundry models), SqlDataWarehouse (Synapse dedicated SQL pools), DataFactory (Data Factory data flows), BlockBlob (Blob Storage capacity), AzureFiles (Azure Files capacity), NetAppStorage (Azure NetApp Files). Types without a region: CosmosDb (Cosmos DB), Databricks (Azure Databricks pre-purchase), AzureDataExplorer (Data Explorer markup), MDC (Defender for Cloud pre-purchase)."
+          },
+          "enum": [
+            "VirtualMachines",
+            "AppService",
+            "SqlDatabases",
+            "PostgreSql",
+            "MySql",
+            "RedisCache",
+            "ManagedDisk",
+            "DedicatedHost",
+            "FabricCapacity",
+            "OpenAIPTU",
+            "SqlDataWarehouse",
+            "DataFactory",
+            "BlockBlob",
+            "AzureFiles",
+            "NetAppStorage",
+            "CosmosDb",
+            "Databricks",
+            "AzureDataExplorer",
+            "MDC"
+          ]
+        },
+        "sku": {
+          "title": "SKU",
+          "description": "予約する SKU の名前（例: 仮想マシンなら Standard_D2s_v5）。Azure の予約のカタログにある名前を、そのまま書く。ポータルの申請では、選べる SKU が出る。",
+          "x-en": {
+            "description": "Name of the SKU to reserve (example: Standard_D2s_v5 for a virtual machine). Write the name exactly as it appears in the Azure reservation catalog. When you request in the portal, the available SKUs are listed."
+          },
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+        },
+        "location": {
+          "title": "リージョン",
+          "description": "予約を使うリージョン。基盤のリージョン（config/settings.yaml の regions）の location のどれか。リージョンを書かない種類（Cosmos DB、Databricks、Data Explorer、Defender for Cloud）では書かない。",
+          "x-en": {
+            "title": "Region",
+            "description": "Region where the reservation is used. One of the locations of the platform regions (regions in config/settings.yaml). Leave it out for types without a region (Cosmos DB, Databricks, Data Explorer, Defender for Cloud)."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,40}$"
+        },
+        "quantity": {
+          "title": "数",
+          "description": "予約する数。単位は種類による（仮想マシンは台数、SQL Database は仮想コア数、Fabric は CU 数、プロビジョニング済みスループットは PTU 数、事前購入は 1）。",
+          "x-en": {
+            "title": "Quantity",
+            "description": "Number to reserve. The unit depends on the type (machines for virtual machines, vCores for SQL Database, CUs for Fabric, PTUs for provisioned throughput, 1 for pre-purchases)."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "term": {
+          "title": "期間",
+          "description": "P1M: 1 か月（プロビジョニング済みスループットだけ）。P1Y: 1 年。P3Y: 3 年。長いほど安いが、途中で使わなくなっても払い続ける。種類と SKU によって、選べる期間が違う（承認の前の検査が確かめる）。",
+          "x-en": {
+            "title": "Term",
+            "description": "P1M: 1 month (provisioned throughput only). P1Y: 1 year. P3Y: 3 years. Longer terms cost less, but you keep paying even if you stop using it. The available terms depend on the type and SKU (checked before approval)."
+          },
+          "enum": [
+            "P1M",
+            "P1Y",
+            "P3Y"
+          ]
+        },
+        "billing": {
+          "title": "支払い方法",
+          "description": "monthly: 毎月払う（総額は一括払いと同じ）。upfront: 購入のときに、まとめて払う。種類と SKU によって、選べる支払い方法が違う（事前購入と 1 か月の期間は、upfront だけ）。",
+          "x-en": {
+            "title": "Billing plan",
+            "description": "monthly: pay every month (the total is the same as paying upfront). upfront: pay the whole amount at purchase. The available billing plans depend on the type and SKU (pre-purchases and the 1-month term are upfront only)."
+          },
+          "enum": [
+            "monthly",
+            "upfront"
+          ]
+        },
+        "reason": {
+          "title": "理由",
+          "description": "何に使うのか。期間のあいだ使い続けると言えるわけも書く。承認する人が読む。",
+          "x-en": {
+            "title": "Reason",
+            "description": "What it is used for. Also explain why it will be used for the whole term. Read by the approver."
+          },
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resource_type": {
+                "enum": [
+                  "CosmosDb",
+                  "Databricks",
+                  "AzureDataExplorer",
+                  "MDC"
+                ]
+              }
+            },
+            "required": [
+              "resource_type"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "location"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "location"
+            ]
+          }
+        }
+      ]
+    },
+    "exemption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "category",
+        "reason"
+      ],
+      "dependentRequired": {
+        "resource": [
+          "resource_group"
+        ],
+        "policies": [
+          "assignment"
+        ]
+      },
+      "properties": {
+        "name": {
+          "title": "名前",
+          "description": "この払い出しの中で重ならない名前。Azure の適用除外の名前になる（mcsb を書いたものは、後ろに -v1、-v2 を付けた名前）。",
+          "x-en": {
+            "title": "Name",
+            "description": "A name unique within this landing zone. Used as the name of the exemption in Azure (with -v1 and -v2 appended for entries with mcsb)."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,48}[a-z0-9]$"
+        },
+        "assignment": {
+          "title": "対象の割り当て",
+          "description": "<管理グループ>/<割り当ての名前>。mcsb を書かないときに書く。ポータルの準拠の画面に出る「適用除外の申請に書く、割り当ての名前」を、そのまま書く。拒否されたときのメッセージにある割り当ての ID から写すなら、管理グループは、ID の <root_id>-landingzones なら landingzones、最上位（<root_id>）なら root。割り当ての名前は、ID の末尾。",
+          "x-en": {
+            "title": "Assignment",
+            "description": "<management group>/<assignment name>. Write this when mcsb is not written. Copy the assignment name for exemption requests shown on the compliance page of the portal as is. To copy it from the assignment ID in a deny message: the management group is landingzones for <root_id>-landingzones in the ID, and root for the top level (<root_id>). The assignment name is the last part of the ID."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "policies": {
+          "title": "対象のポリシー",
+          "description": "割り当てがイニシアティブ（ポリシーのまとまり）のとき、その中の一部だけを除外するなら、ポリシーの参照 ID（policyDefinitionReferenceId）を書く。省略すると、割り当ての全体を除外する。",
+          "x-en": {
+            "title": "Policies",
+            "description": "When the assignment is an initiative (a set of policies), write the policy reference IDs (policyDefinitionReferenceId) to exempt only some of its policies. If omitted, the whole assignment is exempted."
+          },
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "mcsb": {
+          "title": "MCSB のポリシー",
+          "description": "Defender for Cloud の推奨事項のもとになる、Microsoft Cloud Security Benchmark のポリシーの定義の名前（GUID）。assignment の代わりに書く。MCSB の割り当て（v1 と v2）のうち、このポリシーを含むものに、まとめて掛ける。ポータルのセキュリティの画面から申請すると、入る。",
+          "x-en": {
+            "title": "MCSB policy",
+            "description": "Name (GUID) of a Microsoft Cloud Security Benchmark policy definition, which Defender for Cloud recommendations are based on. Written instead of assignment. Applies to every MCSB assignment (v1 and v2) that contains this policy. Filled in when you request from the security page of the portal."
+          },
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "resource_group": {
+          "title": "リソースグループ",
+          "description": "除外する範囲を、このリソースグループに絞る。省略すると、サブスクリプションの全体。リソースグループは、先に作っておく。",
+          "x-en": {
+            "title": "Resource group",
+            "description": "Limits the exemption to this resource group. If omitted, the whole subscription. Create the resource group first."
+          },
+          "type": "string",
+          "pattern": "^[-\\w.()]{0,89}[-\\w()]$"
+        },
+        "resource": {
+          "title": "リソース",
+          "description": "さらに、リソースグループの中の 1 つのリソースに絞る。<プロバイダー>/<種類>/<名前> の形（例: Microsoft.Storage/storageAccounts/stexample）。リソースは、先に作っておく。",
+          "x-en": {
+            "title": "Resource",
+            "description": "Further limits it to one resource in the resource group, in the form <provider>/<type>/<name> (example: Microsoft.Storage/storageAccounts/stexample). Create the resource first."
+          },
+          "type": "string",
+          "pattern": "^Microsoft\\.[A-Za-z.]+(/[^/\\s]+){2,}$"
+        },
+        "category": {
+          "title": "区分",
+          "description": "waiver: ポリシーに合わないことを、承知のうえで受け入れる。mitigated: ポリシーの目的を、別の方法で満たしている。",
+          "x-en": {
+            "title": "Category",
+            "description": "waiver: not meeting the policy is knowingly accepted. mitigated: the purpose of the policy is met in another way."
+          },
+          "enum": [
+            "waiver",
+            "mitigated"
+          ]
+        },
+        "reason": {
+          "title": "理由",
+          "description": "なぜ要るのか。mitigated のときは、どう満たしているかも書く。",
+          "x-en": {
+            "title": "Reason",
+            "description": "Why it is needed. For mitigated, also write how the purpose is met."
+          },
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "expires": {
+          "title": "期限",
+          "description": "書くと、この日の終わり（協定世界時）まで効き、過ぎると消える。期限の 30 日前から、基盤管理者に知らせる。書かなければ、外すまで効く。",
+          "x-en": {
+            "title": "Expiry date",
+            "description": "If written, the exemption is in effect until the end of this day (UTC) and is deleted after that. Platform administrators are notified from 30 days before the expiry date. If omitted, it stays in effect until removed."
+          },
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "toggles.schema.json",
+  "title": "切り替え項目",
+  "description": "高額な部品や任意の機能を有効・無効にする項目。項目の定義はこのファイルだけに置く。プロファイル（config/profiles/*.yaml）は、すべての項目に値を書き、Terraform と Python の両方が、その値を読む。x-cost は、有効にしたときに何に費用がかかるか。x-cost のない項目は費用がかからないので、free と production で同じ値にする。x-unavailable のある項目は、いまは有効にできない（値は、その理由。検証が断り、ポータルでは選べない）。",
+  "x-en": {
+    "title": "Toggles",
+    "description": "Toggles that enable or disable costly parts and optional features. The toggles are defined only in this file. Profiles (config/profiles/*.yaml) set a value for every toggle, and both Terraform and Python read those values. x-cost tells what costs money when the toggle is enabled. Toggles without x-cost cost nothing, so they have the same value in free and production. Toggles with x-unavailable cannot be enabled for now (the value is the reason; validation refuses them, and the portal does not let you select them)."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "firewall": {
+      "title": "Azure Firewall",
+      "description": "ハブに Azure Firewall を置く。無効のときは、corp のスポークはインターネットへの出口を持たない。",
+      "x-cost": "Azure Firewall の時間料金と、通したデータの量",
+      "x-en": {
+        "description": "Places Azure Firewall in the hub. When disabled, corp spokes have no outbound path to the internet.",
+        "x-cost": "Hourly charge of Azure Firewall and the amount of data processed"
+      },
+      "type": "boolean"
+    },
+    "firewall_sku": {
+      "title": "Azure Firewall の SKU",
+      "description": "firewall が有効なときに使う SKU。Premium は、侵入の検知と防止（拒否）も行う。Basic は DNS プロキシがない（スポークの名前解決に使う）ため選べない。SKU を変えると、その SKU のファイアウォールのポリシーを作り直す。同じ実行の中で払い出しごとのルールも作り直すので、その間（最長で 35 分ほど）払い出しごとのルールで許した通信が止まる。",
+      "x-cost": "SKU ごとに、Azure Firewall の時間料金が違う",
+      "x-en": {
+        "title": "Azure Firewall SKU",
+        "description": "SKU used when firewall is enabled. Premium also does intrusion detection and prevention (deny). Basic cannot be chosen because it has no DNS proxy (used for name resolution in the spokes). Changing the SKU recreates the firewall policy for that SKU. The same run also recreates the rules of each landing zone, so the traffic those rules allow stops in the meantime (up to about 35 minutes).",
+        "x-cost": "The hourly charge of Azure Firewall differs by SKU"
+      },
+      "enum": [
+        "Standard",
+        "Premium"
+      ]
+    },
+    "bastion": {
+      "title": "Azure Bastion",
+      "description": "ハブに Azure Bastion を置く。",
+      "x-cost": "Azure Bastion の時間料金",
+      "x-en": {
+        "description": "Places Azure Bastion in the hub.",
+        "x-cost": "Hourly charge of Azure Bastion"
+      },
+      "type": "boolean"
+    },
+    "bastion_sku": {
+      "title": "Azure Bastion の SKU",
+      "description": "bastion が有効なときに使う SKU。Developer はピアリング先に届かないため選べない。",
+      "x-cost": "SKU ごとに、Azure Bastion の時間料金が違う",
+      "x-en": {
+        "title": "Azure Bastion SKU",
+        "description": "SKU used when bastion is enabled. Developer cannot be chosen because it cannot reach peered networks.",
+        "x-cost": "The hourly charge of Azure Bastion differs by SKU"
+      },
+      "enum": [
+        "Basic",
+        "Standard",
+        "Premium"
+      ]
+    },
+    "dns_private_resolver": {
+      "title": "DNS Private Resolver",
+      "description": "オンプレミスとの名前解決と、Foundry Agent Service を閉域で使う払い出しに必要。firewall と一緒に使う（ファイアウォールがないと、ハブが Private DNS ゾーンにリンクされず、払い出しの VNet も転送ルールを使えない）。",
+      "x-cost": "エンドポイントごとの月額",
+      "x-en": {
+        "description": "Needed for name resolution with on-premises networks, and for landing zones that use Foundry Agent Service over private networks. Used together with firewall (without the firewall, the hub is not linked to the Private DNS zones, and the VNets of the landing zones cannot use the forwarding rules).",
+        "x-cost": "Monthly charge per endpoint"
+      },
+      "type": "boolean"
+    },
+    "expressroute_gateway": {
+      "title": "ExpressRoute ゲートウェイ",
+      "description": "ハブに ExpressRoute ゲートウェイを置く。firewall と一緒に使う（オンプレミスとの通信は、ファイアウォールを通す）。",
+      "x-cost": "ゲートウェイの時間料金",
+      "x-en": {
+        "title": "ExpressRoute gateway",
+        "description": "Places an ExpressRoute gateway in the hub. Used together with firewall (traffic with on-premises goes through the firewall).",
+        "x-cost": "Hourly charge of the gateway"
+      },
+      "type": "boolean"
+    },
+    "vpn_gateway": {
+      "title": "VPN ゲートウェイ",
+      "description": "ハブに VPN ゲートウェイを置く。firewall と一緒に使う（オンプレミスとの通信は、ファイアウォールを通す）。",
+      "x-cost": "ゲートウェイの時間料金",
+      "x-en": {
+        "title": "VPN gateway",
+        "description": "Places a VPN gateway in the hub. Used together with firewall (traffic with on-premises goes through the firewall).",
+        "x-cost": "Hourly charge of the gateway"
+      },
+      "type": "boolean"
+    },
+    "ddos_protection": {
+      "title": "DDoS 保護",
+      "description": "none: なし / ip: パブリック IP 単位 / network: DDoS ネットワーク保護プラン。",
+      "x-cost": "保護するパブリック IP ごと、またはプランの月額",
+      "x-en": {
+        "title": "DDoS protection",
+        "description": "none: none / ip: per public IP / network: DDoS Network Protection plan.",
+        "x-cost": "Monthly charge per protected public IP, or of the plan"
+      },
+      "enum": [
+        "none",
+        "ip",
+        "network"
+      ]
+    },
+    "sentinel": {
+      "title": "Microsoft Sentinel",
+      "description": "セキュリティ用サブスクリプションのワークスペースで Sentinel を有効にする。Entra ID のログも、そのワークスペースへ送る。",
+      "x-cost": "ワークスペースに取り込むログの量",
+      "x-en": {
+        "description": "Enables Sentinel on the workspace in the security subscription. Entra ID logs are sent to that workspace too.",
+        "x-cost": "Amount of logs ingested into the workspace"
+      },
+      "type": "boolean"
+    },
+    "defender_plans": {
+      "title": "Defender for Cloud の有料プラン",
+      "description": "基盤用のサブスクリプションと、払い出したサブスクリプションで、既定で有効にするプラン。書いたものだけを有効にする。費用は、それぞれのサブスクリプションに掛かる。払い出しごとに変えるときは、払い出しの定義に書く。",
+      "x-cost": "プランごとに、サブスクリプションやリソースの数",
+      "x-en": {
+        "title": "Paid Defender for Cloud plans",
+        "description": "Plans enabled by default in the platform subscriptions and in vended subscriptions. Only the plans written are enabled. The cost is charged to each subscription. To change them for one landing zone, write them in its landing zone definition.",
+        "x-cost": "Per plan, the number of subscriptions or resources"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/defender_plan"
+      }
+    },
+    "log_replication": {
+      "title": "ログのリージョン複製",
+      "description": "Log Analytics ワークスペースをもう一方のリージョンに複製する。VM Insights・Container Insights と併用できない。",
+      "x-cost": "複製するログの量",
+      "x-en": {
+        "title": "Log replication to another region",
+        "description": "Replicates the Log Analytics workspace to the other region. Cannot be used together with VM Insights or Container Insights.",
+        "x-cost": "Amount of logs replicated"
+      },
+      "type": "boolean"
+    },
+    "log_immutable_export": {
+      "title": "不変ストレージへのログ書き出し",
+      "description": "監査のログ（長期保管するテーブル）を、テーブルの長期保持に加えて、だれにも消せないストレージへ書き出す。書き出し先の保持の設定は、有効にしたときにロックする（取り消せない）。",
+      "x-cost": "書き出すログの量と、ストレージの保管料",
+      "x-en": {
+        "title": "Log export to immutable storage",
+        "description": "Exports audit logs (the tables kept long term) to storage where no one can delete them, in addition to the long-term retention of the tables. The retention setting of the export destination is locked when this is enabled (cannot be undone).",
+        "x-cost": "Amount of logs exported, and the storage charge"
+      },
+      "type": "boolean"
+    },
+    "resource_logs_all": {
+      "title": "リソースの診断ログをすべて集める",
+      "description": "有効: すべての種類の診断ログを、ポリシーで自動的に集める。無効: 監査の種類だけを集める。ログの取り込みに費用がかかる。",
+      "x-cost": "取り込むログの量",
+      "x-en": {
+        "title": "All resource diagnostic logs",
+        "description": "Enabled: policies automatically collect diagnostic logs of all categories. Disabled: only the audit categories are collected. Log ingestion costs money.",
+        "x-cost": "Amount of logs ingested"
+      },
+      "type": "boolean"
+    },
+    "amba": {
+      "title": "Azure Monitor Baseline Alerts",
+      "description": "Microsoft の推奨アラート（AMBA）を、基盤用と払い出したサブスクリプションのリソースに、ポリシーで自動的に作る。通知は、サービス正常性の通知と同じ宛先に届く（基盤用は基盤の担当、払い出しはその責任者）。",
+      "type": "boolean",
+      "x-cost": "アラートのルールの月額（メトリックのアラートは監視する時系列ごと、ログ検索のアラートは評価の頻度ごと）",
+      "x-en": {
+        "description": "Policies automatically create the alerts that Microsoft recommends (AMBA) for resources in the platform subscriptions and in vended subscriptions. Notifications go to the same recipients as service health notifications (the platform contacts for platform subscriptions, the owner for landing zones).",
+        "x-cost": "Monthly charge of the alert rules (per monitored time series for metric alerts, by evaluation frequency for log search alerts)"
+      }
+    },
+    "traffic_analytics": {
+      "title": "Traffic Analytics",
+      "description": "VNet フローログを Traffic Analytics で分析する。",
+      "x-cost": "分析するフローログの量",
+      "x-en": {
+        "description": "Analyzes VNet flow logs with Traffic Analytics.",
+        "x-cost": "Amount of flow logs analyzed"
+      },
+      "type": "boolean"
+    },
+    "vm_insights": {
+      "title": "VM Insights",
+      "description": "仮想マシンの性能と依存関係のデータを、ポリシーで自動的に集める。ログの取り込みに費用がかかる。無効にすると、ポリシーが作ったデータ収集ルールの関連付けを、デプロイで消す（仮想マシンの拡張機能は残す）。",
+      "x-cost": "取り込むログの量",
+      "x-en": {
+        "description": "Policies automatically collect performance and dependency data of virtual machines. Log ingestion costs money. When disabled, the deployment deletes the data collection rule associations that the policies made (the virtual machine extensions are kept).",
+        "x-cost": "Amount of logs ingested"
+      },
+      "type": "boolean"
+    },
+    "change_tracking": {
+      "title": "変更履歴とインベントリ",
+      "description": "仮想マシンの構成の変更履歴を、ポリシーで自動的に集める。ログの取り込みに費用がかかる。無効にすると、ポリシーが作ったデータ収集ルールの関連付けを、デプロイで消す（仮想マシンの拡張機能は残す）。",
+      "x-cost": "取り込むログの量",
+      "x-en": {
+        "title": "Change tracking and inventory",
+        "description": "Policies automatically collect the configuration change history of virtual machines. Log ingestion costs money. When disabled, the deployment deletes the data collection rule associations that the policies made (the virtual machine extensions are kept).",
+        "x-cost": "Amount of logs ingested"
+      },
+      "type": "boolean"
+    },
+    "vm_backup": {
+      "title": "仮想マシンの自動バックアップ",
+      "description": "バックアップのない仮想マシンに、ポリシーで自動的にバックアップを設定する。バックアップの費用がかかる。無効にしても、ポリシーが作った Recovery Services コンテナーとバックアップは消さない（消すとデータが戻らない）。残っている間は、そのサブスクリプションのお知らせに出る。",
+      "x-cost": "保護する仮想マシンの数と、バックアップの保管料",
+      "x-unavailable": "ポリシーが作るバックアップの保管庫（Recovery Services コンテナー）を、この基盤のガードレール（公開ネットワークからのアクセスの拒否と、カスタマー マネージド キーでの暗号化の強制）が断るため。バックアップが要る仮想マシンには、利用者が、ガードレールに合う保管庫を作って設定する",
+      "x-en": {
+        "title": "Automatic backup of virtual machines",
+        "description": "Policies automatically configure backup for virtual machines that have none. Backup costs money. When disabled, the Recovery Services vaults and backups that the policy made are not deleted (deleting them loses the data). While they remain, the notices of their subscription say so.",
+        "x-cost": "Number of protected virtual machines, and the backup storage charge",
+        "x-unavailable": "The guardrails of this platform (no access from public networks, and encryption with customer-managed keys) deny the backup vault (Recovery Services vault) that the policy creates. For virtual machines that need backup, the users create a vault that satisfies the guardrails and configure the backup"
+      },
+      "type": "boolean"
+    },
+    "guardrails_enforced": {
+      "title": "サービス別のガードレールの強制",
+      "description": "ALZ ライブラリが、違反を記録するだけの設定で割り当てるガードレール（Enforce-GR-*、Enforce-Encrypt-CMK0、Enforce-Subnet-Private）を、違反を拒否する設定にする。無効にすると、ライブラリの既定（記録だけ）のままになる。すでにリソースのある環境に入れるときに、記録だけから始めるための項目。",
+      "x-en": {
+        "title": "Enforcement of service guardrails",
+        "description": "Changes the guardrails that the ALZ library assigns to only record violations (Enforce-GR-*, Enforce-Encrypt-CMK0, Enforce-Subnet-Private) so that they deny violations. When disabled, the library default (record only) is kept. This toggle lets you start with recording only when you bring the platform into an environment that already has resources."
+      },
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "defender_plan": {
+      "title": "Defender for Cloud のプラン",
+      "description": "resource_manager: 管理操作 / key_vault: Key Vault / servers_p1・servers_p2: 仮想マシン（P2 は、エージェントなしのスキャンなどが加わる） / storage: ストレージ / app_service: App Service / sql: Azure SQL / sql_on_vm: 仮想マシン上の SQL Server / open_source_databases: PostgreSQL・MySQL・MariaDB / cosmos_db: Cosmos DB / containers: コンテナー / cspm: 攻撃パスと規制基準の評価 / ai: AI サービス。",
+      "x-en": {
+        "title": "Defender for Cloud plan",
+        "description": "resource_manager: management operations / key_vault: Key Vault / servers_p1, servers_p2: virtual machines (P2 adds agentless scanning and more) / storage: storage / app_service: App Service / sql: Azure SQL / sql_on_vm: SQL Server on virtual machines / open_source_databases: PostgreSQL, MySQL, MariaDB / cosmos_db: Cosmos DB / containers: containers / cspm: attack paths and regulatory compliance assessment / ai: AI services."
+      },
+      "enum": [
+        "resource_manager",
+        "key_vault",
+        "servers_p1",
+        "servers_p2",
+        "storage",
+        "app_service",
+        "sql",
+        "sql_on_vm",
+        "open_source_databases",
+        "cosmos_db",
+        "containers",
+        "cspm",
+        "ai"
+      ]
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/architecture_definition.json",
+  "name": "alz-hierarchy",
+  "management_groups": [
+    {
+      "id": "alz",
+      "display_name": "Azure Landing Zones",
+      "archetypes": [
+        "root",
+        "root_custom",
+        "amba_root"
+      ],
+      "parent_id": null,
+      "exists": true
+    },
+    {
+      "id": "alz-platform",
+      "display_name": "Platform",
+      "archetypes": [
+        "platform",
+        "platform_custom",
+        "amba_platform"
+      ],
+      "parent_id": "alz",
+      "exists": false
+    },
+    {
+      "id": "alz-management",
+      "display_name": "Management",
+      "archetypes": [
+        "management",
+        "amba_management"
+      ],
+      "parent_id": "alz-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-connectivity",
+      "display_name": "Connectivity",
+      "archetypes": [
+        "connectivity",
+        "amba_connectivity"
+      ],
+      "parent_id": "alz-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-identity",
+      "display_name": "Identity",
+      "archetypes": [
+        "identity",
+        "amba_identity"
+      ],
+      "parent_id": "alz-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-security",
+      "display_name": "Security",
+      "archetypes": [
+        "security"
+      ],
+      "parent_id": "alz-platform",
+      "exists": false
+    },
+    {
+      "id": "alz-landingzones",
+      "display_name": "Landing zones",
+      "archetypes": [
+        "landing_zones",
+        "landing_zones_custom",
+        "amba_landing_zones"
+      ],
+      "parent_id": "alz",
+      "exists": false
+    },
+    {
+      "id": "alz-corp",
+      "display_name": "Corp",
+      "archetypes": [
+        "corp"
+      ],
+      "parent_id": "alz-landingzones",
+      "exists": false
+    },
+    {
+      "id": "alz-online",
+      "display_name": "Online",
+      "archetypes": [
+        "online"
+      ],
+      "parent_id": "alz-landingzones",
+      "exists": false
+    },
+    {
+      "id": "alz-sandbox",
+      "display_name": "Sandbox",
+      "archetypes": [
+        "sandbox"
+      ],
+      "parent_id": "alz",
+      "exists": false
+    },
+    {
+      "id": "alz-decommissioned",
+      "display_name": "Decommissioned",
+      "archetypes": [
+        "decommissioned"
+      ],
+      "parent_id": "alz",
+      "exists": false
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# 知らせることがある間だけ開いている Issue を、ラベル 1 つにつき 1 件だけ持つ。
+#
+# - 本文のファイルに中身がある: Issue を開く。もう開いていれば、本文を新しい内容に書き換える（通知は増やさない）
+# - 本文のファイルがない、または空: 知らせることがなくなったとみなし、開いている Issue を閉じる
+#
+# 呼び出すジョブには issues: write の権限が要る。
+name: Issue
+description: ラベルごとに 1 件の Issue を、開く、書き換える、閉じる
+
+inputs:
+  label:
+    description: Issue を見分けるラベル
+    required: true
+  title:
+    description: Issue の題名
+    required: true
+  body-file:
+    description: 本文のファイル（Markdown）
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Open, update or close the issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        LABEL: ${{ inputs.label }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body-file }}
+      run: |
+        number=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+        if [ ! -s "$BODY" ]; then
+          if [ -n "$number" ]; then gh issue close "$number" --comment "解消しました。"; fi
+        elif [ -n "$number" ]; then
+          gh issue edit "$number" --body-file "$BODY"
+        else
+          gh label create "$LABEL" --force
+          gh issue create --title "$TITLE" --label "$LABEL" --body-file "$BODY"
+        fi

@@ -1,0 +1,97 @@
+{
+  "name": "Deploy-Private-DNS-Zone-Hub-Link",
+  "type": "Microsoft.Authorization/policyDefinitions",
+  "apiVersion": "2021-06-01",
+  "scope": null,
+  "properties": {
+    "policyType": "Custom",
+    "mode": "All",
+    "displayName": "Private DNS ゾーンを、ハブの VNet にリンクする",
+    "description": "利用者のサブスクリプションにある Private DNS ゾーン（サービスが作ったもの）を、ハブの VNet にリンクする。ハブの DNS（ファイアウォールの DNS プロキシ）を使うネットワークから、そのゾーンの名前を引けるようにする。ハブごとに 1 つ割り当てる。リンクでは、ゾーンにない名前をインターネットの DNS に問い合わせる。",
+    "metadata": {
+      "version": "1.0.0",
+      "category": "Network"
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "効果",
+          "description": "ポリシーの効果"
+        },
+        "allowedValues": [
+          "DeployIfNotExists",
+          "Disabled"
+        ],
+        "defaultValue": "DeployIfNotExists"
+      },
+      "hubVirtualNetworkId": {
+        "type": "String",
+        "metadata": {
+          "displayName": "ハブの VNet の ID",
+          "description": "ゾーンをリンクするハブの VNet のリソース ID"
+        }
+      }
+    },
+    "policyRule": {
+      "if": {
+        "field": "type",
+        "equals": "Microsoft.Network/privateDnsZones"
+      },
+      "then": {
+        "effect": "[parameters('effect')]",
+        "details": {
+          "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+          "roleDefinitionIds": [
+            "/providers/Microsoft.Authorization/roleDefinitions/b12aa53e-6015-4669-85d0-8515ebb3ae7f",
+            "/providers/Microsoft.Authorization/roleDefinitions/4d97b98b-1d4f-4787-a291-c67834d212e7"
+          ],
+          "existenceCondition": {
+            "field": "Microsoft.Network/privateDnsZones/virtualNetworkLinks/virtualNetwork.id",
+            "equals": "[parameters('hubVirtualNetworkId')]"
+          },
+          "deployment": {
+            "properties": {
+              "mode": "incremental",
+              "template": {
+                "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                "contentVersion": "1.0.0.0",
+                "parameters": {
+                  "zoneName": {
+                    "type": "string"
+                  },
+                  "hubVirtualNetworkId": {
+                    "type": "string"
+                  }
+                },
+                "resources": [
+                  {
+                    "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+                    "apiVersion": "2024-06-01",
+                    "name": "[concat(parameters('zoneName'), '/', last(split(parameters('hubVirtualNetworkId'), '/')))]",
+                    "location": "global",
+                    "properties": {
+                      "registrationEnabled": false,
+                      "resolutionPolicy": "NxDomainRedirect",
+                      "virtualNetwork": {
+                        "id": "[parameters('hubVirtualNetworkId')]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "parameters": {
+                "zoneName": {
+                  "value": "[field('name')]"
+                },
+                "hubVirtualNetworkId": {
+                  "value": "[parameters('hubVirtualNetworkId')]"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

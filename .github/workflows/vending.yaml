@@ -1,0 +1,173 @@
+# 払い出しのパイプライン。利用者の申請（config/landing-zones/ の定義を足す、変える、消す）を、
+# その 1 件だけ適用する。チームの申請（config/teams/ の定義）も、ここで適用する。
+#
+# - PR:              定義が変わった払い出しの plan と、plan の検査。チームの定義が変わったら、
+#                    チームのスタック（entra）の plan も
+# - main へのマージ: 基盤がデプロイ済みなら、定義が変わった払い出しに apply し、実環境テストを通す。
+#                    取り消した払い出し（removed: true）は、作ったものを消す。
+#                    基盤をデプロイしていなければ、plan だけ
+#
+# 基盤のパイプライン（landing-zone.yaml）は、申請では起動しない。ほかの払い出しにも触れない。
+# state は払い出しごとなので、払い出しどうしは待たずに並行して進む（同じ払い出しの apply だけ、
+# terraform.yaml が順番にする）。
+#
+# 基盤の変更をすべての払い出しへ反映すること、毎日のずれの修正、基盤全体のデプロイと削除は、
+# 基盤のパイプラインが行う（docs/adr/ADR-0028-pipelines-by-who-changes.md）。
+name: Vending
+
+on:
+  pull_request:
+    paths: &paths
+      - config/landing-zones/**
+      - config/teams/**
+      - .github/workflows/vending.yaml
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions: {}
+
+concurrency:
+  # 申請どうしを待たせない。PR は PR ごと、マージはコミットごとに分ける。
+  group: vending-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  settings:
+    name: Settings
+    # フォークと Dependabot の PR には、Azure を読む ID を使わせない。以降のジョブも動かない。
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: plan
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする（基盤がデプロイ済みかと、払い出しの state を読む）
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      landing_zones: ${{ steps.landing-zones.outputs.landing_zones }}
+      purchases: ${{ steps.landing-zones.outputs.purchases }}
+      teams: ${{ steps.landing-zones.outputs.teams }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # 変わった定義を、前のコミットとの差分から決める
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      # 初期設定がまだのリポジトリ（ひな形から作った直後）では、Azure につながない。
+      - name: Find whether this repository is set up
+        id: ready
+        run: uv run alzkit ci ready >> "$GITHUB_OUTPUT"
+
+      - name: Sign-in settings
+        if: steps.ready.outputs.ready == 'true'
+        run: uv run alzkit ci env >> "$GITHUB_ENV"
+
+      # plan か apply。マージでは、基盤がデプロイ済みなら apply、なければ plan になる。
+      # 基盤のデプロイの途中と、削除でポリシーを消した後は、デプロイ済みと見ない。
+      - name: Decide what to do
+        id: mode
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: uv run alzkit ci vending-mode --event "$EVENT" --ref "$REF" >> "$GITHUB_OUTPUT"
+
+      # 定義が変わった払い出しの名前（JSON の配列）と、チームの定義が変わったか。
+      # PR は取り込み先との差分、マージは前のコミットとの差分。
+      - name: List changed landing zones
+        id: landing-zones
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: uv run alzkit ci landing-zones --changed-from "$BASE" >> "$GITHUB_OUTPUT"
+
+  # チームとアプリの登録（Entra ID）。チームの定義が変わったときだけ。払い出しより前に動く
+  # （払い出しは、チームのグループにロールを割り当てる。同じ申請で足したチームも、割り当てられる）。
+  entra:
+    name: entra
+    needs: settings
+    if: needs.settings.outputs.teams == 'true'
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: entra
+      identity: directory
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # 払い出しごとに 1 回ずつ。1 件の失敗で、ほかを止めない。
+  landing-zones:
+    name: ${{ matrix.name }}
+    needs: [settings, entra]
+    # チームの定義が変わっていなければ、entra は動かない（skipped）。それでも進む。
+    # 条件を自分で決めるので、settings が動いたことも条件にする（フォークと Dependabot の PR では飛ぶ）。
+    if: >-
+      ${{ !cancelled() && !failure() && needs.settings.result == 'success' &&
+          needs.settings.outputs.mode != '' && needs.settings.outputs.landing_zones != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.settings.outputs.landing_zones) }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: landing-zones
+      instance: ${{ matrix.name }}
+      identity: vending
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # 予約の購入。定義が変わった払い出しのうち、購入のあるものだけ。PR では、新しく買う分の概算を上限と比べる。
+  # マージでは、払い出しのスタックの後に、購入用の ID で買う（買ってあるものには何もしない）。
+  purchases:
+    name: purchases (${{ matrix.name }})
+    needs: [settings, landing-zones]
+    # 前の entra が動かなかった（skipped）ときも進む。GitHub は、既定では、それより前のジョブも見る。
+    if: >-
+      ${{ !cancelled() && !failure() && needs.settings.result == 'success' &&
+          needs.settings.outputs.mode != '' && needs.settings.outputs.purchases != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.settings.outputs.purchases) }}
+    uses: $/.github/workflows/terraform.yaml
+    permissions:
+      contents: read # リポジトリを読む
+      id-token: write # Azure へ OIDC でサインインする
+    with:
+      stack: purchases
+      instance: ${{ matrix.name }}
+      identity: purchasing
+      mode: ${{ needs.settings.outputs.mode }}
+
+  # マージの結果を、Issue で知らせる。正常なら、開いている Issue を閉じる。
+  report:
+    name: Report
+    needs: [settings, entra, landing-zones, purchases]
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Report
+        uses: $/.github/actions/report
+        with:
+          scope: vending
+          jobs: ${{ toJSON(needs) }}

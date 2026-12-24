@@ -1,0 +1,77 @@
+[project]
+name = "alzkit"
+version = "0.1.0"
+description = "alz-platform の道具（設定の検証、文書の管理、種まき、パイプラインの補助）と、セルフサービスポータルの API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+  "azure-core>=1.32",
+  "azure-identity>=1.19",
+  "httpx>=0.27",
+  "jsonschema>=4.23",
+  "pyyaml>=6.0.2",
+  "referencing>=0.35",
+]
+
+[project.optional-dependencies]
+# セルフサービスポータルの API（src/alzportal）。alzkit だけを使うときは要らない。
+portal = [
+  # GitHub App の鍵（Key Vault に入れる秘密鍵）を読む。
+  "cryptography>=43",
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+]
+
+[project.scripts]
+alzkit = "alzkit.__main__:main"
+alzportal = "alzportal.__main__:main"
+
+[dependency-groups]
+dev = [
+  "actionlint-py>=1.7",
+  "alzkit[portal]",
+  # FastAPI のテスト用クライアントが使う。
+  "httpx2>=2.18",
+  "pytest>=8.3",
+  "ruff>=0.9",
+  "zizmor>=1.5",
+]
+# 画面を通したテスト（tests/e2e）だけが使う。ブラウザーの操作の部品が大きいので、
+# ほかのジョブには入れない。`uv run --group e2e pytest tests/e2e` で使う。
+e2e = [
+  # 紹介ページと学習ページの GIF を作る（tests/e2e/record.py）。
+  "pillow>=11",
+  "pytest-playwright>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/alzkit", "src/alzportal", "src/alzsetup"]
+
+[tool.pytest.ini_options]
+# 既定は Azure に接続しない単体テストだけを実行する。
+# plan の検査は tests/plan、実環境テストは tests/spec を明示して実行する。
+testpaths = ["tests/unit"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+# tests/spec の共通部品（policy_checks.py など）を、テストから読めるようにする。
+pythonpath = ["tests/spec"]
+markers = [
+  "after_destroy: 基盤を削除した後の状態を確かめる実環境テスト（--after-destroy を付けたときだけ実行する）",
+  "deployed: デプロイしたポータルを確かめる画面のテスト（--base-url を付けたときだけ実行する）",
+  "preflight: デプロイの事前検証で拒否を確かめる実環境テスト（--preflight を付けたときだけ実行する。デプロイできる権限が要る）",
+  "req(*ids): 対応する要件 ID（docs/requirements の ID）",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "PTH", "RUF", "SIM", "UP"]
+# 日本語の全角記号を「紛らわしい文字」として検出するルールは使わない。
+ignore = ["RUF001", "RUF002", "RUF003"]

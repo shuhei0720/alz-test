@@ -1,0 +1,27 @@
+# 実環境テスト（tests/spec）で、デプロイ済みの Azure を確かめる。サインインの設定の後に呼ぶ。
+name: Live spec
+description: 実環境テストを動かす。落ちたテストだけ、間隔を空けて 2 回まで確かめ直す
+
+inputs:
+  arguments:
+    description: pytest に渡すもの（オプションとファイル。空白で区切る）
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Azure は、書いた直後の数分、変える前の値を返すことがある（読み取りに答える複製へ、まだ届いていない）。
+    # 本当に設定と違うときは、何回確かめても落ちる。
+    - name: Live spec
+      shell: bash
+      env:
+        ARGUMENTS: ${{ inputs.arguments }}
+      run: |
+        read -ra arguments <<< "$ARGUMENTS"
+        uv run pytest --live "${arguments[@]}" && exit 0
+        for wait in 60 180; do
+          echo "::notice::落ちたテストを、${wait} 秒後に確かめ直します（Azure が、変える前の値を返すことがあるため）"
+          sleep "$wait"
+          uv run pytest --live --last-failed --last-failed-no-failures none "${arguments[@]}" && exit 0
+        done
+        exit 1

@@ -1,0 +1,440 @@
+/* 申請の画面。種類の一覧、フォーム、進み具合、変わるところ、検査。 */
+
+/* いまいる場所（申請 › 新しい申請）。 */
+.crumbs {
+  margin-bottom: 10px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* 人が書いた文（理由、問い合わせ、答え）。書いたままの改行で出す。 */
+.quote {
+  padding: 8px 12px;
+  border-left: 4px solid var(--rule-strong);
+  background: var(--paper-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 申請の種類の一覧。 */
+.kinds {
+  margin: 0;
+  padding: 0;
+  border-top: 1px dotted var(--rule-strong);
+  list-style: none;
+}
+
+.kinds li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 2px 10px 20px;
+  border-bottom: 1px dotted var(--rule-strong);
+}
+
+.kinds li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1.25em;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+.kinds__title {
+  justify-self: start;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.kinds__summary {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+/* フォーム。欄は、上から、名前、説明、入力、直すところ。 */
+.form > * + *,
+.form__group > * + *,
+.form__item > * + * {
+  margin-top: 16px;
+}
+
+.form__field {
+  display: grid;
+  gap: 4px;
+}
+
+.form__label,
+.form__legend {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.form__legend {
+  padding: 0 6px;
+}
+
+.form__mark {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.form__mark--required {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.form__help {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.form__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form__check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+/* 変えられない項目（払い出した VNet の種別など）。値は見せたまま、押せないことを分かるようにする。 */
+.form__check:has(input:disabled) {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.form__input {
+  display: block;
+}
+
+.form__input input,
+.form__input select,
+.form__input textarea {
+  width: 100%;
+  max-width: 34em;
+  padding: 6px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: inset 1px 1px 0 var(--rule);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.form__input textarea {
+  max-width: none;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.form__input[data-kind="number"] input {
+  max-width: 10em;
+}
+
+[data-invalid="true"] > .form__input input,
+[data-invalid="true"] > .form__input select,
+[data-invalid="true"] > .form__input textarea {
+  border-color: var(--danger);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+/* 直すところ。色だけに頼らず、印を付ける。 */
+.form__error {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.form__error::before {
+  content: "▲ ";
+  font-size: 0.8em;
+}
+
+.form__group > .form__help,
+.form__group > .form__error {
+  margin-top: 2px;
+}
+
+.form__summary:focus {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
+.form__summary ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+
+/* 項目のまとまり。 */
+.form__group {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+}
+
+.form__group[data-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.form__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
+  gap: 4px 12px;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 同じ形のものの並び（使う人、サブネット、適用除外）。 */
+.form__items {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.form__items:empty {
+  display: none;
+}
+
+.form__item {
+  padding: 8px 12px 12px;
+  border: 1px dotted var(--rule-strong);
+  background: var(--paper-2);
+}
+
+.form__item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.form__item-title {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.form__none {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+/* 名前を決めて足す欄（リージョン、タグ）。名前の欄と、足すボタンを並べる。幅がなければ、折り返す。 */
+.form__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.form__add > .form__label,
+.form__add > .form__error {
+  flex: 0 0 100%;
+}
+
+.form__add > .form__input {
+  flex: 1 1 12em;
+  max-width: 22em;
+}
+
+.dialog__field .form__input {
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+/* 申請の進み具合。提出から完了までの、5 つの段。 */
+.track {
+  display: flex;
+  margin: 16px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.track li {
+  position: relative;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* 前の段からの線。済んだところまでは、実線。 */
+.track li + li::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 50%;
+  width: 100%;
+  border-top: 2px dotted var(--rule-strong);
+}
+
+.track li[data-state="done"] + li::before {
+  border-top: 2px solid var(--ok);
+}
+
+.track__mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: 12px;
+}
+
+.track li[data-state="done"] .track__mark {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--paper);
+}
+
+.track li[data-state="current"] .track__mark {
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.track li[data-state="failed"] .track__mark {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--paper);
+}
+
+.track li[data-state="current"],
+.track li[data-state="failed"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 変わるところ。 */
+.diff {
+  overflow-wrap: anywhere;
+}
+
+.diff--after {
+  font-weight: 700;
+}
+
+.diff__none {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* 検査の一覧。 */
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.checks__name {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* 落ちた理由。検査の行の下に、行の幅いっぱいに出す。改行は、パイプラインが書いたとおりに残す。 */
+.checks .checks__reasons {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 3px solid var(--danger);
+}
+
+.checks .checks__reasons li {
+  display: block;
+  padding: 4px 0;
+  border-bottom: 0;
+}
+
+.checks__reasons strong {
+  display: block;
+  font-size: 13px;
+}
+
+.checks__reason {
+  display: block;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 指で押す端末では、押すものを大きくする。入力欄の文字は、16px（iOS が、拡大しない大きさ）。 */
+@media (pointer: coarse) {
+  .form__input input,
+  .form__input select,
+  .form__input textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .form__check {
+    min-height: 44px;
+  }
+
+  .form__check input {
+    width: 22px;
+    height: 22px;
+  }
+
+  .kinds li {
+    padding-block: 2px 10px;
+  }
+
+  .kinds a.kinds__title,
+  .crumbs a,
+  .checks a,
+  table.stack tbody th a {
+    display: inline-block;
+    padding-block: 11px;
+  }
+
+  .kinds li::before {
+    top: 1.5em;
+  }
+}
+
+/* 予約の購入。これまでに買ったものと、概算。 */
+.purchase__bought,
+.purchase__estimate {
+  margin: 16px 0;
+}
+
+table.plain .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

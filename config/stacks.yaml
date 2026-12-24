@@ -1,0 +1,272 @@
+# スタックの一覧。基盤のパイプラインが、上から順にデプロイし、下から順に削除する。
+#
+# identity:       apply に使う CI 用の ID の名前。GitHub の環境の名前と同じ
+# layer:          control-plane = 常設部分（基盤を削除しても残す）
+#                 landing-zone  = 基盤（まとめてデプロイ・削除する）
+#                 portal        = ポータル（常設部分に置く。ポータルのパイプラインがデプロイする）
+# resource_types: このスタックが作成・変更・削除してよいリソースの種類。
+#                 plan にこれ以外の種類があれば、plan の検査が失敗する
+# resource_providers: このスタックが、デプロイ先のサブスクリプションに登録するリソースプロバイダー。
+#                 plan にこれ以外の登録があれば、plan の検査が失敗する
+# destroy:        基盤を削除するときの扱い。書かなければ、削除する。
+#                 on_request = ふだんは残し、「残すものも消す」を選んだときだけ削除する
+#                 never      = 削除しない（取り消せないものを持つスタック）
+#
+# bootstrap スタックが、ここにあるスタックの state の置き場所と ID を作る。
+# スタックを足すときは、ここに足し、stacks/<名前>/ を作り、
+# .github/workflows/landing-zone.yaml のジョブの並びに足す（ポータルのスタックは portal.yaml）。
+
+stacks:
+  - name: bootstrap
+    identity: bootstrap
+    layer: control-plane
+    resource_types:
+      - Microsoft.Authorization/roleAssignments
+      - Microsoft.Authorization/roleDefinitions
+      - Microsoft.Consumption/budgets
+      - Microsoft.ManagedIdentity/userAssignedIdentities
+      - Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials
+      - Microsoft.Storage/storageAccounts/blobServices/containers
+
+  # --- 検証用の階層 -----------------------------------------------------------
+  # 本番と同じ構成の管理グループ階層（<root_id>-canary の下）。管理グループに対する変更（階層、ポリシー）は、
+  # 先にここへデプロイし、実環境テストに合格してから、本番へ進む（docs/adr/ADR-0027-canary-first.md）。
+  # サブスクリプションは置かない。
+  - name: management-groups-canary
+    identity: bootstrap
+    layer: landing-zone
+    resource_types: &hierarchy_resource_types
+      - Microsoft.Management/managementGroups
+      - Microsoft.Management/managementGroups/subscriptions
+  - name: policy-canary
+    identity: governance
+    layer: landing-zone
+    resource_types: &policy_resource_types
+      - Microsoft.Authorization/policyAssignments
+      - Microsoft.Authorization/policyDefinitions
+      - Microsoft.Authorization/policyExemptions
+      - Microsoft.Authorization/policySetDefinitions
+      - Microsoft.Authorization/roleAssignments
+
+  # --- 本番 -------------------------------------------------------------------
+  # 管理グループの階層と、基盤用サブスクリプションの配置。
+  # サブスクリプションを動かせるのは bootstrap の ID だけなので、bootstrap で apply する。
+  - name: management-groups
+    identity: bootstrap
+    layer: landing-zone
+    resource_types: *hierarchy_resource_types
+
+  # 不変ストレージへのログの書き出し先（ADR-0042）。監査のログなので、基盤を削除しても、ふだんは残す。
+  # 書き出しのルールは、ワークスペースと一緒に、管理のスタックが持つ。
+  # 管理のスタックより先に置く（書き出しのルールは、書き出し先がないと作れない）。
+  - name: log-archive
+    identity: management
+    layer: landing-zone
+    destroy: on_request
+    resource_providers:
+      - Microsoft.Storage
+    resource_types:
+      - Microsoft.Resources/resourceGroups
+      - Microsoft.Storage/storageAccounts
+      - Microsoft.Storage/storageAccounts/blobServices
+      - Microsoft.Storage/storageAccounts/blobServices/containers
+      - Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies
+      - Microsoft.Storage/storageAccounts/managementPolicies
+
+  # 運用ログの保存先、仮想マシンの監視に使うデータ収集ルール、基盤管理者への通知、予算、
+  # 管理用とセキュリティ用のサブスクリプションの共通の設定（Defender for Cloud、アクティビティログの送信、
+  # サービス正常性の通知）。Microsoft Sentinel のワークスペース（セキュリティ用サブスクリプション）。
+  # Entra ID のログを送る診断設定（テナントに 1 つの範囲。権限は種まきが与える）。
+  # VNet のフローログの書き込み先（リージョンごとのストレージ、ADR-0041）。
+  # ポリシーより先に置く。ポリシーは、ここで作るリソースを参照し、削除から守る。
+  - name: management
+    identity: management
+    layer: landing-zone
+    resource_providers:
+      - Microsoft.AlertsManagement
+      - Microsoft.Insights
+      - Microsoft.ManagedIdentity
+      - Microsoft.OperationalInsights
+      - Microsoft.OperationsManagement
+      - Microsoft.Security
+      - Microsoft.SecurityInsights
+      - Microsoft.Storage
+    resource_types:
+      - Microsoft.AlertsManagement/actionRules
+      - Microsoft.Consumption/budgets
+      - Microsoft.Insights/actionGroups
+      - Microsoft.Insights/activityLogAlerts
+      - Microsoft.Insights/dataCollectionRules
+      - Microsoft.Insights/diagnosticSettings
+      - Microsoft.ManagedIdentity/userAssignedIdentities
+      - Microsoft.OperationalInsights/workspaces
+      - Microsoft.OperationalInsights/workspaces/dataExports
+      - Microsoft.OperationalInsights/workspaces/tables
+      - Microsoft.OperationsManagement/solutions
+      - Microsoft.Resources/resourceGroups
+      - Microsoft.Security/pricings
+      - Microsoft.Security/securityContacts
+      - Microsoft.SecurityInsights/onboardingStates
+      - Microsoft.Storage/storageAccounts
+      - Microsoft.Storage/storageAccounts/blobServices
+      - Microsoft.Storage/storageAccounts/managementPolicies
+      - microsoft.aadiam/diagnosticSettings
+
+  # ネットワークの土台。ネットワークの管理（AVNM）、アドレスのプール、ハブ VNet、Private DNS ゾーン。
+  # 接続用サブスクリプションの共通の設定。
+  # ポリシーより先に置く。ポリシーは、ここで作るゾーンを対象に、修復用の ID へロールを割り当てる。
+  - name: connectivity
+    identity: connectivity
+    layer: landing-zone
+    resource_providers:
+      - Microsoft.AlertsManagement
+      - Microsoft.Insights
+      - Microsoft.Network
+      - Microsoft.Security
+    resource_types:
+      - Microsoft.AlertsManagement/actionRules
+      - Microsoft.Authorization/roleAssignments
+      - Microsoft.Insights/actionGroups
+      - Microsoft.Insights/activityLogAlerts
+      - Microsoft.Insights/diagnosticSettings
+      - Microsoft.Network/azureFirewalls
+      - Microsoft.Network/bastionHosts
+      - Microsoft.Network/ddosProtectionPlans
+      - Microsoft.Network/dnsForwardingRulesets
+      - Microsoft.Network/dnsForwardingRulesets/forwardingRules
+      - Microsoft.Network/dnsForwardingRulesets/virtualNetworkLinks
+      - Microsoft.Network/dnsResolvers
+      - Microsoft.Network/dnsResolvers/inboundEndpoints
+      - Microsoft.Network/dnsResolvers/outboundEndpoints
+      - Microsoft.Network/firewallPolicies
+      - Microsoft.Network/firewallPolicies/ruleCollectionGroups
+      - Microsoft.Network/networkManagers
+      - Microsoft.Network/networkManagers/connectivityConfigurations
+      - Microsoft.Network/networkManagers/ipamPools
+      - Microsoft.Network/networkManagers/ipamPools/staticCidrs
+      - Microsoft.Network/networkManagers/networkGroups
+      - Microsoft.Network/networkManagers/routingConfigurations
+      - Microsoft.Network/networkManagers/routingConfigurations/ruleCollections
+      - Microsoft.Network/networkManagers/routingConfigurations/ruleCollections/rules
+      - Microsoft.Network/networkManagers/securityAdminConfigurations
+      - Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections
+      - Microsoft.Network/networkManagers/securityAdminConfigurations/ruleCollections/rules
+      - Microsoft.Network/networkSecurityGroups
+      - Microsoft.Network/networkWatchers/flowLogs
+      - Microsoft.Network/privateDnsZones
+      - Microsoft.Network/privateDnsZones/virtualNetworkLinks
+      - Microsoft.Network/publicIPAddresses
+      - Microsoft.Network/routeTables
+      - Microsoft.Network/virtualNetworkGateways
+      - Microsoft.Network/virtualNetworks
+      - Microsoft.Network/virtualNetworks/subnets
+      - Microsoft.Resources/resourceGroups
+      - Microsoft.Resources/tags
+      - Microsoft.Security/pricings
+      - Microsoft.Security/securityContacts
+
+  # ポリシー。検証用の階層（上の policy-canary）と同じものを、本番の階層に適用する。
+  # 参照先のリソース（ログの保存先など）を作るスタックより後に置く。削除は、ポリシーが先になる。
+  - name: policy
+    identity: governance
+    layer: landing-zone
+    # 基盤用サブスクリプションそれぞれに登録する。準拠状況の集計と修復タスクに要る。
+    resource_providers:
+      - Microsoft.PolicyInsights
+    resource_types: *policy_resource_types
+
+  # チームとアプリの登録（Entra ID）。config/teams/ の定義から、チームのセキュリティグループと、
+  # アプリの登録を作る（docs/design/DES-008-teams.md）。Azure のリソースではないので、種類は Microsoft.Graph/ と書く。
+  # 払い出しのスタックより前に置く。払い出しは、チームのグループにロールを割り当てる。
+  # グループを消すと、メンバーとロールの割り当てが失われるので、基盤を削除しても、ふだんは残す。
+  - name: entra
+    identity: directory
+    layer: landing-zone
+    destroy: on_request
+    resource_types:
+      - Microsoft.Graph/applications
+      - Microsoft.Graph/applications/federatedIdentityCredentials
+      - Microsoft.Graph/directory/deletedItems
+      - Microsoft.Graph/groups
+      - Microsoft.Graph/servicePrincipals
+
+  # 払い出し。config/landing-zones/ のファイルごとに 1 回ずつ実行する（state も 1 つずつ）。
+  # ポリシーより後に置く。払い出したサブスクリプションには、作った時点からポリシーが掛かる。
+  - name: landing-zones
+    identity: vending
+    layer: landing-zone
+    # 払い出したサブスクリプションそれぞれに登録する。基盤のポリシーと、ここで作るリソースに要る。
+    # Microsoft.Capacity と Microsoft.BillingBenefits は、予約のカタログを読むのと、予約を買うのに要る。
+    # Microsoft.Sql は、SQL Database の予約のカタログを読むのに要る（登録だけでは費用はかからない）。
+    # Microsoft.Compute は、ホストでの暗号化の機能を登録した後に登録し直して、機能を行き渡らせる。
+    resource_providers:
+      - Microsoft.AlertsManagement
+      - Microsoft.BillingBenefits
+      - Microsoft.Capacity
+      - Microsoft.Compute
+      - Microsoft.Insights
+      - Microsoft.Network
+      - Microsoft.PolicyInsights
+      - Microsoft.Security
+      - Microsoft.Sql
+    resource_types:
+      - Microsoft.AlertsManagement/actionRules
+      - Microsoft.Authorization/policyAssignments
+      - Microsoft.Authorization/policyExemptions
+      - Microsoft.Authorization/roleAssignments
+      - Microsoft.CognitiveServices/accounts/projects
+      - Microsoft.CognitiveServices/accounts/projects/connections
+      - Microsoft.Consumption/budgets
+      - Microsoft.Features/featureProviders/subscriptionFeatureRegistrations
+      - Microsoft.Insights/actionGroups
+      - Microsoft.Insights/activityLogAlerts
+      - Microsoft.Insights/diagnosticSettings
+      - Microsoft.Management/managementGroups/subscriptions
+      - Microsoft.Network/dnsForwardingRulesets/virtualNetworkLinks
+      - Microsoft.Network/firewallPolicies/ruleCollectionGroups
+      - Microsoft.Network/ipGroups
+      - Microsoft.Network/networkManagers/networkGroups/staticMembers
+      - Microsoft.Network/networkSecurityGroups
+      - Microsoft.Network/networkWatchers/flowLogs
+      - Microsoft.Network/privateDnsZones
+      - Microsoft.Network/privateDnsZones/virtualNetworkLinks
+      - Microsoft.Network/routeTables
+      - Microsoft.Network/routeTables/routes
+      - Microsoft.Network/virtualNetworks
+      - Microsoft.Network/virtualNetworks/subnets
+      - Microsoft.Network/virtualNetworks/virtualNetworkPeerings
+      - Microsoft.Resources/resourceGroups
+      - Microsoft.Resources/tags
+      - Microsoft.Security/pricings
+      - Microsoft.Security/securityContacts
+      - Microsoft.Subscription/aliases
+
+  # 予約の購入。払い出しのうち、定義に購入（purchases）があるものごとに 1 回ずつ実行する（state も 1 つずつ）。
+  # 払い出しのスタックより後に置く。購入用の ID のロール（予約の購入者）は、払い出しのスタックが、
+  # 購入のあるサブスクリプションに付ける。買う操作だけを行う。
+  # 予約は取り消せない取引なので、基盤を削除しても、このスタックは削除しない（state も残す）。
+  # 作り直した基盤で、買ってある予約を、新しい購入として扱わないため。
+  - name: purchases
+    identity: purchasing
+    layer: landing-zone
+    destroy: never
+    resource_types:
+      - Microsoft.BillingBenefits/reservationOrderAliases
+
+  # --- ポータル ---------------------------------------------------------------
+  # セルフサービスポータル。基盤を削除しても残す。基盤がなくても動く。
+  # 置き場所（リソースグループ、ストレージ、Container Apps の環境）とサインイン用のアプリ登録は種まきが、
+  # ID と権限は bootstrap スタックが作る。このスタックは、アプリとサインインの設定、定期通知のジョブ、
+  # メールの送信元と送信の窓口（メールでも送る設定のときだけ）、エージェントのモデルとコンテンツフィルターを持つ。
+  - name: portal
+    identity: portal
+    layer: portal
+    resource_types:
+      - Microsoft.App/containerApps
+      - Microsoft.App/containerApps/authConfigs
+      - Microsoft.App/jobs
+      - Microsoft.CognitiveServices/accounts/deployments
+      - Microsoft.CognitiveServices/accounts/raiPolicies
+      - Microsoft.Communication/communicationServices
+      - Microsoft.Communication/emailServices
+      - Microsoft.Communication/emailServices/domains

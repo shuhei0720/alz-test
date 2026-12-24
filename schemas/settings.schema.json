@@ -1,0 +1,480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "settings.schema.json",
+  "title": "基盤の設定",
+  "description": "基盤全体の入力のうち、運用で変えるもの。config/settings.yaml に置く。ポータルの申請（基盤の設定、アドレスの予約と解放）が、このファイルを書き換える。基盤の構成（プロファイルと、そこから変える切り替え項目）も、ここに置く。種まきで決めるもの（テナント、サブスクリプション、リポジトリなど）は config/platform.yaml に置く。",
+  "x-en": {
+    "title": "Platform settings",
+    "description": "The input for the whole platform that is changed in operations. Kept in config/settings.yaml. Requests in the portal (platform settings, reserving and releasing addresses) rewrite this file. The platform configuration (the profile and the toggles changed from it) is kept here too. What is decided at seeding (tenant, subscriptions, repository and so on) is kept in config/platform.yaml."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["regions", "budgets", "contacts", "notifications", "agents", "purchases", "tags", "profile"],
+  "properties": {
+    "regions": {
+      "title": "リージョン",
+      "description": "名前は、Azure のリージョン名（例: japaneast）。役割が primary のリージョンを、ちょうど 1 つにする。主リージョンと、その短縮名は、種まきの後は変えられない。デプロイ済みのリージョンの、短縮名とアドレス空間も、変えられない。デプロイ済みの基盤からは、リージョンを外せない（基盤の削除が要る）。",
+      "x-en": {
+        "title": "Regions",
+        "description": "Names are Azure region names (example: japaneast). Exactly one region has the role primary. The primary region and its short name cannot be changed after seeding. The short name and address space of a deployed region cannot be changed either. Regions cannot be removed from the deployed platform (the platform must be destroyed first)."
+      },
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9]+$" },
+      "additionalProperties": { "$ref": "#/$defs/region" }
+    },
+    "reservations": {
+      "title": "アドレスの予約",
+      "description": "Azure の外（事業所、データセンターなど）で使っている範囲。VNet に割り当てないように、アドレスのプールに予約する。リージョンのアドレス空間の中の範囲だけを書く。外すと、その範囲は、また VNet に割り当てられるようになる。",
+      "x-en": {
+        "title": "Address reservations",
+        "description": "Ranges used outside Azure (offices, data centers and so on). They are reserved in the address pools so that they are not assigned to VNets. Write only ranges inside the address space of a region. When one is removed, its range can be assigned to VNets again."
+      },
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "prefix", "description"],
+        "properties": {
+          "name": {
+            "title": "名前",
+            "description": "予約の名前。英小文字で始まる 3〜40 文字（英小文字、数字、ハイフン）。例: onprem-osaka",
+            "x-en": {
+              "title": "Name",
+              "description": "Name of the reservation. 3 to 40 characters (lowercase letters, digits, hyphens), starting with a lowercase letter. Example: onprem-osaka"
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+          },
+          "prefix": {
+            "title": "範囲",
+            "description": "予約する範囲（CIDR。例: 10.10.252.0/22）。基盤用のプール、払い出し用のプール、そのどちらでもない残りの、どれか 1 つに収まる範囲にする。",
+            "x-en": {
+              "title": "Range",
+              "description": "The range to reserve (CIDR, example: 10.10.252.0/22). It must fit in one of the platform pool, the vending pool, or the rest that is in neither."
+            },
+            "type": "string",
+            "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$"
+          },
+          "description": {
+            "title": "使いみち",
+            "description": "どこで、何に使っている範囲か。ポータルの「IP アドレス」に出る。",
+            "x-en": {
+              "title": "Use",
+              "description": "Where and for what the range is used. Shown on the IP addresses page of the portal."
+            },
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "custom_dns_suffixes": {
+      "title": "カスタムの Private DNS ゾーンの名前の末尾",
+      "description": "利用者が申請で作るカスタムの Private DNS ゾーンは、ここに書いた名前の下にだけ作れる（例: internal なら sales.internal）。組織が持つドメインか、インターネットで使われない名前（internal）にする。カスタムのゾーンはすべてのハブにリンクされるので、インターネットで使われている名前にすると、その名前の解決を横取りしてしまう。書かなければ、カスタムのゾーンは作れない。",
+      "x-en": {
+        "title": "Suffixes for custom Private DNS zone names",
+        "description": "Custom Private DNS zones that users request can be created only under the names written here (example: sales.internal for internal). Use a domain the organization owns, or a name not used on the internet (internal). Custom zones are linked to all hubs, so a name used on the internet would take over the resolution of that name. If omitted, custom zones cannot be created."
+      },
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+      }
+    },
+    "budgets": {
+      "title": "月ごとの予算",
+      "description": "基盤用と常設部分のサブスクリプションごとの、1 か月の予算。単位は請求の通貨。実際の費用か月末の見込みが超えると、基盤アラートの通知先に通知する。課金は止まらない。",
+      "x-en": {
+        "title": "Monthly budgets",
+        "description": "Budget for one month for each platform subscription and for the subscription of the always-on part, in the billing currency. When the actual cost or the forecast for the end of the month goes over it, the platform alert contacts are notified. Charges are not stopped."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["management", "connectivity", "security"],
+      "properties": {
+        "management": { "title": "管理用", "x-en": { "title": "Management" }, "$ref": "#/$defs/amount" },
+        "connectivity": { "title": "接続用", "x-en": { "title": "Connectivity" }, "$ref": "#/$defs/amount" },
+        "identity": {
+          "title": "ID 用",
+          "description": "ID 用のサブスクリプションを置いている基盤だけ、書く。",
+          "x-en": {
+            "title": "Identity",
+            "description": "Write this only if the platform has an identity subscription."
+          },
+          "$ref": "#/$defs/amount"
+        },
+        "security": { "title": "セキュリティ用", "x-en": { "title": "Security" }, "$ref": "#/$defs/amount" },
+        "control_plane": {
+          "title": "常設部分",
+          "description": "常設部分のサブスクリプション（ポータル、state、エージェントのモデル）。基盤を削除しても残る。書かなければ、作らない。",
+          "x-en": {
+            "title": "Always-on part",
+            "description": "The subscription of the always-on part (portal, state, agent models). It stays when the platform is destroyed. If omitted, no budget is created."
+          },
+          "$ref": "#/$defs/amount"
+        }
+      }
+    },
+    "contacts": {
+      "title": "通知先",
+      "description": "メールアドレス。リポジトリを公開しているなら、だれでも読める。",
+      "x-en": {
+        "title": "Contacts",
+        "description": "Email addresses. If the repository is public, anyone can read them."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security", "platform_alerts"],
+      "properties": {
+        "security": {
+          "title": "セキュリティ連絡先",
+          "description": "Defender for Cloud の通知先。",
+          "x-en": {
+            "title": "Security contacts",
+            "description": "Recipients of Defender for Cloud notifications."
+          },
+          "$ref": "#/$defs/emails"
+        },
+        "platform_alerts": {
+          "title": "基盤アラートの通知先",
+          "description": "予算の超過、サービス正常性、基盤のアラートの通知先。",
+          "x-en": {
+            "title": "Platform alert contacts",
+            "description": "Recipients of budget overruns, service health and platform alerts."
+          },
+          "$ref": "#/$defs/emails"
+        }
+      }
+    },
+    "notifications": {
+      "title": "定期通知",
+      "description": "リスクの高い項目を、サブスクリプションごとにまとめて、ポータルの「お知らせ」に出す。対象は、Defender for Cloud の重大度「高」の推奨事項と、ここで重要と定めたポリシーの非準拠。宛先は、払い出したサブスクリプションでは払い出しの定義の owner、ほかのサブスクリプションではセキュリティ連絡先。",
+      "x-en": {
+        "title": "Scheduled notifications",
+        "description": "Collects high-risk items per subscription and shows them in the notices of the portal. Covers Defender for Cloud recommendations of high severity and non-compliance with the policies marked as important here. Recipients are the owner in the landing zone definition for vended subscriptions, and the security contacts for other subscriptions."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frequency", "email"],
+      "properties": {
+        "frequency": {
+          "title": "頻度",
+          "description": "weekly は毎週月曜、daily は毎日。どちらも朝 8 時すぎ（日本時間）に確かめる。",
+          "x-en": {
+            "title": "Frequency",
+            "description": "weekly runs every Monday, daily runs every day. Both check shortly after 8:00 in the morning (Japan time)."
+          },
+          "enum": ["weekly", "daily"]
+        },
+        "policies": {
+          "title": "重要と定めたポリシー",
+          "description": "非準拠を知らせるポリシーの割り当て。<管理グループ>/<割り当ての名前> の形で書く（例: landingzones/Deny-Subnet-Without-Nsg）。最上位の管理グループは root。書かなければ、ポリシーは知らせない。",
+          "x-en": {
+            "title": "Important policies",
+            "description": "Policy assignments whose non-compliance is notified. Written as <management group>/<assignment name> (example: landingzones/Deny-Subnet-Without-Nsg). The top-level management group is root. If omitted, no policies are notified."
+          },
+          "type": "array",
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+          }
+        },
+        "email": {
+          "title": "メールでも送る",
+          "description": "お知らせと同じ内容を、宛先にメールでも送る。Azure Communication Services のメール（Azure が管理するドメイン）から、ポータルのマネージド ID で送る。送れるのは 1 時間に 10 通まで。",
+          "x-en": {
+            "title": "Also send email",
+            "description": "Also sends the same content as the notices to the recipients by email. Sent from Azure Communication Services email (an Azure managed domain) with the managed identity of the portal. Up to 10 emails per hour."
+          },
+          "type": "boolean"
+        }
+      }
+    },
+    "agents": {
+      "title": "エージェントの利用の上限",
+      "description": "基盤管理者ではない利用者ごとに、エージェント（構成の相談、問い合わせ）に使った量を数え、上限を超えたら、戻るまで質問を受け付けない。量は、使ったトークン数をモデルの単価（config/agents.yaml）で円に換算したもの。枠は 2 つある。短い枠は、枠の外で最初に質問したときから数え、決めた時間がたつと 0 に戻る。週の枠は、同じように 7 日で戻る。画面には、それぞれの枠で使った割合と、戻る時刻が出る。基盤管理者には掛けない。",
+      "x-en": {
+        "title": "Agent usage limits",
+        "description": "Counts how much each user who is not a platform administrator uses the agents (configuration advice, questions), and stops accepting questions over the limit until it resets. The amount is the number of tokens used, converted to yen with the unit prices of the models (config/agents.yaml). There are two windows. The short window starts with the first question asked outside a window and resets to 0 after the set time. The weekly window resets after 7 days in the same way. The screen shows the share used in each window and when it resets. Not applied to platform administrators."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["window_hours", "window_yen", "weekly_yen"],
+      "properties": {
+        "window_hours": {
+          "title": "短い枠の長さ（時間）",
+          "x-en": {
+            "title": "Length of the short window (hours)"
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "window_yen": {
+          "title": "短い枠で使える量（円）",
+          "description": "1 人が、短い枠のあいだに使える量。",
+          "x-en": {
+            "title": "Allowance in the short window (yen)",
+            "description": "The amount one person can use during the short window."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "weekly_yen": {
+          "title": "週の枠で使える量（円）",
+          "description": "1 人が、7 日のあいだに使える量。短い枠で使える量より少なくはできない。",
+          "x-en": {
+            "title": "Allowance in the weekly window (yen)",
+            "description": "The amount one person can use in 7 days. Cannot be less than the allowance in the short window."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "purchases": {
+      "title": "予約の購入の上限",
+      "description": "1 回の申請で新しく買う予約の、合計の上限。承認の前（PR の plan）は小売価格から概算し、買う直前に Azure の見積もりで、もう一度確かめる。超える申請は、買わずに止まる。",
+      "x-en": {
+        "title": "Reservation purchase limit",
+        "description": "Upper limit for the total of new reservations bought by one request. Before approval (the plan of the PR) it is estimated from retail prices, and just before buying it is checked again with the Azure quote. A request over the limit stops without buying."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "limit"],
+      "properties": {
+        "currency": {
+          "title": "通貨",
+          "description": "請求の通貨（ISO 4217 の 3 文字。例: JPY、USD）。Azure の見積もりがこれと違う通貨で返ったら、買わずに止まる。",
+          "x-en": {
+            "title": "Currency",
+            "description": "The billing currency (3 letters of ISO 4217, examples: JPY, USD). If the Azure quote comes back in a different currency, the request stops without buying."
+          },
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "limit": {
+          "title": "上限（請求の通貨）",
+          "description": "1 回の申請で新しく買う予約の、総額（期間の全体）の合計。",
+          "x-en": {
+            "title": "Limit (billing currency)",
+            "description": "Sum of the total prices (for the whole term) of the new reservations bought by one request."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000000
+        }
+      }
+    },
+    "ai_models": {
+      "title": "AI のモデル",
+      "description": "払い出したサブスクリプションで、Foundry（Azure AI Services）に置いてよいモデル。発行元か、モデルの ID のどちらかに当たるものだけを置ける。当たらないものは、置こうとすると拒否される。両方とも空（書かない）なら、制限しない。基盤とポータルのモデルには掛けない。",
+      "x-en": {
+        "title": "AI models",
+        "description": "Models that may be deployed to Foundry (Azure AI Services) in vended subscriptions. Only models that match a publisher or a model ID can be deployed. Deploying any other model is denied. If both are empty (not written), there is no restriction. Not applied to the models of the platform and the portal."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publishers": {
+          "title": "発行元",
+          "description": "モデルの発行元の名前。Foundry のモデルの一覧で、モデルの説明に出るもの（例: OpenAI、Microsoft、Anthropic）。その発行元のモデルは、すべて置ける。",
+          "x-en": {
+            "title": "Publishers",
+            "description": "Names of model publishers, as shown in the model descriptions in the Foundry model catalog (examples: OpenAI, Microsoft, Anthropic). All models from those publishers can be deployed."
+          },
+          "type": "array",
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+          }
+        },
+        "assets": {
+          "title": "モデルの ID",
+          "description": "発行元とは別に、1 つずつ認めるモデル。Foundry のモデルの説明に出る ID（azureml://registries/<レジストリ>/models/<モデル>/）。前方一致で比べるので、末尾を / で終えると、そのモデルの全部の版。版まで書くと（.../versions/<版>）、その版だけ。",
+          "x-en": {
+            "title": "Model IDs",
+            "description": "Models allowed one by one, apart from publishers. The ID shown in the Foundry model description (azureml://registries/<registry>/models/<model>/). IDs are compared by prefix, so ending with / allows all versions of the model. Writing the version (.../versions/<version>) allows only that version."
+          },
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^azureml://registries/[A-Za-z0-9._-]+/models/[A-Za-z0-9._-]+/(versions/[A-Za-z0-9._-]+)?$"
+          }
+        }
+      }
+    },
+    "tags": {
+      "title": "共通タグ",
+      "description": "全リソースに付けるタグ。deployed_by は IaC 管理外のリソースを検出するために使う。名前は英字で始め、英数字と _ . - だけで、128 文字まで（Azure のリソースには、ほかの文字を断るものがある）。",
+      "x-en": {
+        "title": "Common tags",
+        "description": "Tags added to all resources. deployed_by is used to detect resources not managed by IaC. Names start with a letter and use only letters, digits and _ . -, up to 128 characters (some Azure resources reject other characters)."
+      },
+      "type": "object",
+      "required": ["deployed_by"],
+      "maxProperties": 15,
+      "properties": {
+        "deployed_by": { "const": "terraform" }
+      },
+      "additionalProperties": { "type": "string", "maxLength": 256 }
+    },
+    "benchmark_exemptions": {
+      "title": "基盤全体の適用除外（MCSB）",
+      "description": "Defender for Cloud の推奨事項のもとになる MCSB（v1 と v2）から、基盤全体で除外するポリシー。運用で足すもの。基盤の設計で除外したもの（config/policy.yaml）と、ALZ の割り当てと重なるもの（自動）は、ここに書かなくても除外してある。",
+      "x-en": {
+        "title": "Platform-wide exemptions (MCSB)",
+        "description": "Policies exempted for the whole platform from MCSB (v1 and v2), which Defender for Cloud recommendations are based on. These are the ones added in operations. Policies exempted in the platform design (config/policy.yaml) and those that overlap ALZ assignments (automatic) are already exempted without being written here."
+      },
+      "type": "array",
+      "items": { "$ref": "policy.schema.json#/$defs/benchmark_exemption", "unevaluatedProperties": false }
+    },
+    "profile": {
+      "title": "プロファイル",
+      "description": "切り替え項目の値の組。free は、費用のかかる部品を置かない。production は、すべての部品を上位の SKU で置く。",
+      "x-en": {
+        "title": "Profile",
+        "description": "A set of toggle values. free leaves out the parts that cost money. production deploys all parts with the higher SKUs."
+      },
+      "enum": ["free", "production"]
+    },
+    "toggles": {
+      "title": "プロファイルから変える項目",
+      "description": "プロファイルの値のうち、この基盤だけ変える切り替え項目。書いた項目だけが、プロファイルの値に替わる。",
+      "x-en": {
+        "title": "Toggles changed from the profile",
+        "description": "Toggles whose profile values are changed for this platform only. Only the toggles written here replace the profile values."
+      },
+      "$ref": "toggles.schema.json"
+    },
+    "firewall_rules": {
+      "title": "ファイアウォールの共通ルール",
+      "description": "すべての払い出しのスポークに共通で通す通信。production（firewall が有効）で、リージョンごとの Azure Firewall のポリシーに入る。払い出しごとのルールは、払い出しの定義に書く（申請）。共通ルールを変えられるのは基盤管理者だけ。",
+      "x-en": {
+        "title": "Common firewall rules",
+        "description": "Traffic allowed for the spokes of all landing zones. In production (firewall enabled), added to the Azure Firewall policy of each region. Rules for a single landing zone are written in its landing zone definition (by request). Only platform administrators can change the common rules."
+      },
+      "$ref": "firewall-rules.schema.json"
+    },
+    "dns_forwarding_rules": {
+      "title": "DNS の転送ルール",
+      "description": "DNS Private Resolver（dns_private_resolver が有効なとき）が、オンプレミスなどの DNS サーバーへ転送する名前。すべてのハブに同じ内容で置く。",
+      "x-en": {
+        "title": "DNS forwarding rules",
+        "description": "Names that DNS Private Resolver (when dns_private_resolver is enabled) forwards to DNS servers on premises or elsewhere. The same rules are placed in every hub."
+      },
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "domain",
+          "servers"
+        ],
+        "properties": {
+          "name": {
+            "title": "名前",
+            "description": "転送ルールの名前。英小文字で始まる 3〜40 文字（英小文字、数字、ハイフン）。例: onprem-corp",
+            "x-en": {
+              "title": "Name",
+              "description": "Name of the forwarding rule. 3 to 40 characters (lowercase letters, digits, hyphens), starting with a lowercase letter. Example: onprem-corp"
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+          },
+          "domain": {
+            "title": "ドメイン",
+            "description": "転送する名前（例: corp.example.com）。この名前と、その下の名前を転送する。同じ名前のルールは 1 つだけ。",
+            "x-en": {
+              "title": "Domain",
+              "description": "The name to forward (example: corp.example.com). This name and the names below it are forwarded. Only one rule per name."
+            },
+            "type": "string",
+            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+          },
+          "servers": {
+            "title": "転送先の DNS サーバー",
+            "description": "IP アドレス。ポートは 53。",
+            "x-en": {
+              "title": "Target DNS servers",
+              "description": "IP addresses. The port is 53."
+            },
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "amount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "emails": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "short_name", "address_space"],
+      "properties": {
+        "role": {
+          "title": "役割",
+          "x-en": {
+            "title": "Role"
+          },
+          "enum": ["primary", "secondary"]
+        },
+        "short_name": {
+          "title": "短縮名",
+          "description": "リソース名に使う短い名前（例: jpe）。",
+          "x-en": {
+            "title": "Short name",
+            "description": "A short name used in resource names (example: jpe)."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,3}$"
+        },
+        "address_space": {
+          "title": "アドレス空間",
+          "description": "このリージョンの VNet に割り当てるプライベートアドレスの範囲（CIDR、/8〜/20）。リージョンどうしで重ならないようにする。先頭の 16 分の 1 を基盤用、後ろ半分を払い出し用のプールにする。",
+          "x-en": {
+            "title": "Address space",
+            "description": "The private address range assigned to VNets in this region (CIDR, /8 to /20). Must not overlap between regions. The first 1/16 is the platform pool, and the second half is the vending pool."
+          },
+          "type": "string",
+          "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$"
+        }
+      }
+    }
+  }
+}

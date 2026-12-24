@@ -1,0 +1,81 @@
+{
+  "name": "Deny-VNet-Without-Ipam",
+  "type": "Microsoft.Authorization/policyDefinitions",
+  "apiVersion": "2021-06-01",
+  "scope": null,
+  "properties": {
+    "policyType": "Custom",
+    "mode": "All",
+    "displayName": "VNet のアドレスは、基盤の IPAM プールから取ること",
+    "description": "VNet のアドレス空間を、基盤の Network Manager の IPAM プールから取っていない VNet を拒否する。プールから取ったアドレスに、手で書いたアドレスを足した VNet も拒否する。アドレスの重複を防ぐために使う。",
+    "metadata": {
+      "version": "1.0.1",
+      "category": "Network"
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "効果",
+          "description": "ポリシーの効果"
+        },
+        "allowedValues": [
+          "Audit",
+          "Deny",
+          "Disabled"
+        ],
+        "defaultValue": "Deny"
+      },
+      "networkManagerId": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Network Manager の ID",
+          "description": "アドレスを取ってよい IPAM プールを持つ Network Manager のリソース ID"
+        }
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Network/virtualNetworks"
+          },
+          {
+            "anyOf": [
+              {
+                "count": {
+                  "field": "Microsoft.Network/virtualnetworks/addressSpace.ipamPoolPrefixAllocations[*]"
+                },
+                "equals": 0
+              },
+              {
+                "count": {
+                  "field": "Microsoft.Network/virtualnetworks/addressSpace.ipamPoolPrefixAllocations[*]",
+                  "where": {
+                    "field": "Microsoft.Network/virtualnetworks/addressSpace.ipamPoolPrefixAllocations[*].pool.id",
+                    "notLike": "[concat(parameters('networkManagerId'), '/ipamPools/*')]"
+                  }
+                },
+                "greater": 0
+              },
+              {
+                "count": {
+                  "field": "Microsoft.Network/virtualNetworks/addressSpace.addressPrefixes[*]",
+                  "where": {
+                    "field": "Microsoft.Network/virtualNetworks/addressSpace.addressPrefixes[*]",
+                    "notIn": "[field('Microsoft.Network/virtualnetworks/addressSpace.ipamPoolPrefixAllocations[*].allocatedAddressPrefixes[*]')]"
+                  }
+                },
+                "greater": 0
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

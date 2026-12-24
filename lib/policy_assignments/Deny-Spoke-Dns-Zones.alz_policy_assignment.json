@@ -1,0 +1,25 @@
+{
+  "type": "Microsoft.Authorization/policyAssignments",
+  "apiVersion": "2024-04-01",
+  "name": "Deny-Spoke-Dns-Zones",
+  "location": "${default_location}",
+  "dependsOn": [],
+  "properties": {
+    "description": "利用者のサブスクリプションで、サービスが作るもの（AKS、PostgreSQL、MySQL）以外の Private DNS ゾーンを拒否する。ほかの名前のゾーンは、申請で、基盤が接続用サブスクリプションに作る。",
+    "displayName": "Private DNS ゾーンは、サービスが作るものだけを置けること",
+    "policyDefinitionId": "/providers/Microsoft.Management/managementGroups/placeholder/providers/Microsoft.Authorization/policyDefinitions/Deny-Spoke-Private-DNS-Zones",
+    "enforcementMode": "Default",
+    "nonComplianceMessages": [
+      {
+        "message": "Private DNS ゾーンは、サービスが作るもの（AKS、PostgreSQL、MySQL）だけを置けます。ほかのゾーンは、ポータルの申請（Private DNS ゾーン）で作ってください。"
+      }
+    ],
+    "parameters": {
+      "effect": {
+        "value": "Deny"
+      }
+    },
+    "scope": "/providers/Microsoft.Management/managementGroups/placeholder",
+    "notScopes": []
+  }
+}

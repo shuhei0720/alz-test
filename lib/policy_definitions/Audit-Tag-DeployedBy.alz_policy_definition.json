@@ -1,0 +1,79 @@
+{
+  "name": "Audit-Tag-DeployedBy",
+  "type": "Microsoft.Authorization/policyDefinitions",
+  "apiVersion": "2021-06-01",
+  "scope": null,
+  "properties": {
+    "policyType": "Custom",
+    "mode": "Indexed",
+    "displayName": "作り手の分からないリソースを検出すること",
+    "description": "共通タグ（mandatoryTags）のないリソースを検出する。ただし、作り手の分かるタグ（creatorTags）を持つものは除く。Terraform の共通タグがなく、ポリシー（AMBA など）が作ったのでもないリソースを、IaC で管理していないものとして見つける。リソースグループには掛からない。ALZ の Audit-Tags-Mandatory に、作り手のタグの除外を足したもの。",
+    "metadata": {
+      "version": "1.0.0",
+      "category": "Tags"
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "効果",
+          "description": "ポリシーの効果"
+        },
+        "allowedValues": [
+          "Audit",
+          "Deny",
+          "Disabled"
+        ],
+        "defaultValue": "Audit"
+      },
+      "mandatoryTags": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "共通タグ",
+          "description": "すべてを持っていなければならないタグの名前"
+        }
+      },
+      "creatorTags": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "作り手の分かるタグ",
+          "description": "どれかを持っていれば、共通タグがなくても対象にしないタグの名前（ポリシーが作るリソースに付くもの）"
+        },
+        "defaultValue": []
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "not": {
+              "count": {
+                "name": "tagcount",
+                "value": "[parameters('mandatoryTags')]",
+                "where": {
+                  "field": "tags",
+                  "containsKey": "[current('tagcount')]"
+                }
+              },
+              "equals": "[length(parameters('mandatoryTags'))]"
+            }
+          },
+          {
+            "count": {
+              "name": "creator",
+              "value": "[parameters('creatorTags')]",
+              "where": {
+                "field": "tags",
+                "containsKey": "[current('creator')]"
+              }
+            },
+            "equals": 0
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

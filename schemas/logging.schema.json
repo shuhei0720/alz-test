@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "logging.schema.json",
+  "title": "ログの保存先の設定",
+  "description": "config/logging.yaml に置く。運用ログ用の Log Analytics ワークスペースの、保持の設定と、Entra ID から送るログの種類。",
+  "x-en": {
+    "title": "Log storage settings",
+    "description": "Kept in config/logging.yaml. Retention settings of the Log Analytics workspace for operational logs, and the types of logs sent from Entra ID."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "workspace",
+    "entra_id_logs",
+    "long_term_retention",
+    "immutable_export"
+  ],
+  "properties": {
+    "workspace": {
+      "title": "ワークスペース",
+      "x-en": {
+        "title": "Workspace"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retention_days"
+      ],
+      "properties": {
+        "retention_days": {
+          "title": "分析用の保持（日）",
+          "description": "検索できる期間。30 日までは取り込み料金に含まれる。",
+          "x-en": {
+            "title": "Analytics retention (days)",
+            "description": "How long logs can be searched. Up to 30 days is included in the ingestion charge."
+          },
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 730
+        }
+      }
+    },
+    "entra_id_logs": {
+      "title": "Entra ID から送るログの種類",
+      "description": "Entra ID の診断設定の種類。AuditLogs と、サインインの 4 つ（SignInLogs など）は、ライセンスがなくても送れる。MicrosoftGraphActivityLogs は Entra ID P1 以上、リスクの 4 つ（RiskyUsers など）は P2 が要る。",
+      "x-en": {
+        "title": "Log types sent from Entra ID",
+        "description": "Categories of the Entra ID diagnostic setting. AuditLogs and the four sign-in categories (SignInLogs and others) can be sent without a license. MicrosoftGraphActivityLogs needs Entra ID P1 or higher, and the four risk categories (RiskyUsers and others) need P2."
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "AuditLogs",
+          "SignInLogs",
+          "NonInteractiveUserSignInLogs",
+          "ServicePrincipalSignInLogs",
+          "ManagedIdentitySignInLogs",
+          "ProvisioningLogs",
+          "MicrosoftGraphActivityLogs",
+          "RiskyUsers",
+          "UserRiskEvents",
+          "RiskyServicePrincipals",
+          "ServicePrincipalRiskEvents"
+        ]
+      },
+      "minItems": 1
+    },
+    "long_term_retention": {
+      "title": "長期保管するテーブル",
+      "description": "テーブル名から、合計の保持期間（日）への対応。分析用の保持を過ぎた分は、安い長期保管に移る。",
+      "x-en": {
+        "title": "Tables kept long term",
+        "description": "Maps table names to the total retention period (days). Data older than the analytics retention moves to cheaper long-term retention."
+      },
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 31,
+        "maximum": 4383
+      }
+    },
+    "immutable_export": {
+      "title": "不変ストレージへの書き出し",
+      "description": "切り替え項目 log_immutable_export が有効なとき、長期保管するテーブルを、消せないストレージへ書き出す（ADR-0042）。",
+      "x-en": {
+        "title": "Export to immutable storage",
+        "description": "When the toggle log_immutable_export is enabled, the tables kept long term are exported to storage where they cannot be deleted (ADR-0042)."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retention_days",
+        "locked"
+      ],
+      "properties": {
+        "retention_days": {
+          "title": "消せない期間（日）",
+          "description": "書き出したログを、消すことも書き換えることもできない期間。過ぎたものは、自動で消す。ロックした後は、延ばせるが、縮められない（延ばせるのは 5 回まで）。",
+          "x-en": {
+            "title": "Immutability period (days)",
+            "description": "Period during which exported logs cannot be deleted or changed. Logs past this period are deleted automatically. After locking, the period can be extended but not shortened (up to 5 extensions)."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 146000
+        },
+        "locked": {
+          "title": "ロックする",
+          "description": "保持の設定をロックする（規制が求める形）。ロックは取り消せない。書き出しを試すときだけ、ロックしない。",
+          "x-en": {
+            "title": "Lock",
+            "description": "Locks the retention setting (as regulations require). A lock cannot be undone. Leave it unlocked only when trying out the export."
+          },
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

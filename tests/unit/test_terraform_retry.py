@@ -1,0 +1,260 @@
+"""azapi と msgraph の再試行の設定の確認。
+
+どちらのプロバイダーも、retry.error_message_regex を、作成・更新・読み取り・削除の
+すべての要求に使う。
+
+- 手で消されたものの読み取りを、待ち続けない。ないものを読んだときに返るエラーコードを、そのまま
+  再試行の対象にすると、手で消されたリソースを、plan が時間切れ（5 分）まで待って失敗し、
+  作り直せない（2026-12-22 に実環境で確かめた。手で消したログの書き出し先のリソースグループで、
+  ストレージアカウントの読み取りが ResourceGroupNotFound を待ち続けた）。そのコードは、
+  書き込みのときだけ待つ前置き（module.config.retry.on_write）を付ける。
+- 通信のエラー（接続のリセットなど）は、いつもやり直す。azapi は、retry を書いたリソースでは、
+  error_message_regex に合うエラーと、混雑の応答しかやり直さない。retry を書かなければやり直す
+  通信のエラーも、書くとやり直さなくなる（2026-12-23 に実環境で、plan の読み取りが接続のリセット
+  1 回で失敗した。azapi 2.14.0 で、接続をリセットする偽のサーバーに向けて確かめた）。
+  error_message_regex には、必ず module.config.retry.transport を入れる。
+  通信のエラーの文面は、2 種類ある。応答が返る前に切れると、`Get "https://…": ` で始まる。
+  応答の本文の途中で切れると、Go の通信のエラーの文面が、そのまま出る。
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from alzkit.paths import RepoPaths
+
+# ないものを読んだ（GET）ときに、Azure が返すコード（2026-12-22 に実環境で確かめた）。
+# Private DNS ゾーンの ResourceNotFound は入れない。ゾーンの作成の完了を待つ途中の読み取りで返り、
+# 待たないと、ゾーンはあるのに state に入らない（stacks/connectivity/dns.tf）。
+RETURNED_BY_READS = (
+    "ResourceGroupNotFound",
+    "PolicyDefinitionNotFound",
+    "PolicySetDefinitionNotFound",
+)
+
+# azapi が正規表現を当てる、エラーの文面（Azure SDK for Go の ResponseError）。
+ERROR = """{method} https://management.azure.com/subscriptions/0000/resourceGroups/rg-x/providers/Microsoft.Storage/storageAccounts/stx
+--------------------------------------------------------------------------------
+RESPONSE 404: 404 Not Found
+ERROR CODE: ResourceGroupNotFound
+--------------------------------------------------------------------------------
+{{
+  "error": {{
+    "code": "ResourceGroupNotFound",
+    "message": "Resource group 'rg-x' could not be found."
+  }}
+}}
+--------------------------------------------------------------------------------
+"""
+
+
+GROUP_URL = (
+    "https://management.azure.com/subscriptions/0000/resourceGroups/rg-x?api-version=2021-04-01"
+)
+# 通信のエラーの文面。前半は、応答が返る前に切れたとき（Go の net/http の url.Error）。
+# 1 つ目は、2026-12-23 の失敗の文面。後半は、応答の本文の途中で切れたとき（はじめの 2 つは、
+# azapi 2.14.0 を、本文の途中で切る偽のサーバーに向けて、出ることを確かめた文面）。
+TRANSPORT_ERRORS = (
+    'Get "https://management.azure.com/providers/Microsoft.Management/managementGroups/alz/providers/'
+    'Microsoft.Authorization/policyDefinitions/Deploy-DDoSProtection?api-version=2026-07-01": '
+    "read tcp 10.0.140.147:49522->4.150.240.10:443: read: connection reset by peer",
+    f'Put "{GROUP_URL}": EOF',
+    f'Delete "{GROUP_URL}": write tcp 10.0.0.4:40000->4.150.240.10:443: write: broken pipe',
+    f'Post "{GROUP_URL}": net/http: TLS handshake timeout',
+    f'Patch "{GROUP_URL}": dial tcp 4.150.240.10:443: i/o timeout',
+    f'Head "{GROUP_URL}": http2: server sent GOAWAY and closed the connection',
+    "read tcp 127.0.0.1:51514->127.0.0.1:18446: read: connection reset by peer",
+    "unexpected EOF",
+    "write tcp 10.0.0.4:40000->4.150.240.10:443: write: broken pipe",
+    "http2: client connection lost",
+    "stream error: stream ID 7; INTERNAL_ERROR; received from peer",
+)
+
+# 再試行を書けるもの。Graph のプロバイダー（msgraph）も入れる。応答の前に切れたときは、retry を
+# 書いても自分でやり直すが、本文の途中で切れたときは、azapi と同じで、書いたエラーしかやり直さない
+# （0.6.0 のソースで確認）。
+RETRY_BLOCK = re.compile(r'^(?:resource|data) "((?:azapi|msgraph)_[a-z_]+)"')
+TOP_LEVEL = re.compile(r"^[a-z]")
+TRANSPORT = "module.config.retry.transport"
+# モジュールの中で共通の設定（local.retry）から作るものは、もとの local.retry が確かめられる。
+DERIVED = "local.retry.error_message_regex"
+
+
+def _local(repo: RepoPaths, name: str) -> str:
+    """共通の定義（modules/config/outputs.tf）の、文字列の値。HCL のエスケープを外して返す。"""
+    text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
+    found = re.search(rf'^\s*{name}\s*=\s*"((?:[^"\\]|\\.)*)"$', text, re.MULTILINE)
+    assert found is not None, f"modules/config/outputs.tf に {name} がない"
+    return found.group(1).replace('\\"', '"')
+
+
+def _on_write(repo: RepoPaths) -> str:
+    return _local(repo, "retry_on_write")
+
+
+def _transport(repo: RepoPaths) -> list[str]:
+    """共通の定義の、通信のエラーのパターン（文字列のリスト）。HCL のエスケープを外して返す。"""
+    text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
+    found = re.search(r"^\s*retry_transport\s*=\s*\[\n(.*?)^\s*\]$", text, re.MULTILINE | re.DOTALL)
+    assert found is not None, "modules/config/outputs.tf に retry_transport がない"
+    patterns = re.findall(r'^\s*"((?:[^"\\]|\\.)*)",$', found.group(1), re.MULTILINE)
+    assert len(patterns) == len(found.group(1).splitlines()), "読めない行がある"
+    return [pattern.replace('\\"', '"') for pattern in patterns]
+
+
+def _statement(lines: list[str], start: int) -> str:
+    """`start` 行目から、かっこが閉じるまでを 1 つの文として返す。"""
+    depth = 0
+    for end in range(start, len(lines)):
+        code = lines[end].split("#", 1)[0]
+        depth += sum(code.count(opening) for opening in "([{")
+        depth -= sum(code.count(closing) for closing in ")]}")
+        if depth <= 0:
+            return "\n".join(lines[start : end + 1])
+    return "\n".join(lines[start:])
+
+
+@pytest.mark.parametrize(
+    ("method", "retried"),
+    [("PUT", True), ("POST", True), ("PATCH", True), ("GET", False), ("DELETE", False)],
+)
+def test_not_found_is_retried_only_on_writes(repo: RepoPaths, method: str, retried: bool) -> None:
+    pattern = re.compile(_on_write(repo) + "ResourceGroupNotFound")
+
+    assert bool(pattern.search(ERROR.format(method=method))) is retried
+
+
+def test_codes_returned_by_reads_are_always_behind_the_write_prefix(repo: RepoPaths) -> None:
+    literal = re.compile(r'"([^"]*?)(' + "|".join(RETURNED_BY_READS) + r')"')
+    bare: list[str] = []
+    prefixed = 0
+    for directory in (repo.root / "stacks", repo.root / "modules"):
+        for path in sorted(directory.rglob("*.tf")):
+            if ".terraform" in path.parts:
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for number, line in enumerate(lines, start=1):
+                if line.lstrip().startswith("#"):
+                    continue
+                for found in literal.finditer(line):
+                    if found.group(1).endswith(("retry_on_write}", "retry.on_write}")):
+                        prefixed += 1
+                    else:
+                        bare.append(f"{repo.relative(path)}:{number}: {found.group(2)}")
+
+    assert bare == []
+    # 探し方が合っていることの確認（共通の定義と、ポリシーの定義の 2 つ、接続の 1 つ）。
+    assert prefixed >= len(RETURNED_BY_READS)
+
+
+@pytest.mark.parametrize("error", TRANSPORT_ERRORS)
+def test_transport_errors_are_retried(repo: RepoPaths, error: str) -> None:
+    assert any(re.search(pattern, error) for pattern in _transport(repo))
+
+
+@pytest.mark.parametrize("method", ["GET", "PUT", "POST", "PATCH", "DELETE", "HEAD"])
+def test_responses_are_not_mistaken_for_transport_errors(repo: RepoPaths, method: str) -> None:
+    """応答が返ったエラー（ない、権限がない、など）まで待つと、plan が時間切れまで待ってしまう。"""
+    error = ERROR.format(method=method)
+    assert not any(re.search(pattern, error) for pattern in _transport(repo))
+
+
+def test_a_response_that_quotes_a_network_error_is_not_a_transport_error(repo: RepoPaths) -> None:
+    """本文の途中で切れたときのパターンは、文面の先頭にだけ当たる。応答の中の引用には、当たらない。"""
+    quoted = "could not be read: unexpected EOF\nread tcp 10.0.0.4:40000->10.0.0.5:443: read: EOF"
+    error = ERROR.format(method="GET").replace("could not be found.", quoted)
+    assert quoted in error
+    assert not any(re.search(pattern, error) for pattern in _transport(repo))
+
+
+def test_every_retry_includes_transport_errors(repo: RepoPaths) -> None:
+    missing: list[str] = []
+    included = 0
+    for directory in (repo.root / "stacks", repo.root / "modules"):
+        for path in sorted(directory.rglob("*.tf")):
+            if ".terraform" in path.parts or path.parent.name == "config":
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines()
+            checked = True
+            for index, line in enumerate(lines):
+                if TOP_LEVEL.match(line):
+                    # locals に置いた共通の設定も確かめる（リソースが使う）。
+                    checked = bool(RETRY_BLOCK.match(line)) or line.startswith("locals")
+                if not checked or line.lstrip().startswith("#"):
+                    continue
+                if not re.search(r"\berror_message_regex\s*=", line):
+                    continue
+                statement = _statement(lines, index)
+                if TRANSPORT in statement or DERIVED in statement:
+                    included += 1
+                else:
+                    missing.append(f"{repo.relative(path)}:{index + 1}")
+
+    assert missing == []
+    # 探し方が合っていることの確認（2026-12-23 の時点で 81 か所。azapi が 75、msgraph が 6）。
+    assert included >= 80
+
+
+def test_shared_retry_in_a_module_includes_transport_errors(repo: RepoPaths) -> None:
+    """`local.retry.error_message_regex` から作る設定は、もとの local.retry に入っていること。"""
+    for module in ("policy", "management-groups"):
+        text = (repo.root / "modules" / module / "main.tf").read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = next(i for i, line in enumerate(lines) if re.match(r"^  retry = \{$", line))
+        assert TRANSPORT in _statement(lines, start + 1), module
+
+
+# 参照先（サブネットなど）が、ほかの操作の途中のときに、Azure が返すエラー。
+# `{state}` は、参照先の状態。文面は、公開されている報告のもの（この環境では再現していない）。
+# 文面が違っていれば、やり直さないだけで、直す前と同じ動きになる。
+NETWORK = "/subscriptions/0000/resourceGroups/rg-x/providers/Microsoft.Network"
+REFERENCED_MESSAGE = (
+    "Cannot proceed with operation because resource "
+    f"{NETWORK}/virtualNetworks/vnet-x/subnets/GatewaySubnet used by resource "
+    f"{NETWORK}/virtualNetworkGateways/vgw-x is not in Succeeded state. "
+    "Resource is in {state} state and the last operation that updated/is updating the resource "
+    "is PutSubnetOperation."
+)
+REFERENCED = f"""PUT https://management.azure.com{NETWORK}/virtualNetworkGateways/vgw-x
+--------------------------------------------------------------------------------
+RESPONSE 400: 400 Bad Request
+ERROR CODE: ReferencedResourceNotProvisioned
+--------------------------------------------------------------------------------
+{{{{
+  "error": {{{{
+    "code": "ReferencedResourceNotProvisioned",
+    "message": "{REFERENCED_MESSAGE}"
+  }}}}
+}}}}
+--------------------------------------------------------------------------------
+"""
+
+
+@pytest.mark.parametrize(("state", "retried"), [("Updating", True), ("Failed", False)])
+def test_a_referenced_resource_is_waited_for_only_while_it_is_updating(
+    repo: RepoPaths, state: str, retried: bool
+) -> None:
+    """失敗の状態の参照先は、待っても直らない。待つと、高い部品を作ったまま、時間切れまで止まる。"""
+    text = (repo.root / "stacks" / "connectivity" / "hub.tf").read_text(encoding="utf-8")
+    found = re.search(r'^\s*"(\(\?s\)ReferencedResourceNotProvisioned[^"]*)",$', text, re.MULTILINE)
+    assert found is not None, "stacks/connectivity/hub.tf に、参照先を待つパターンがない"
+
+    assert bool(re.search(found.group(1), REFERENCED.format(state=state))) is retried
+
+
+def test_nothing_waits_for_a_referenced_resource_in_any_state(repo: RepoPaths) -> None:
+    bare: list[str] = []
+    for directory in (repo.root / "stacks", repo.root / "modules"):
+        for path in sorted(directory.rglob("*.tf")):
+            if ".terraform" in path.parts:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                if (
+                    not line.lstrip().startswith("#")
+                    and '"ReferencedResourceNotProvisioned"' in line
+                ):
+                    bare.append(f"{repo.relative(path)}:{number}")
+
+    assert bare == []

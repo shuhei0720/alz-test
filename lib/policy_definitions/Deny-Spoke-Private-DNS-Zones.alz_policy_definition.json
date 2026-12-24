@@ -1,0 +1,90 @@
+{
+  "name": "Deny-Spoke-Private-DNS-Zones",
+  "type": "Microsoft.Authorization/policyDefinitions",
+  "apiVersion": "2021-06-01",
+  "scope": null,
+  "properties": {
+    "policyType": "Custom",
+    "mode": "All",
+    "displayName": "Private DNS ゾーンは、サービスが作るものだけを置けること",
+    "description": "利用者のサブスクリプションで、Private DNS ゾーンを拒否する。サービスがクラスターやサーバーごとに作るゾーン（AKS のプライベートクラスター、PostgreSQL と MySQL のフレキシブルサーバー）だけを許す。許すのは、サービスの名前の前に、クラスターやサーバーの名前が付いたもの。ほかの名前のゾーンは、基盤が接続用サブスクリプションに作る（申請）。",
+    "metadata": {
+      "version": "1.0.0",
+      "category": "Network"
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "効果",
+          "description": "ポリシーの効果"
+        },
+        "allowedValues": [
+          "Audit",
+          "Deny",
+          "Disabled"
+        ],
+        "defaultValue": "Deny"
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Network/privateDnsZones"
+          },
+          {
+            "not": {
+              "allOf": [
+                {
+                  "field": "name",
+                  "notLike": "private.*"
+                },
+                {
+                  "field": "name",
+                  "notLike": "privatelink.*"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "field": "name",
+                      "like": "*.private.postgres.database.azure.com"
+                    },
+                    {
+                      "field": "name",
+                      "like": "*.private.mysql.database.azure.com"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "field": "name",
+                          "like": "*.azmk8s.io"
+                        },
+                        {
+                          "anyOf": [
+                            {
+                              "field": "name",
+                              "contains": ".privatelink."
+                            },
+                            {
+                              "field": "name",
+                              "contains": ".private."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

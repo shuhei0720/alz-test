@@ -1,0 +1,598 @@
+/* 費用、セキュリティ、準拠、推奨事項の画面。数字の札、グラフ、開いて読む項目。
+   グラフの色は 1 色（藍）。値は、文字でも読めるようにする。色だけでは伝えない。 */
+
+/* 数字の札。 */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry__body > .tiles {
+  margin-top: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--paper-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.tile:hover {
+  background: var(--mark);
+}
+
+a.tile:visited {
+  color: var(--ink);
+}
+
+a.tile .tile__label::after {
+  content: " ›";
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.tile__label {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.tile__value {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.tile__note {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* 割合の棒。下地は、棒と同じ色の薄い段。 */
+.gauge {
+  display: block;
+  height: 8px;
+  margin: 4px 0 6px;
+  border-radius: 4px;
+  background: var(--chart-soft);
+  overflow: hidden;
+}
+
+.gauge__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--chart);
+}
+
+.gauge[data-tone="warn"] {
+  background: var(--warn-soft);
+}
+
+.gauge[data-tone="warn"] .gauge__fill {
+  background: var(--warn);
+}
+
+.gauge[data-tone="danger"] {
+  background: var(--danger-soft);
+}
+
+.gauge[data-tone="danger"] .gauge__fill {
+  background: var(--danger);
+}
+
+/* 2 つか 3 つから 1 つを選ぶボタンの並び（月、内訳の分け方）。 */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.segmented button {
+  margin: 0 -1px -1px 0;
+  padding: 3px 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  background: var(--mark);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--banner);
+  color: var(--banner-ink);
+  font-weight: 700;
+}
+
+/* 画面の全体に効く選択（月）。それが効く内容の、上に置く。 */
+.filters {
+  margin: 20px 0 16px;
+}
+
+/* 読み直している間は、前の表示を薄くして残す。 */
+[data-stale] {
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+
+/* グラフと、その題。 */
+.figure {
+  margin: 22px 0 0;
+}
+
+.figure__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.figure__title {
+  font-family: var(--serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.figure__note {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.figure__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.figure__option select {
+  max-width: 100%;
+  padding: 2px 6px;
+  font: inherit;
+}
+
+.figure__table {
+  max-width: 22em;
+}
+
+.figure__table td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 日ごとの棒グラフ。左に目盛り、下に日付。棒は細く、先だけ丸める。 */
+.columns-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 180px auto;
+  column-gap: 8px;
+  padding-top: 8px;
+}
+
+.columns-chart__scale {
+  position: relative;
+  min-width: 3.4em;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.columns-chart__scale span {
+  position: absolute;
+  right: 0;
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.columns-chart__plot {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.columns-chart__plot:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 4px;
+}
+
+.columns-chart__line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.columns-chart__slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 1px;
+}
+
+.columns-chart__slot span {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: var(--chart);
+}
+
+.columns-chart__slot[data-active="true"] {
+  background: var(--chart-soft);
+}
+
+.columns-chart__tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  margin-inline: 6px;
+  padding: 4px 9px 5px;
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.columns-chart__tip b {
+  font-size: 14px;
+}
+
+.columns-chart__axis {
+  grid-column: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-top: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.columns-chart__axis span {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* 内訳の横棒。大きい順の表。 */
+.ranked {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ranked tbody,
+.ranked tr {
+  display: block;
+}
+
+.ranked tr {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 5px 0;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.ranked th {
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.ranked th small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.ranked td {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.ranked__bar {
+  display: block;
+  height: 12px;
+}
+
+.ranked__fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--chart);
+}
+
+.ranked tr[data-quiet] .ranked__fill {
+  background: var(--chart-quiet);
+}
+
+.ranked__value {
+  min-width: 6.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 開いて読む項目（推奨事項、非準拠）。 */
+.findings {
+  margin: 0;
+  padding: 0;
+  border-top: 1px dotted var(--rule-strong);
+  list-style: none;
+}
+
+.finding {
+  border-bottom: 1px dotted var(--rule-strong);
+}
+
+.finding summary {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  padding: 8px 4px 8px 22px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.finding summary::-webkit-details-marker {
+  display: none;
+}
+
+.finding summary::before {
+  content: "▸";
+  position: absolute;
+  left: 4px;
+  color: var(--accent);
+}
+
+.finding[open] summary::before {
+  content: "▾";
+}
+
+.finding summary:hover {
+  background: var(--paper-2);
+}
+
+.finding__title {
+  flex: 1 1 14em;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.finding__meta {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.finding__body {
+  padding: 2px 4px 16px 22px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.finding__body > * + * {
+  margin-top: 8px;
+}
+
+.finding__body h3,
+.finding__body h4 {
+  margin-top: 14px;
+  padding-bottom: 2px;
+  border-bottom: 1px dotted var(--rule);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.finding__steps {
+  padding-left: 1.7em;
+}
+
+.finding__more {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.finding__body a svg {
+  margin-left: 2px;
+  vertical-align: -2px;
+}
+
+/* 該当するリソース。 */
+.resources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.resources li {
+  padding: 2px 0;
+}
+
+.resources a {
+  font-family: var(--mono);
+}
+
+.resources__where {
+  margin-left: 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* ポリシーの割り当て 1 つ。 */
+.policy + .policy {
+  margin-top: 26px;
+}
+
+.policy__title {
+  font-family: var(--serif);
+  font-size: 16px;
+  letter-spacing: 0.03em;
+}
+
+.policy__title::before {
+  content: "■";
+  margin-right: 6px;
+  color: var(--accent);
+  font-size: 0.7em;
+  vertical-align: 0.15em;
+}
+
+.policy__about {
+  margin: 2px 0 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.policy__exempt {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--rule-strong);
+  background: var(--paper-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.policy code,
+.plain code {
+  padding: 0 4px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+/* 配賦の式。 */
+.formula {
+  padding: 10px 14px;
+  border: 1px dashed var(--rule-strong);
+  background: var(--paper-2);
+  font-family: var(--serif);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* ホームの札の中の、要約の数字。 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 6px 10px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dotted var(--rule-strong);
+}
+
+.stats dt {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 幅の狭い画面。 */
+@media (max-width: 600px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+
+  .tile {
+    padding: 8px 10px 10px;
+  }
+
+  .tile__value {
+    font-size: 21px;
+  }
+
+  /* 内訳は、名前の下に、棒と値を回す。 */
+  .ranked tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns-chart {
+    grid-template-rows: 150px auto;
+  }
+
+  .formula {
+    text-align: left;
+  }
+
+  .resources__where {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+/* 指で押す端末では、押すものを大きくする。 */
+@media (pointer: coarse) {
+  .segmented button {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+
+  .finding summary {
+    align-items: center;
+    min-height: 48px;
+  }
+
+  .figure__option select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .resources li {
+    padding: 0;
+  }
+
+  .resources a,
+  .policy__exempt a,
+  .tile__note a,
+  .plain th a,
+  .finding__body p > a {
+    display: inline-block;
+    padding-block: 11px;
+  }
+}

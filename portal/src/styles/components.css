@@ -1,0 +1,907 @@
+/* 画面で繰り返し使う部品。 */
+
+/* 記事。日付の札、朱の印のついた題、本文、右寄せの追記の順に並ぶ。 */
+.entry__stamp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+/* 日付の札。 */
+.entry__date {
+  display: inline-block;
+  padding: 1px 12px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.entry__title {
+  padding: 4px 0 8px 14px;
+  border-left: 7px solid var(--accent);
+  border-bottom: 1px dotted var(--rule-strong);
+  font-family: var(--serif);
+  font-size: 23px;
+  letter-spacing: 0.04em;
+}
+
+h2.entry__title {
+  font-size: 19px;
+}
+
+.entry__note {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.entry__body {
+  margin-top: 14px;
+}
+
+.entry__body > * + * {
+  margin-top: 12px;
+}
+
+/* 記事の追記。昔のブログの「投稿者 | 固定リンク | コメント」の位置。 */
+.entry__foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px dotted var(--rule-strong);
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.entry__foot > * + *::before {
+  content: "|";
+  margin: 0 9px;
+  color: var(--rule-strong);
+}
+
+/* 前後の記事へ。 */
+.pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  margin-top: 26px;
+  padding: 10px 12px;
+  border: 1px dotted var(--rule-strong);
+  background: var(--paper-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.pager__next {
+  text-align: right;
+}
+
+/* サブスクリプションなどの札。紙を 1 枚重ねたように見せる。 */
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  height: 100%;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--paper-2);
+}
+
+.card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card__title {
+  font-family: var(--serif);
+  font-size: 16.5px;
+  letter-spacing: 0.03em;
+}
+
+.card__title::before {
+  content: "■";
+  margin-right: 6px;
+  color: var(--accent);
+  font-size: 0.7em;
+  vertical-align: 0.15em;
+}
+
+.card__meta {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dotted var(--rule-strong);
+  font-size: 13px;
+}
+
+/* 状態や区分を示す札。色だけに頼らず、記号と文字を必ず入れる。 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: var(--neutral-soft);
+  color: var(--neutral);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.badge--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.badge--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.badge--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.badge--info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+/* ボタン。少し浮かせて、押すと沈む。 */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper-2);
+  box-shadow: 2px 2px 0 var(--rule);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:visited {
+  color: var(--ink);
+}
+
+.button:hover {
+  background: var(--mark);
+}
+
+.button:active {
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+
+.button--ghost {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+/* 取り返しのつかない操作。 */
+.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.button--danger:hover {
+  background: var(--danger-soft);
+}
+
+.button--icon {
+  padding: 6px;
+}
+
+.button:disabled {
+  box-shadow: none;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+/* 知らせ。状態の説明や、次にすることの案内に使う。 */
+.callout {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 12px 16px;
+  border: 1px dotted var(--rule-strong);
+  border-left: 5px solid var(--info);
+  background: var(--info-soft);
+}
+
+.callout--warn {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.callout--danger {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.callout__icon {
+  flex: none;
+  margin-top: 4px;
+  color: var(--info);
+}
+
+.callout--warn .callout__icon {
+  color: var(--warn);
+}
+
+.callout--danger .callout__icon {
+  color: var(--danger);
+}
+
+.callout__title {
+  font-weight: 700;
+}
+
+.callout__body {
+  font-size: 14px;
+}
+
+/* 読み込み中、0 件、失敗。どの画面でも同じ見た目にする。 */
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 34px 20px;
+  border: 1px dashed var(--rule-strong);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.state__icon {
+  color: var(--ink-3);
+}
+
+.state__title {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.state .button {
+  margin-top: 8px;
+}
+
+.loading {
+  display: grid;
+  gap: 12px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--paper-2) 25%, var(--rule) 37%, var(--paper-2) 63%);
+  background-size: 400% 100%;
+  animation: skeleton 1.4s ease infinite;
+}
+
+@keyframes skeleton {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* 入力欄。 */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: inset 1px 1px 0 var(--rule);
+}
+
+.field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  width: 15em;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.field__icon {
+  color: var(--ink-3);
+  flex: none;
+}
+
+/* 名前と値の組。 */
+.kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 14px;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+}
+
+.kv dt {
+  color: var(--ink-2);
+}
+
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 手順。番号の札と、題、説明。済んだものには印が付き、まだ進めないものは薄くなる。 */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 14px 2px;
+  border-bottom: 1px dotted var(--rule-strong);
+}
+
+.steps__number {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+}
+
+.steps__item[data-state="done"] .steps__number,
+.steps__item[data-state="waiting"] .steps__number {
+  border-color: var(--rule-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+
+.steps__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.steps__body {
+  grid-column: 2;
+  font-size: 14px;
+}
+
+.steps__body > * + * {
+  margin-top: 10px;
+}
+
+.steps__item[data-state="waiting"] > * {
+  color: var(--ink-3);
+}
+
+.steps__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 小さな表。 */
+.plain {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.plain th,
+.plain td {
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px dotted var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plain thead th {
+  border-bottom: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.plain tbody th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* 長い見出しの欄は、折り返す。 */
+.plain tbody th.plain__wrap {
+  white-space: normal;
+}
+
+/* 欄の中の長い名前（ログのテーブル名など）は、どこででも折り返す。スマホの幅を超えないように。 */
+.plain td code {
+  overflow-wrap: anywhere;
+}
+
+/* 進み具合。実行の題、棒、スタックごとの行。 */
+.progress,
+.progress + section {
+  margin-top: 22px;
+}
+
+.progress__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--rule-strong);
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.progress__meta {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.meter {
+  height: 8px;
+  margin-top: 10px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper-2);
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.4s;
+}
+
+.progress__steps {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.progress__steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 2px;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.progress__number {
+  color: var(--ink-3);
+  font-family: var(--serif);
+  text-align: center;
+}
+
+.progress__id {
+  margin-left: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.progress__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.progress__phase {
+  color: var(--ink-2);
+}
+
+/* 動いている行に、印を付ける。まだ順番の来ていない行と、実行されなかった行は、薄くする。 */
+.progress__steps li[data-state="running"] {
+  background: var(--info-soft);
+  box-shadow: inset 3px 0 0 var(--info);
+}
+
+.progress__steps li[data-state="queued"] .progress__name,
+.progress__steps li[data-state="skipped"] .progress__name {
+  color: var(--ink-3);
+}
+
+.progress .callout {
+  margin-top: 12px;
+}
+
+/* 確かめの窓。 */
+.dialog {
+  width: min(92vw, 560px);
+  margin: auto;
+  padding: 18px 20px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+
+.dialog::backdrop {
+  background: rgb(10 14 22 / 55%);
+}
+
+.dialog__title {
+  padding-bottom: 6px;
+  border-bottom: 3px double var(--rule-strong);
+  font-family: var(--serif);
+  font-size: 18px;
+}
+
+.dialog__body {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.dialog__body > :not(:first-child) {
+  margin-top: 10px;
+}
+
+.dialog__field {
+  display: block;
+  font-weight: 700;
+}
+
+.dialog__field .field {
+  display: flex;
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+.dialog__error {
+  margin-top: 12px;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.dialog__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+/* 題名と日付の並び。 */
+.linklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linklist li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  padding: 7px 2px 7px 16px;
+  border-bottom: 1px dotted var(--rule);
+  position: relative;
+}
+
+.linklist li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 1.2em;
+  width: 5px;
+  height: 5px;
+  background: var(--rule-strong);
+}
+
+.linklist__meta {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.linklist__snippet {
+  flex-basis: 100%;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ホームのお知らせ。サブスクリプションごとに、見出しと項目の並び。 */
+.notice + .notice {
+  margin-top: 18px;
+}
+
+.notice__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.notice__count {
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.notice__more {
+  margin: 6px 0 0 16px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* 管理の画面の、試しのメール。宛先の欄と、送るボタンを並べる（狭い画面では、折り返す）。 */
+.test-mail {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 18px 0;
+}
+
+.test-mail > h3,
+.test-mail > p {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+
+.test-mail__field {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 18em;
+  max-width: 28em;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 同じ画面の中の切り替え（構成図の切り口、サブスクリプションの内容）。インデックスカードの耳。 */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 12px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.tabs a {
+  margin-bottom: -1px;
+  padding: 5px 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px 2px 0 0;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  background: var(--mark);
+}
+
+.tabs a[aria-current="page"] {
+  border-top: 3px solid var(--accent);
+  border-bottom-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 記事と記事、記事と知らせの間。 */
+.entry + .entry,
+.entry + .callout,
+.callout + .entry {
+  margin-top: 34px;
+}
+
+/* 幅の狭い画面。 */
+@media (max-width: 600px) {
+  /* 耳は、幅いっぱいに広げる。文字の多い耳ほど、広くする（耳の中では折り返さない）。
+     耳が 1 行に収まらないときは、2 行目に送る。 */
+  .tabs {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .tabs a {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* 手順の説明は、番号の下まで、幅いっぱいに使う。 */
+  .steps__body {
+    grid-column: 1 / -1;
+  }
+
+  /* 進み具合の行は、名前の下に、状態を回す。 */
+  .progress__steps li {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+
+  .progress__state {
+    grid-column: 2;
+  }
+
+  .progress__id {
+    display: block;
+    margin-left: 0;
+  }
+
+  /* 表（stack）は、行を 1 枚の札にする。1 つ目の欄が札の題で、残りの欄は、見出しを前に付けて縦に並べる。
+     文書の表の決まり（.prose td など）より強くするため、要素名を重ねて書いている。 */
+  table.stack,
+  table.stack tbody,
+  table.stack tbody tr,
+  table.stack tbody tr > * {
+    display: block;
+  }
+
+  table.stack thead {
+    display: none;
+  }
+
+  table.stack tbody tr {
+    margin-bottom: 10px;
+    padding: 8px 12px 10px;
+    border: 1px solid var(--rule-strong);
+    background: var(--paper);
+    box-shadow: 2px 2px 0 var(--rule);
+  }
+
+  table.stack tbody tr > * {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  /* 札の中では、数の欄も、ほかの欄と同じく左に寄せる。 */
+  table.stack tbody tr > .num {
+    text-align: left;
+  }
+
+  table.stack tbody tr > :first-child {
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px dotted var(--rule-strong);
+    font-weight: 700;
+  }
+
+  table.stack tbody tr > :not(:first-child) {
+    margin-top: 5px;
+  }
+
+  table.stack tbody tr > :not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-3);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  /* 中身のない欄は、見出しごと出さない。 */
+  table.stack tbody tr > :empty {
+    display: none;
+  }
+}
+
+/* 指で押す端末では、押すものを大きくする（目安は 44px）。文の中のリンクは、そのまま。 */
+@media (pointer: coarse) {
+  .button {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+
+  .tabs a {
+    padding-block: 10px;
+  }
+
+  .button--icon {
+    min-width: 44px;
+  }
+
+  .linklist li {
+    padding-block: 0;
+  }
+
+  .linklist a,
+  .card__foot a,
+  .entry__foot a,
+  .notice__more a,
+  .pager a {
+    display: inline-block;
+    padding-block: 11px;
+  }
+
+  .linklist li::before {
+    top: 1.55em;
+  }
+
+  /* 入力欄の文字が 16px より小さいと、iOS は、入力のときに画面を拡大してしまう。 */
+  .field {
+    min-height: 44px;
+  }
+
+  .field input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+
+/* 基盤を消すと一緒に消える、利用者のリソース（削除の確認）。 */
+.placed {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.placed li + li {
+  margin-top: 4px;
+}
+
+.placed__where {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}

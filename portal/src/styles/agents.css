@@ -1,0 +1,243 @@
+/* 相談の画面。質問と回答の並び、答えを待つ間、使える量、推奨の構成。 */
+
+/* 質問と回答。質問は引用の箱、回答は左に藍の線を引いた本文。 */
+.chat {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat__turn {
+  display: grid;
+  gap: 12px;
+}
+
+.chat__turn + .chat__turn {
+  padding-top: 20px;
+  border-top: 1px dotted var(--rule-strong);
+}
+
+.chat__who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.chat__answer {
+  padding-left: 14px;
+  border-left: 3px solid var(--banner);
+}
+
+.chat__answer:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.chat__text {
+  line-height: 1.8;
+}
+
+.chat__meta {
+  margin-top: 10px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.chat__meta svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.chat__feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+
+.chat__feedback .chat__meta {
+  margin-top: 0;
+}
+
+.chat__feedback .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--mark);
+  color: var(--ink);
+}
+
+/* 続けて聞く欄。回答の並びと、区切る。 */
+.chat__follow {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 3px double var(--rule-strong);
+}
+
+/* 答えを待つ間。輪を回す（動きを減らす設定では、止まる）。 */
+.chat__waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--rule-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.chat__waiting svg {
+  flex: none;
+  animation: chat-turn 1.2s linear infinite;
+}
+
+@keyframes chat-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 使える量。枠ごとに、名前、棒、割合と戻る時刻。 */
+.usage {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  font-size: 13.5px;
+}
+
+.usage__title {
+  margin: 0 8px 4px 0;
+  font-weight: 700;
+}
+
+.usage--free .usage__title {
+  display: inline;
+}
+
+.usage__windows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage__windows li {
+  display: grid;
+  grid-template-columns: 9em minmax(6em, 14em) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.usage__windows .meter {
+  margin-top: 0;
+  background: var(--paper);
+}
+
+.usage__windows [data-tone="warn"] .meter span {
+  background: var(--warn);
+}
+
+.usage__windows [data-tone="danger"] .meter span {
+  background: var(--danger);
+}
+
+.usage__text {
+  color: var(--ink-2);
+}
+
+.usage .callout {
+  margin-top: 10px;
+}
+
+/* 推奨の構成。回答の中の、1 枚の札。 */
+.proposal {
+  margin-top: 16px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--rule);
+}
+
+.proposal > * + * {
+  margin-top: 10px;
+}
+
+.proposal h4 {
+  margin-top: 16px;
+  font-size: 14.5px;
+}
+
+.proposal ul {
+  margin-bottom: 0;
+  padding-left: 1.3em;
+}
+
+.proposal__title {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px dotted var(--rule-strong);
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.proposal__facts {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 6px 12px;
+  margin-bottom: 0;
+  font-size: 14px;
+}
+
+.proposal__facts dt {
+  color: var(--ink-3);
+}
+
+.proposal__facts dd {
+  margin: 0;
+}
+
+.proposal__why {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* 幅の狭い画面。使える量と、推奨の構成の項目は、名前の下に中身を回す。 */
+@media (max-width: 600px) {
+  .chat__answer {
+    padding-left: 10px;
+  }
+
+  .usage__windows li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .proposal {
+    padding-inline: 12px;
+  }
+
+  .proposal__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .proposal__facts dd + dt {
+    margin-top: 8px;
+  }
+}
+
+/* 指で押す端末。回答と推奨の構成の中の、リンクだけの行を、押しやすくする。 */
+@media (pointer: coarse) {
+  .chat__text li > a:only-child,
+  .proposal li > a:only-child {
+    display: inline-block;
+    padding-block: 11px;
+  }
+}

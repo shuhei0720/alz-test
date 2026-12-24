@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/library_metadata.json",
+  "name": "alz-platform",
+  "display_name": "この基盤のライブラリ",
+  "description": "ALZ ライブラリの上に重ねる、この基盤だけの定義。使う ALZ ライブラリと AMBA（Azure Monitor Baseline Alerts）のライブラリの版は、dependencies で固定する。",
+  "path": "lib",
+  "dependencies": [
+    {
+      "path": "platform/alz",
+      "ref": "2026.12.1"
+    },
+    {
+      "path": "platform/amba",
+      "ref": "2026.10.0"
+    }
+  ]
+}

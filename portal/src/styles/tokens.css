@@ -1,0 +1,107 @@
+/* 色、文字、余白の決まり。画面の部品は、ここの値だけを使う。
+   見た目は、2000 年代の個人ブログ。方眼紙の上に生成りの紙、藍の帯、朱の印、点線の区切り。 */
+:root {
+  color-scheme: light dark;
+
+  /* 紙の外（方眼紙）と、紙 */
+  --bg: #e9e3d2;
+  --bg-line: rgb(110 90 50 / 9%);
+  --paper: #fffdf6;
+  --paper-2: #f5efdf;
+  --shadow: rgb(70 55 25 / 16%);
+
+  /* 区切り。細い点線と、少し濃い線 */
+  --rule: #cdc2a8;
+  --rule-strong: #a3957a;
+
+  /* 文字 */
+  --ink: #33291f;
+  --ink-2: #5d5142;
+  --ink-3: #776a57;
+
+  /* 題字の帯 */
+  --banner: #2f4a66;
+  --banner-line: rgb(255 255 255 / 5%);
+  --banner-ink: #fffdf6;
+  --banner-ink-2: #cfdbe8;
+
+  /* リンク。読んだものは色を変える */
+  --link: #1d5591;
+  --link-visited: #6a4690;
+  --mark: #fff0a8;
+
+  /* 朱。見出しの印、日付の札、いまいる場所 */
+  --accent: #a53b2a;
+  --accent-contrast: #fffdf6;
+
+  --ok: #2c6b3f;
+  --ok-soft: #e4f1e2;
+  --warn: #7d5400;
+  --warn-soft: #fbeec4;
+  --danger: #a12d22;
+  --danger-soft: #f9e2dc;
+  --info: #1d5591;
+  --info-soft: #e2ecf6;
+  --neutral: #5d5142;
+  --neutral-soft: #ece5d3;
+
+  /* グラフの棒。1 色（藍）。まとめた行（その他）は、色を抑える */
+  --chart: #2f4a66;
+  --chart-soft: #dde6ef;
+  --chart-quiet: #a3957a;
+
+  --font:
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
+    system-ui, sans-serif;
+  --serif:
+    "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Noto Serif CJK JP",
+    "IPAexMincho", "IPAMincho", serif;
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Menlo", "Consolas", monospace;
+
+  --site: 1100px;
+  --side: 250px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14120e;
+    --bg-line: rgb(255 240 200 / 4%);
+    --paper: #1e1b16;
+    --paper-2: #27231c;
+    --shadow: rgb(0 0 0 / 55%);
+
+    --rule: #3d372c;
+    --rule-strong: #5f5545;
+
+    --ink: #ebe4d4;
+    --ink-2: #b8ad98;
+    --ink-3: #978c79;
+
+    --banner: #1c2c3d;
+    --banner-line: rgb(255 255 255 / 3%);
+    --banner-ink: #f1eadb;
+    --banner-ink-2: #a9bccf;
+
+    --link: #8fbaea;
+    --link-visited: #bda0dc;
+    --mark: #5a4a10;
+
+    --accent: #e27a66;
+    --accent-contrast: #1e1b16;
+
+    --ok: #7fcf96;
+    --ok-soft: #1c2e20;
+    --warn: #e9c46a;
+    --warn-soft: #33290f;
+    --danger: #f2978a;
+    --danger-soft: #3a1b17;
+    --info: #8fbaea;
+    --info-soft: #1a2a3c;
+    --neutral: #b8ad98;
+    --neutral-soft: #2b261e;
+
+    --chart: #8fbaea;
+    --chart-soft: #233447;
+    --chart-quiet: #6f6555;
+  }
+}

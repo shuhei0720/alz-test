@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/archetype_definition.json",
+  "name": "root_custom",
+  "policy_assignments": [
+    "Deploy-Diag-LogsAudit"
+  ],
+  "policy_definitions": [
+    "Audit-Tag-DeployedBy",
+    "Deny-Spoke-Private-DNS-Zones",
+    "Deny-VNet-Without-Ipam",
+    "Deploy-Private-DNS-Zone-Hub-Link"
+  ],
+  "policy_set_definitions": [],
+  "role_definitions": []
+}

@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "platform.schema.json",
+  "title": "基盤設定",
+  "description": "基盤全体の入力のうち、種まきで決めるもの。config/platform.yaml に置く。変えたら、種まき（uv run alzkit seed apply）をやり直す。運用で変える設定（リージョン、予算、通知先、共通タグ、アドレスの予約）は config/settings.yaml に置く。",
+  "x-en": {
+    "title": "Platform settings (seeding)",
+    "description": "The input for the whole platform that is decided at seeding. Kept in config/platform.yaml. After a change, run seeding again (uv run alzkit seed apply). Settings changed in operations (regions, budgets, contacts, common tags, address reservations) are kept in config/settings.yaml."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "root_id",
+    "root_display_name",
+    "tenant_id",
+    "subscriptions",
+    "control_plane",
+    "github"
+  ],
+  "properties": {
+    "root_id": {
+      "title": "ルート ID",
+      "description": "最上位の管理グループ ID。管理グループ ID とリソース名の接頭辞になる。デプロイ後は変更できない。",
+      "x-en": {
+        "title": "Root ID",
+        "description": "ID of the top-level management group. Used as the prefix of management group IDs and resource names. Cannot be changed after deployment."
+      },
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,9}$"
+    },
+    "root_display_name": {
+      "title": "最上位の管理グループの表示名",
+      "x-en": {
+        "title": "Display name of the top-level management group"
+      },
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 90
+    },
+    "tenant_id": {
+      "title": "テナント ID",
+      "x-en": {
+        "title": "Tenant ID"
+      },
+      "$ref": "#/$defs/guid"
+    },
+    "subscriptions": {
+      "title": "基盤のサブスクリプション",
+      "x-en": {
+        "title": "Platform subscriptions"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["management", "connectivity", "security"],
+      "properties": {
+        "management": { "title": "管理用", "x-en": { "title": "Management" }, "$ref": "#/$defs/guid" },
+        "connectivity": { "title": "接続用", "x-en": { "title": "Connectivity" }, "$ref": "#/$defs/guid" },
+        "identity": {
+          "title": "ID 用",
+          "description": "ドメインコントローラーなど、ID の基盤を置く。置くものがなければ省略できる。",
+          "x-en": {
+            "title": "Identity",
+            "description": "Holds identity infrastructure such as domain controllers. Can be omitted if there is nothing to put there."
+          },
+          "$ref": "#/$defs/guid"
+        },
+        "security": { "title": "セキュリティ用", "x-en": { "title": "Security" }, "$ref": "#/$defs/guid" }
+      }
+    },
+    "control_plane": {
+      "title": "常設部分",
+      "description": "基盤を削除しても残す部分（ポータル、state、CI 用の ID）の置き場所。",
+      "x-en": {
+        "title": "Always-on part",
+        "description": "Where the parts that stay when the platform is destroyed (portal, state, CI identities) are kept."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscription_id"],
+      "properties": {
+        "subscription_id": {
+          "title": "常設部分用のサブスクリプション",
+          "description": "管理グループ階層の外に置く。基盤のサブスクリプションとは別にする。",
+          "x-en": {
+            "title": "Subscription for the always-on part",
+            "description": "Kept outside the management group hierarchy. Must be separate from the platform subscriptions."
+          },
+          "$ref": "#/$defs/guid"
+        }
+      }
+    },
+    "user_domain": {
+      "title": "利用者のアカウントのドメイン",
+      "description": "ポータルの申請（アカウントの作成）で作るアカウントの、サインインの名前の @ のあと。テナントの確認済みのドメイン（<テナント>.onmicrosoft.com か、足した独自のドメイン）。省略すると、アカウントの作成の申請は出せない。変えても、種まきは要らない。",
+      "x-en": {
+        "title": "Domain of user accounts",
+        "description": "The part after @ in the sign-in names of accounts created by portal requests (account creation). A verified domain of the tenant (<tenant>.onmicrosoft.com or a custom domain you added). If omitted, account creation cannot be requested. Changing it does not need seeding."
+      },
+      "type": "string",
+      "pattern": "^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+    },
+    "new_subscriptions": {
+      "title": "サブスクリプションの新規作成",
+      "description": "払い出しで、サブスクリプションを新しく作れるようにするか。請求先の ID は公開しないので、ここには書かない。初期設定の画面で選ぶと、Azure に控える（コマンドなら uv run alzkit seed apply --billing-scope <ID>）。省略すると、既存のサブスクリプションだけを使う。",
+      "x-en": {
+        "title": "New subscriptions",
+        "description": "Whether vending can create new subscriptions. The billing scope ID must not be public, so do not write it here. Choose it in the initial setup screens and it is kept in Azure (on the command line: uv run alzkit seed apply --billing-scope <ID>). If omitted, only existing subscriptions are used."
+      },
+      "type": "boolean",
+      "default": false
+    },
+    "github": {
+      "title": "このリポジトリ",
+      "description": "CI 用の ID が信頼する GitHub Actions の発行元。名前と ID の両方がトークンの subject に入る。",
+      "x-en": {
+        "title": "This repository",
+        "description": "The repository whose GitHub Actions the CI identities trust. Both the names and the IDs are part of the token subject."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "owner_id", "repository", "repository_id"],
+      "properties": {
+        "owner": {
+          "title": "所有者（ユーザーまたは組織）",
+          "x-en": {
+            "title": "Owner (user or organization)"
+          },
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
+        },
+        "owner_id": {
+          "title": "所有者の ID",
+          "x-en": {
+            "title": "Owner ID"
+          },
+          "type": "integer",
+          "minimum": 1
+        },
+        "repository": {
+          "title": "リポジトリ名",
+          "x-en": {
+            "title": "Repository name"
+          },
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,100}$"
+        },
+        "repository_id": {
+          "title": "リポジトリの ID",
+          "x-en": {
+            "title": "Repository ID"
+          },
+          "type": "integer",
+          "minimum": 1
+        },
+        "owner_type": {
+          "title": "所有者の種類",
+          "description": "個人のリポジトリなら User、組織のリポジトリなら Organization。ポータルが GitHub App を作る場所が変わる。",
+          "x-en": {
+            "title": "Owner type",
+            "description": "User for a personal repository, Organization for an organization repository. Determines where the portal creates its GitHub App."
+          },
+          "enum": ["User", "Organization"],
+          "default": "User"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    }
+  }
+}

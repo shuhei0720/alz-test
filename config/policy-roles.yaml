@@ -1,0 +1,94 @@
+# ポリシーのマネージド ID に割り当ててよいロール。
+#
+# ポリシー（DeployIfNotExists、Modify）は、マネージド ID の権限で修復を行う。
+# governance の ID は、ここにあるロールだけを、サービスプリンシパルにだけ割り当てられる
+# （stacks/bootstrap がロール割り当ての条件にする）。
+#
+# ALZ ライブラリを更新して新しいロールが必要になると、policy スタックの plan の検査が失敗する。
+# そのときは、必要性を確かめたうえで、ここに 1 行足す PR を出す。
+# User Access Administrator は、ALZ のポリシー（セキュリティ基準の監視、監視エージェントの配布）が使う。
+# Owner は、一覧に入れない（使う割り当てを、この基盤は外している）。
+# Monitoring Reader は、ポリシーではなく、AMBA のログ検索のアラートが使う ID に割り当てる
+# （modules/policy/amba.tf）。
+# IPAM Pool User は、VNet を DDoS 保護プランに関連付ける修復が、IPAM のプールから範囲を受けた VNet を
+# 書き戻すのに使う（modules/policy/main.tf の ddos_join_role_assignments。ライブラリは出さない）。
+# Managed Identity Operator と Monitoring Contributor は、仮想マシンに監視エージェントの ID を付け、変更履歴の
+# ルールに関連付ける修復にも使う（同じファイルの vm_agent_role_assignments。対象は、その ID とルールだけ）。
+
+roles:
+  - id: 312a565d-c81f-4fd8-895a-4e21e48d571c
+    name: API Management Service Contributor
+  - id: cd570a14-e51a-42ad-bac8-bafd67325302
+    name: Azure Connected Machine Resource Administrator
+  - id: f526a384-b230-433a-b45c-95f59c4a2dec
+    name: Azure Event Hubs Data Owner
+  - id: ed7f3fbd-7b88-4dd4-9017-9adb7ce333f8
+    name: Azure Kubernetes Service Contributor Role
+  - id: 18ed5180-3e48-46fd-8541-4ea054d57064
+    name: Azure Kubernetes Service Policy Add-on Deployment
+  - id: 090c5cfd-751d-490a-894a-3ce6f1109419
+    name: Azure Service Bus Data Owner
+  - id: 5e467623-bb1f-42f4-a55d-6e525e11384b
+    name: Backup Contributor
+  - id: 25fbc0a9-bd7c-42a3-aa1a-3b75d497ee68
+    name: Cognitive Services Contributor
+  - id: a001fd3d-188f-4b5d-821b-7da978bf7442
+    name: Cognitive Services OpenAI Contributor
+  - id: b24988ac-6180-42a0-ab88-20f7382dd24c
+    name: Contributor
+  - id: 673868aa-7521-48a0-acc6-0f60742d39f5
+    name: Data Factory Contributor
+  - id: e307426c-f9b6-4e81-87de-d99efb3c32bc
+    name: Desktop Virtualization Host Pool Contributor
+  - id: 21efdde3-836f-432b-bf3d-3e8e734d4b2b
+    name: Desktop Virtualization Workspace Contributor
+  - id: 5bd9cd88-fe45-4216-938b-f97437e15450
+    name: DocumentDB Account Contributor
+  - id: 1e241071-0855-49ea-94dc-649edcd759de
+    name: EventGrid Contributor
+  - id: 088ab73d-1256-47ae-bea9-9de8e7131f31
+    name: Guest Configuration Resource Contributor
+  - id: 7b3e853f-ad5d-4fb5-a7b8-56a3581c7037
+    name: IPAM Pool User
+  - id: f25e0fa2-a7c8-4377-a976-54943a77a395
+    name: Key Vault Contributor
+  - id: 92aaf0da-9dab-42b6-94a3-d43ce8d16293
+    name: Log Analytics Contributor
+  - id: 18500a29-7fe2-46b2-a342-b16a415e101d
+    name: Managed HSM contributor
+  - id: e40ec5ca-96e0-45a2-b4ff-59039f2c2b59
+    name: Managed Identity Contributor
+  - id: f1a07417-d97a-45cb-824c-7a7467783830
+    name: Managed Identity Operator
+  - id: 749f88d5-cbae-40b8-bcfc-e573ddc772fa
+    name: Monitoring Contributor
+  - id: 47be4a87-7950-4631-9daf-b664a405f074
+    name: Monitoring Policy Contributor
+  - id: 43d0d8ad-25c7-4714-9337-8ba259a9fe05
+    name: Monitoring Reader
+  - id: 4d97b98b-1d4f-4787-a291-c67834d212e7
+    name: Network Contributor
+  - id: b12aa53e-6015-4669-85d0-8515ebb3ae7f
+    name: Private DNS Zone Contributor
+  - id: acdd72a7-3385-48ef-bd42-f606fba81ae7
+    name: Reader
+  - id: 9b7fa17d-e63e-47b0-bb0a-15c516ac86ec
+    name: SQL DB Contributor
+  - id: 4939a1f6-9ae0-4e48-a1e0-f2cbe897382d
+    name: SQL Managed Instance Contributor
+  - id: 056cd41c-7e88-42e1-933e-88ba6a50c9c3
+    name: SQL Security Manager
+  - id: 6d8ee4ec-f05a-4a1d-8b00-a9b17e38b437
+    name: SQL Server Contributor
+  - id: 7ca78c08-252a-4471-8644-bb5ff32d4ba0
+    name: Search Service Contributor
+  - id: fb1c8493-542b-48eb-b624-b4c8fea62acd
+    name: Security Admin
+  - id: 17d1049b-9a84-46fb-8f53-869881c3d3ab
+    name: Storage Account Contributor
+  - id: 18d7d88d-d35e-4fb5-a5c3-7773c20a72d9
+    name: User Access Administrator
+  - id: 9980e02c-c2be-4d73-94e8-173b1dc7cf3c
+    name: Virtual Machine Contributor
+  - id: de139f84-1756-47ae-9be6-808fbbe84772
+    name: Website Contributor

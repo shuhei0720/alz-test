@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "policy.schema.json",
+  "title": "ポリシーの設定",
+  "description": "config/policy.yaml に置く。ALZ ライブラリと lib/ で決まる割り当てを、基盤の設定に合わせて調整する。",
+  "x-en": {
+    "title": "Policy settings",
+    "description": "Kept in config/policy.yaml. Adjusts the assignments defined by the ALZ library and lib/ to the platform configuration."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "removed_assignments",
+    "gated_assignments"
+  ],
+  "properties": {
+    "removed_assignments": {
+      "title": "割り当てないポリシー",
+      "description": "ALZ ライブラリにはあるが、この基盤では使わないもの。",
+      "x-en": {
+        "title": "Policies not assigned",
+        "description": "Policies that are in the ALZ library but not used on this platform."
+      },
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "assignments"
+        ],
+        "properties": {
+          "reason": {
+            "title": "割り当てない理由",
+            "x-en": {
+              "title": "Reason for not assigning"
+            },
+            "type": "string",
+            "minLength": 1
+          },
+          "assignments": {
+            "title": "割り当ての名前",
+            "x-en": {
+              "title": "Assignment names"
+            },
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,24}$"
+            }
+          }
+        }
+      }
+    },
+    "gated_assignments": {
+      "title": "切り替え項目が有効なときだけ割り当てるポリシー",
+      "x-en": {
+        "title": "Policies assigned only when a toggle is enabled"
+      },
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "toggle",
+          "reason",
+          "assignments"
+        ],
+        "properties": {
+          "toggle": {
+            "title": "切り替え項目",
+            "description": "config/profiles/*.yaml の toggles のキー。",
+            "x-en": {
+              "title": "Toggle",
+              "description": "A key of toggles in config/profiles/*.yaml."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "equals": {
+            "title": "割り当てる値",
+            "description": "項目がこの値のときだけ割り当てる。省略時は、項目が true のときに割り当てる。",
+            "x-en": {
+              "title": "Value for assignment",
+              "description": "Assigned only when the toggle has this value. If omitted, assigned when the toggle is true."
+            },
+            "type": [
+              "string",
+              "boolean"
+            ]
+          },
+          "reason": {
+            "title": "切り替え項目に合わせる理由",
+            "x-en": {
+              "title": "Reason for tying it to the toggle"
+            },
+            "type": "string",
+            "minLength": 1
+          },
+          "assignments": {
+            "title": "割り当ての名前",
+            "x-en": {
+              "title": "Assignment names"
+            },
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,24}$"
+            }
+          }
+        }
+      }
+    },
+    "benchmark_exemptions": {
+      "title": "MCSB から基盤全体で除外するポリシー",
+      "description": "最上位の管理グループに割り当てた Microsoft Cloud Security Benchmark（v1 と v2）から、除外するポリシー。ALZ の割り当てと同じポリシーは、書かなくても自動で除外する。基盤の設計で決めたものをここに書く。運用で足すもの（ポータルの「基盤全体の適用除外」）は、config/settings.yaml の benchmark_exemptions に書く。",
+      "x-en": {
+        "title": "MCSB policies exempted for the whole platform",
+        "description": "Policies exempted from the Microsoft Cloud Security Benchmark (v1 and v2) assigned to the top-level management group. Policies that are the same as ALZ assignments are exempted automatically without being written. Write here the ones decided in the platform design. Ones added in operations (platform-wide exemptions in the portal) go in benchmark_exemptions in config/settings.yaml."
+      },
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/benchmark_exemption",
+        "properties": {
+          "toggle": {
+            "title": "切り替え項目",
+            "description": "書いたときは、この項目が equals の値のときだけ除外する。",
+            "x-en": {
+              "title": "Toggle",
+              "description": "If written, the exemption applies only when this toggle has the value of equals."
+            },
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "equals": {
+            "title": "除外する値",
+            "description": "toggle の値がこれのときだけ除外する。省略時は、項目が true のとき。",
+            "x-en": {
+              "title": "Value for exemption",
+              "description": "Exempted only when the value of toggle is this. If omitted, when the toggle is true."
+            },
+            "type": [
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "dependentRequired": {
+          "equals": [
+            "toggle"
+          ]
+        },
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "benchmark_exemption": {
+      "type": "object",
+      "required": [
+        "name",
+        "category",
+        "reason",
+        "policies"
+      ],
+      "properties": {
+        "name": {
+          "title": "名前",
+          "description": "Azure の適用除外の名前（後ろに -v1、-v2 を付ける）。alz-overlap は、自動で除外するものの名前なので使えない。",
+          "x-en": {
+            "title": "Name",
+            "description": "Name of the exemption in Azure (-v1 and -v2 are appended). alz-overlap cannot be used, because it is the name of the automatic exemption."
+          },
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,48}[a-z0-9]$",
+          "not": {
+            "const": "alz-overlap"
+          }
+        },
+        "category": {
+          "title": "区分",
+          "description": "waiver: 承知のうえで受け入れる / mitigated: 別の方法で満たしている。",
+          "x-en": {
+            "title": "Category",
+            "description": "waiver: knowingly accepted / mitigated: met in another way."
+          },
+          "enum": [
+            "waiver",
+            "mitigated"
+          ]
+        },
+        "reason": {
+          "title": "理由",
+          "x-en": {
+            "title": "Reason"
+          },
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "policies": {
+          "title": "ポリシーの定義の名前（GUID）",
+          "x-en": {
+            "title": "Policy definition names (GUIDs)"
+          },
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "management_groups": {
+          "title": "除外する管理グループ",
+          "description": "config/management-groups.yaml の名前。省略時は、最上位の管理グループ（基盤全体）。",
+          "x-en": {
+            "title": "Management groups to exempt",
+            "description": "Names from config/management-groups.yaml. If omitted, the top-level management group (the whole platform)."
+          },
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        }
+      }
+    }
+  }
+}

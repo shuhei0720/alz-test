@@ -1,0 +1,11 @@
+# actionlint の設定。
+#
+# 同じリポジトリのアクションと再利用ワークフローは、`$/` で参照する（GitHub が推奨する書き方。
+# 実行中のコミットのものを使うので、作業ディレクトリの中身に左右されない）。
+# actionlint 1.7.12 はこの書き方をまだ知らないので、その指摘だけを無視する。
+# actionlint が対応したら、この設定を消す。
+paths:
+  .github/workflows/**/*.yaml:
+    ignore:
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
+      - 'specifying action "\$/.+" in invalid format because ref is missing'

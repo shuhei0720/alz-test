@@ -1,0 +1,123 @@
+# 静的検査と単体テスト。Azure には接続せず、資格情報も使わない。
+# 手元でも同じコマンドで実行できる（README の「検査とテスト」）。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read # リポジトリを読むだけ
+
+concurrency:
+  # 同じ PR・ブランチの古い実行は取り消す。state に触れないので、途中で止めてよい。
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    # 単体テストだけで 14 分ほどかかる（2026-12-21 の main で 15 分の上限に当たった）。
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # 下の検査が、main との差分を見る
+
+      # ポータル（GitHub App）が関わった変更は、払い出しの定義（config/landing-zones/）、
+      # チームの定義（config/teams/）、運用で変える設定（config/settings.yaml）だけに限る。
+      # ポータルが乗っ取られても、コードや権限の定義、信頼するリポジトリ（config/platform.yaml）を
+      # main に入れられないようにする（docs/adr/ADR-0009-portal-requests-become-pull-requests.md）。
+      # 変更の側から書き換えられないように、リポジトリのコードを動かす前に、ここに直接書く。
+      # Dependabot のほかの App は、ポータルと同じに扱う。
+      - name: Limit what the portal may change
+        if: github.ref != 'refs/heads/main'
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          apps=()
+          for who in "$AUTHOR" "$ACTOR" "$TRIGGERING_ACTOR"; do
+            case "$who" in
+              'dependabot[bot]') ;;
+              *'[bot]') apps+=("$who") ;;
+            esac
+          done
+          if [ "${#apps[@]}" -eq 0 ]; then exit 0; fi
+          changed="$(git diff --name-only --no-renames origin/main...HEAD)"
+          outside="$(grep -v -e '^config/landing-zones/' -e '^config/teams/' -e '^config/settings\.yaml$' <<< "$changed" || true)"
+          if [ -n "$outside" ]; then
+            echo "::error::${apps[0]} が、払い出しとチームの定義（config/landing-zones/、config/teams/）と config/settings.yaml のほかを変えています。"
+            echo "$outside"
+            exit 1
+          fi
+
+      - name: Set up tools
+        uses: $/.github/actions/setup
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+          # tflint_linux_amd64.zip の SHA-256（リリースの checksums.txt の値）
+          checksums: 22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e
+
+      - name: Python format
+        run: uv run ruff format --check .
+
+      - name: Python lint
+        run: uv run ruff check .
+
+      - name: Validate config
+        run: uv run alzkit validate --strict
+
+      - name: Validate documents
+        run: uv run alzkit docs check
+
+      - name: Unit tests
+        run: uv run pytest
+
+      # 写したリポジトリでも、設定（プロファイルなど）を変えた後でも、検査が通ること（ADR-0007）。
+      # 設定を変える PR が、ここで落ちてマージできなくなるのを防ぐ。
+      - name: Unit tests with the settings of another repository
+        run: |
+          trap 'git checkout -- config lib && git clean -fdq config lib' EXIT
+          uv run python tests/another_repository.py
+          uv run alzkit validate --strict
+          uv run alzkit docs check
+          uv run pytest
+
+      # plan の検査と実環境テストは、ここでは実行しない（plan も Azure の資格情報もない）。
+      # 読み込めることだけを確認する。すべてスキップになる。
+      - name: Collect plan checks
+        run: uv run pytest tests/plan
+
+      - name: Collect live specs
+        run: uv run pytest tests/spec
+
+      - name: Terraform checks
+        run: uv run alzkit terraform check
+
+      # 見本のアプリ（samples/）の Bicep が、警告なしで組み立てられること。
+      - name: Sample checks
+        run: |
+          for file in samples/*/main.bicep; do
+            az bicep build --file "$file" --stdout > /dev/null 2> "$RUNNER_TEMP/bicep.log"
+            cat "$RUNNER_TEMP/bicep.log"
+            if [ -s "$RUNNER_TEMP/bicep.log" ]; then exit 1; fi
+          done
+
+      - name: Workflow lint
+        run: uv run actionlint
+
+      - name: Workflow security audit
+        run: uv run zizmor --pedantic .
+        env:
+          GH_TOKEN: ${{ github.token }} # 固定したコミットが本物かを GitHub に問い合わせる

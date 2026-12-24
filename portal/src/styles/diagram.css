@@ -1,0 +1,455 @@
+/* 構成図。入れ子の箱で描く。箱は、幅に合わせて折り返す（幅の狭い画面では、縦に積まれる）。 */
+
+/* 探す欄と、見せ方のボタン。 */
+.dg-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.dg-tools__search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.dg-tools__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.dg-tools__zoom {
+  min-width: 4em;
+  padding-inline: 6px;
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+/* 状態ごとの数。押すと、その状態だけを目立たせる。凡例を兼ねる。 */
+.dg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.dg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 9px;
+  border: 1px solid var(--state, var(--rule-strong));
+  border-radius: 2px;
+  background: var(--soft, var(--paper));
+  color: var(--state, var(--ink-2));
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.8;
+  cursor: pointer;
+}
+
+.dg-chip__count {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+.dg-chip[aria-pressed="true"] {
+  background: var(--state, var(--ink-2));
+  color: var(--paper);
+}
+
+.dg-chip:disabled {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.dg-chips__clear {
+  padding-block: 0;
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+.dg-hits {
+  min-height: 1.6em;
+  margin: 6px 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* 状態の色。箱、札、数の札が、同じ変数を使う。 */
+[data-state="ok"] {
+  --state: var(--ok);
+  --soft: var(--ok-soft);
+}
+
+[data-state="missing"] {
+  --state: var(--neutral);
+  --soft: var(--neutral-soft);
+}
+
+[data-state="deploying"] {
+  --state: var(--info);
+  --soft: var(--info-soft);
+}
+
+[data-state="destroying"],
+[data-state="drifted"] {
+  --state: var(--warn);
+  --soft: var(--warn-soft);
+}
+
+[data-state="failed"] {
+  --state: var(--danger);
+  --soft: var(--danger-soft);
+}
+
+/* 図を置く台。方眼紙。はみ出した分は、中で動かして見る。 */
+.dg-canvas {
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--rule-strong);
+  background:
+    linear-gradient(var(--bg-line) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--bg-line) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--paper-2);
+}
+
+.dg-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dg,
+.dg__children {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dg__children {
+  padding: 8px;
+}
+
+/* 箱。左の帯の色が、状態。 */
+.dg__node {
+  width: 184px;
+  min-width: 0;
+  border: 1px solid var(--rule-strong);
+  border-left: 4px solid var(--state, var(--rule-strong));
+  background: var(--paper);
+  box-shadow: 2px 2px 0 var(--rule);
+}
+
+/* 中に要素を持つ箱は、中身に合わせて広がる。 */
+.dg__node--group {
+  width: auto;
+  max-width: 100%;
+}
+
+/* まだ Azure にないものは、破線で、薄く描く。 */
+.dg__node[data-state="missing"] {
+  border-style: dashed;
+  border-left-style: solid;
+  box-shadow: none;
+}
+
+/* 動いている間は、左の帯を点滅させる。 */
+.dg__node[data-state="deploying"],
+.dg__node[data-state="destroying"] {
+  animation: dg-working 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes dg-working {
+  from {
+    border-left-color: var(--state);
+  }
+  to {
+    border-left-color: var(--soft);
+  }
+}
+
+.dg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 6px 8px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dg__node--group > .dg__head {
+  border-bottom: 1px dotted var(--rule-strong);
+  background: var(--paper-2);
+}
+
+.dg__head:hover,
+.dg__head[aria-pressed="true"] {
+  background: var(--mark);
+}
+
+.dg__head[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.dg__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.dg__text {
+  display: flex;
+  flex: 1 1 110px;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.dg__kind {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.dg__name {
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.dg__detail {
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.dg__node[data-state="missing"] > .dg__head .dg__text {
+  color: var(--ink-3);
+}
+
+/* 箱の中の札。状態と、ハブとのつながり。 */
+.dg__tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: var(--soft, var(--paper));
+  color: var(--state, var(--ink-2));
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.dg__tag[data-link="pending"] {
+  border-style: dashed;
+}
+
+.dg__tag[data-state="deploying"] svg {
+  animation: dg-turn 1.4s linear infinite;
+}
+
+@keyframes dg-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 絞り込みに当てはまらない箱は薄くし、当てはまる箱は囲む。中の箱は、それぞれで決まる。 */
+.dg__node[data-dim] > .dg__head {
+  opacity: 0.35;
+}
+
+.dg__node[data-hit] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 一覧表の、名前のボタン。リンクと同じ見た目。 */
+.dg-row {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dg-row[aria-pressed="true"] {
+  background: var(--mark);
+}
+
+/* 選んだ要素の情報。図を動かしても、画面の下に残る。 */
+.dg-sheet {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  max-height: 60vh;
+  margin-top: 12px;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--rule-strong);
+  border-top: 3px solid var(--accent);
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+
+.dg-sheet__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-right: 36px;
+}
+
+.dg-sheet__kind {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.dg-sheet__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.dg-sheet__close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.dg-sheet__reason {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+}
+
+.dg-sheet__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+}
+
+.dg-sheet__links:empty {
+  display: none;
+}
+
+/* 幅があるときは、情報を 2 列に並べて、図を隠す高さを減らす。 */
+@media (min-width: 700px) {
+  .dg-sheet .kv {
+    grid-template-columns: repeat(2, max-content minmax(0, 1fr));
+  }
+}
+
+/* 大きく表示。画面いっぱいに広げる。 */
+.dg-dialog {
+  width: 96vw;
+  max-width: 96vw;
+  height: 94vh;
+  max-height: 94vh;
+  padding: 4px 16px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+
+.dg-dialog::backdrop {
+  background: rgb(10 14 22 / 55%);
+}
+
+@media (max-width: 860px) {
+  .dg-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0 10px 10px;
+    border: 0;
+  }
+}
+
+/* 幅の狭い画面。箱を、幅いっぱいに使う。 */
+@media (max-width: 600px) {
+  .dg-tools__search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .dg-tools__buttons {
+    margin-left: 0;
+  }
+
+  .dg-canvas {
+    padding: 8px;
+  }
+
+  .dg,
+  .dg__children {
+    gap: 6px;
+  }
+
+  .dg__children {
+    padding: 6px;
+  }
+
+  .dg__node {
+    flex: 1 1 100%;
+    width: auto;
+  }
+}
+
+/* 指で押す端末では、押すものを大きくする。 */
+@media (pointer: coarse) {
+  .dg-chip {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+
+  .dg__head {
+    min-height: 48px;
+  }
+
+  .dg-row {
+    padding-block: 10px;
+  }
+
+  .dg-sheet__links a {
+    display: inline-block;
+    padding-block: 10px;
+  }
+
+  .dg-tools__search input {
+    font-size: 16px;
+  }
+}
