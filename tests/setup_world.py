@@ -110,14 +110,18 @@ class World:
         self.signed_in = threading.Event()
         """本人が、Microsoft の画面にコードを入れた。"""
         self.installed = self.merged = False
+        self.app = ""
+        """ブラウザーで最後に作った GitHub App の名前。"""
+        self.rulesets: list[dict[str, Any]] = []
+        """リポジトリのルール。使い捨ての App（alz-protect-…）だけが、変えられる。"""
         self.committed: dict[str, Any] | None = None
         self.files: dict[str, bytes] = {}
         """ブランチごとの、やり取りのファイル。ブランチがあれば、鍵がある。"""
         self.runs: list[dict[str, Any]] = []
         """ワークフロー「Setup」の実行。新しい順。"""
         self.pem = pem()
-        self.site = ""
-        """紹介ページの URL。画面のテストが入れる。"""
+        self.site = self.back = ""
+        """紹介ページの URL（画面のテストが入れる）と、App を入れた後に戻る画面。"""
         self._pipelines = 0.0
 
     # --- 作業 ---------------------------------------------------------------
@@ -269,10 +273,15 @@ class World:
     def github(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.startswith("/app-manifests/"):
-            app = {"id": 1, "slug": "alz-portal-sample", "pem": self.pem}
+            app = {"id": 1, "slug": self.app or "alz-portal-sample", "pem": self.pem}
             return httpx.Response(201, json=app)
         if path == "/app/installations":
             return httpx.Response(200, json=[{"id": 1}] if self.installed else [])
+        if path == "/app/installations/1" and request.method == "DELETE":
+            self.installed = False
+            return httpx.Response(204)
+        if path == f"/users/{REPOSITORY.owner}":
+            return httpx.Response(200, json={"type": "Organization"})
         if path.endswith("/access_tokens"):
             expires = datetime.now(UTC) + timedelta(hours=1)
             return httpx.Response(201, json={"token": "sample", "expires_at": expires.isoformat()})
@@ -284,6 +293,12 @@ class World:
         body = json.loads(request.content) if request.content else {}
         if rest == f"/contents/{FILE}":
             return self._file(request, body)
+        if rest == "/contents/.github/rulesets/main.json":
+            return httpx.Response(
+                200, content=(self.repo.root / ".github/rulesets/main.json").read_bytes()
+            )
+        if rest.startswith("/rulesets"):
+            return self._rules(request.method, rest, body)
         if rest == "/contents/config/seed.yaml" and self.committed:
             written = {item["path"]: item.get("content") for item in self.committed["tree"]}
             return httpx.Response(200, text=str(written["config/seed.yaml"]))
@@ -296,6 +311,24 @@ class World:
             self.stop()
             return httpx.Response(202, json={})
         return self._git(request.method, rest, body)
+
+    def _rules(self, method: str, rest: str, body: dict[str, Any]) -> httpx.Response:
+        """リポジトリのルール。GitHub と同じく、同じ名前では 2 つ作れない。"""
+        if not self.installed or not self.app.startswith("alz-protect-"):
+            message = "Resource not accessible by integration"
+            return httpx.Response(403, json={"message": message})
+        if method == "GET":
+            return httpx.Response(200, json=self.rulesets)
+        if method == "PUT":
+            self.rulesets = [
+                {**body, "id": item["id"]} if rest == f"/rulesets/{item['id']}" else item
+                for item in self.rulesets
+            ]
+            return httpx.Response(200, json=body)
+        if any(item["name"] == body["name"] for item in self.rulesets):
+            return httpx.Response(422, json={"message": "Name must be unique"})
+        self.rulesets.append({**body, "id": len(self.rulesets) + 1})
+        return httpx.Response(201, json=body)
 
     def _file(self, request: httpx.Request, body: dict[str, Any]) -> httpx.Response:
         """やり取りのファイル。GitHub と同じく、ブランチがなければ 404、番号が違えば 409。"""
@@ -402,12 +435,14 @@ class World:
         if url.path.endswith("/settings/apps/new"):
             form = parse_qs(route.request.post_data or "")
             manifest = json.loads(form["manifest"][0])
+            self.app, self.installed = manifest["name"], False
+            self.back = manifest["setup_url"]
             back = f"{manifest['redirect_url']}?code=sample&state={url.params['state']}"
             title = f"Create GitHub App: {re.sub(r'[^\w-]', '', manifest['name'])}"
             _screen(route, title, "Create GitHub App", back)
         elif url.path.endswith("/installations/new"):
             self.installed = True
-            back = f"{self.site}/setup.html?installation_id=1&setup_action=install"
+            back = f"{self.back}?installation_id=1&setup_action=install"
             _screen(route, "Install the app", "Install", back)
         elif "/compare/" in url.path:
             _screen(route, "Open a pull request", "Merge pull request", "https://github.com/merged")

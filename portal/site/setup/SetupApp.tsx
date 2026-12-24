@@ -2,11 +2,10 @@
 //
 // 画面は、GitHub Pages に置いた静的なファイルだけ。Azure の作業は、利用者のリポジトリの GitHub Actions
 // （src/alzsetup）がする。どこまで進んだかは、作業が知らせてくる（session.ts）。
-import { Compass } from "lucide-react";
 import type { ReactNode } from "react";
 import { Callout } from "../../src/components/Callout";
-import { LanguageSwitch } from "../../src/components/Shell";
 import { defineText, useText } from "../../src/i18n";
+import { Frame } from "./Frame";
 import { ProgressStep } from "./ProgressStep";
 import { RepositoryStep } from "./RepositoryStep";
 import { SettingsStep } from "./SettingsStep";
@@ -17,8 +16,6 @@ const TEXT = defineText(
   {
     title: "Azure Landing Zones の初期設定",
     sub: "まだ何もないテナントに、ポータルを作る",
-    language: "表示する言語",
-    back: "紹介ページ",
     lead: "上から順に進めると、最後に、あなた専用のポータルができます。その後の操作（基盤のデプロイ、申請、削除）は、全部ポータルで行います。",
     time: "画面の操作は 10 分ほど、その後の自動の作業は 1 時間ほどです。",
     needs: "はじめる前に、用意するもの",
@@ -35,16 +32,17 @@ const TEXT = defineText(
       "1 時間、操作がなかったか、GitHub の画面で止められました。もう一度始めると、できたところはそのまま使って、続きから進めます。",
     log: "作業の記録（GitHub）",
     done: "ポータルができました",
-    doneBody:
-      "ポータルを開き、サインインしてください。あなたが、最初の管理者です。「管理」の画面で、main の保護を設定し、基盤の構成を選んでデプロイします。",
+    protect: "main を保護する",
+    protectBody:
+      "検査に通らない変更が、main に入らないようにします。GitHub の画面で、ボタンを 2 回押すだけです。",
     open: "ポータルを開く",
+    openBody:
+      "サインインしてください。あなたが、最初の管理者です。「管理」の画面で、基盤の構成を選んでデプロイします。",
     again: "別の環境の初期設定を始める",
   },
   {
     title: "Azure Landing Zones setup",
     sub: "Create the portal in a tenant that has nothing yet",
-    language: "Language",
-    back: "Introduction",
     lead: "Work from top to bottom, and you end up with your own portal. Everything after that (deploying the platform, requests, removal) happens in the portal.",
     time: "The screens take about 10 minutes. The automated work after that takes about an hour.",
     needs: "What you need before you start",
@@ -61,9 +59,12 @@ const TEXT = defineText(
       "There was no activity for an hour, or it was stopped on GitHub. Start it again: what is already done stays, and the work continues from there.",
     log: "Log of the work (GitHub)",
     done: "Your portal is ready",
-    doneBody:
-      "Open the portal and sign in. You are its first administrator. On the Admin page, set up the protection of main, then choose the configuration of the platform and deploy it.",
+    protect: "Protect main",
+    protectBody:
+      "Keeps changes that fail the checks out of main. It only takes two buttons on GitHub.",
     open: "Open the portal",
+    openBody:
+      "Sign in. You are its first administrator. On the Admin page, choose the configuration of the platform and deploy it.",
     again: "Set up another environment",
   },
 );
@@ -72,38 +73,37 @@ export function SetupApp() {
   const text = useText(TEXT);
   const view = useView();
   return (
-    <div className="site">
-      <header className="banner">
-        <h1 className="banner__title">
-          <span className="banner__mark">
-            <Compass size={20} aria-hidden="true" />
-          </span>
-          {text.title}
-        </h1>
-        <p className="banner__sub">{text.sub}</p>
-      </header>
-      <main className="setup">
-        <p className="setup__tools">
-          <a href="./">{text.back}</a>
-          <LanguageSwitch label={text.language} />
-        </p>
-        {view.portal ? <Done portal={view.portal} /> : <Steps view={view} />}
-      </main>
-    </div>
+    <Frame title={text.title} sub={text.sub}>
+      {view.portal ? (
+        <Done portal={view.portal} repository={view.repository?.name} />
+      ) : (
+        <Steps view={view} />
+      )}
+    </Frame>
   );
 }
 
-function Done({ portal }: { portal: string }) {
+function Done({ portal, repository }: { portal: string; repository: string | undefined }) {
   const text = useText(TEXT);
   return (
     <>
       <Callout title={text.done}>
-        <p>{text.doneBody}</p>
-        <p>
-          <a className="button" href={portal}>
-            {text.open}
-          </a>
-        </p>
+        <ol className="setup__next">
+          {repository && (
+            <li>
+              <p>{text.protectBody}</p>
+              <a className="button" href={`./protect.html#${repository}`}>
+                {text.protect}
+              </a>
+            </li>
+          )}
+          <li>
+            <p>{text.openBody}</p>
+            <a className="button" href={portal}>
+              {text.open}
+            </a>
+          </li>
+        </ol>
       </Callout>
       <p>
         <button type="button" className="button button--ghost" onClick={() => session.clear()}>

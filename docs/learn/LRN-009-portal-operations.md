@@ -274,7 +274,7 @@ PERMISSIONS = {
 | `unknown` | キーコンテナーか GitHub に、つながらない | 「確かめ直す」を出す。ほかの画面は、そのまま使える |
 
 `main` が保護されているかは、`main` に掛かっているルールに、PR の必須と、検査 `Static checks` の必須の両方があるかで見ます（`github.py` の `REQUIRED_CHECK`）。
-ルールは、リポジトリの管理者が、`.github/rulesets/main.json` を GitHub の画面で取り込んで作ります。
+ルールは、リポジトリの管理者が、「main を保護する」から開く画面で設定します。使い捨ての GitHub App が `.github/rulesets/main.json` を適用し、終わると外れます。
 ポータルには、ルールを読む権限しかありません。乗っ取られたポータルに、保護を外させないためです。
 
 ### 5.2 基盤のデプロイと削除

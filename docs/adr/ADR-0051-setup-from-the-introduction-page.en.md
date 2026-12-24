@@ -3,7 +3,7 @@ id: ADR-0051
 title: Start the initial setup from the public introduction page, and run it in GitHub Actions of the user's repository
 status: approved
 updated: 2026-12-24
-source_hash: "8c90bcc17211"
+source_hash: "88039659acf7"
 ---
 
 # ADR-0051: Start the initial setup from the public introduction page, and run it in GitHub Actions of the user's repository
@@ -70,6 +70,16 @@ Some of the work needs the Owner role at the very top of the tenant (`/`). It is
 (`elevateAccess`), and removed as soon as seeding and importing the key of the GitHub App are done. It is not held while waiting for the pipelines.
 It is also removed when the work fails or the run is canceled (if the run ends before it is removed, the next run removes it). Permissions that the person already had are not removed.
 The assignments that the setup created are recognized by their name and description.
+
+### Protect `main` with a throwaway GitHub App
+
+Protecting `main` needs the permission to administer the repository (`administration: write`). The GitHub App of the portal does not get it,
+so that a hijacked portal cannot remove the protection ([ADR-0034](ADR-0034-apply-identities-trust-only-main.en.md)).
+Saving a rules file and importing it on GitHub's screen was a lot of work, especially on a phone.
+
+The introduction site therefore has a page for this (`protect.html`). The person creates and installs a separate GitHub App that has this permission,
+and the page removes the App from the repository once the rules are set. The key stays only in that tab and is thrown away at the end. The portal touches neither the App nor its key.
+This comes after the setup because "Setup" could not write the settings to `main` if it were protected earlier.
 
 ### Create the repository from the template
 

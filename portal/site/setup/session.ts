@@ -4,12 +4,11 @@
 // App の秘密鍵も含むので、終わったときと、1 日たったときに消す。Azure のトークンは、ここには来ない。
 import { useSyncExternalStore } from "react";
 import { currentLanguage, defineText, textOf } from "../../src/i18n";
-import { Channel, createKeys, type Keys } from "./channel";
-import { type App, convert, GitHubError, type Repository, register } from "./github";
+import { Channel, createKeys } from "./channel";
+import { type App, convert, GitHubError, PORTAL_APP, type Repository, register } from "./github";
+import { forget, load, type Saved, store } from "./saved";
 import type { WorkState } from "./types";
 
-const STORAGE_KEY = "alzsetup";
-const KEEP = 24 * 60 * 60_000;
 /** 答えを待つ時間の上限（ミリ秒）。Azure の一覧を読むのに、数十秒かかることがある。 */
 const PATIENCE = 3 * 60_000;
 
@@ -29,19 +28,6 @@ const TEXT = defineText(
     ended: "The work has ended. Start it again.",
   },
 );
-
-/** ブラウザーに覚えておくもの。 */
-type Saved = {
-  at: number;
-  /** App を作りに GitHub へ送ったときの、当てられない文字列。 */
-  asked?: string;
-  app?: App;
-  repository?: Repository;
-  /** 始めた作業。`after` は、始める前の、いちばん新しい実行の番号。 */
-  work?: { keys: Keys; after: number };
-  /** できあがったポータルの URL。 */
-  portal?: string;
-};
 
 export type View = {
   /** GitHub から戻ってきて、App を受け取っている間。 */
@@ -109,7 +95,7 @@ class Session {
 
   private save(part: Partial<Saved>) {
     this.saved = { ...this.saved, ...part, at: Date.now() };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.saved));
+    store(this.saved);
   }
 
   // --- リポジトリをつなぐ -------------------------------------------------------
@@ -118,7 +104,7 @@ class Session {
   createApp(organization: string) {
     const asked = crypto.randomUUID().replaceAll("-", "");
     this.save({ asked });
-    register(asked, organization);
+    register(PORTAL_APP, asked, organization);
   }
 
   /** GitHub から戻ってきたら、App を受け取る。 */
@@ -182,7 +168,7 @@ class Session {
 
   /** 覚えているものを全部消して、はじめに戻る。 */
   clear() {
-    localStorage.removeItem(STORAGE_KEY);
+    forget();
     window.location.reload();
   }
 
@@ -290,24 +276,14 @@ class Session {
     this.show({ work: "ended", state: undefined });
   }
 
-  /** ポータルができた。鍵を消して、ポータルの場所だけを残す。 */
+  /** ポータルができた。鍵を消して、ポータルとリポジトリの場所だけを残す。 */
   private finish(portal: string) {
+    const { repository } = this.saved;
     this.channel = undefined;
     this.saved = { at: Date.now() };
-    this.save({ portal });
-    this.show({ portal, app: undefined, repository: undefined, work: "none", trouble: "" });
+    this.save({ portal, repository });
+    this.show({ portal, app: undefined, work: "none", trouble: "" });
   }
-}
-
-function load(): Saved {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Saved | null;
-    if (saved && Date.now() - saved.at < KEEP) return saved;
-  } catch {
-    // 読めないものは、捨てる。
-  }
-  localStorage.removeItem(STORAGE_KEY);
-  return { at: Date.now() };
 }
 
 function pause(milliseconds: number) {

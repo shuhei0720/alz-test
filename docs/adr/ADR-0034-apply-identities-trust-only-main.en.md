@@ -3,7 +3,7 @@ id: ADR-0034
 title: Identities that make changes trust only apply jobs that run the content of main
 status: approved
 updated: 2026-12-18
-source_hash: "fa7ad2217928"
+source_hash: "0edeeeee88db"
 ---
 
 # ADR-0034: Identities that make changes trust only apply jobs that run the content of main
@@ -46,7 +46,7 @@ The identities that make changes have permissions that reach across the whole te
   ([ADR-0036](ADR-0036-agents-on-foundry-projects.en.md)). The evaluation uses only permissions the portal identity already has
   (model deployments, Foundry agents, the release package container); no permissions are added.
 - `main` itself is protected by a repository ruleset (requiring a PR and passing the `Static checks` check).
-  The ruleset is put in `.github/rulesets/main.json`, and a repository administrator imports it once.
+  The ruleset is put in `.github/rulesets/main.json`, and a repository administrator sets it once.
   The portal checks whether the ruleset exists and shows it on the "Administration" screen.
 
 ## Reasons

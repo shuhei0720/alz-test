@@ -34,6 +34,20 @@
   margin-top: 8px;
 }
 
+/* ポータルができた後に、すること。 */
+.setup__next {
+  margin: 8px 0 0;
+  padding-left: 1.4em;
+}
+
+.setup__next li + li {
+  margin-top: 16px;
+}
+
+.setup__next .button {
+  margin-top: 6px;
+}
+
 /* いましていること。段の名前の下に、小さく出す。 */
 .setup__latest {
   display: block;

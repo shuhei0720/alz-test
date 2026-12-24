@@ -374,7 +374,8 @@ App の権限は [src/alzportal/github.py](../../src/alzportal/github.py) の `P
 ワークフローのファイルを変える権限（`workflows`）は与えません。App の秘密鍵は、ポータルがキーコンテナーに取り込みます。
 取り出せない形で置き、ポータルはマネージド ID で署名だけを頼みます（[ADR-0010](../adr/ADR-0010-no-secrets.md)）。
 
-最後に、`main` を保護します。[.github/rulesets/main.json](../../.github/rulesets/main.json) を、リポジトリの Settings → Rules → Rulesets で取り込みます。
+最後に、`main` を保護します。初期設定の最後の画面か、ポータルの「管理」の「main を保護する」から、[.github/rulesets/main.json](../../.github/rulesets/main.json) のルールを設定します。
+この権限はポータルの App には与えず、使い捨ての App を使います（[ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.md)）。
 `main` に入れるには、PR と、検査 `Static checks` の合格が要るようになります。
 
 GitHub の環境（`plan` のほか）に承認者（Required reviewers）を設定すると、apply の前に GitHub での承認が要るようになります。

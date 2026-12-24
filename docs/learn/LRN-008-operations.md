@@ -360,7 +360,7 @@ Terraform では管理しません。何度実行しても同じ結果になり�
 | 2 | ひな形から自分のリポジトリを作り、GitHub App を作って入れる。リポジトリで、ワークフロー「Setup」が始まる |
 | 3 | 画面に出たコードを Microsoft の画面に入れて、Azure にサインインする |
 | 4 | 設定を決めて「実行する」を押す。種まき、設定のコミット、最初のパイプライン（`bootstrap` とポータル）が、順に進む |
-| 5 | できたポータルを開き、`main` を保護する（`.github/rulesets/main.json` を取り込む） |
+| 5 | 「main を保護する」を押し、GitHub の画面で App を作って入れる。その後、「ポータルを開く」を押す |
 | 任意 | GitHub の環境に、apply 前の承認者を設定する |
 
 コマンド（`uv run alzkit seed apply`）でも、同じものを作れます。中で動くコードは同じです（[ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.md)）。

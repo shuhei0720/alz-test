@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-23
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "dccb6c0f1e97"
+source_hash: "30f4a5cbcbc3"
 ---
 
 # Pipelines and identities
@@ -375,7 +375,8 @@ The App's permissions are fixed by `PERMISSIONS` in [src/alzportal/github.py](..
 The permission to change workflow files (`workflows`) is not given. The portal imports the App's private key into the key vault.
 It is placed in a form that cannot be taken out, and the portal only asks for signatures with its managed identity ([ADR-0010](../adr/ADR-0010-no-secrets.en.md)).
 
-Finally, protect `main`. Import [.github/rulesets/main.json](../../.github/rulesets/main.json) in the repository's Settings → Rules → Rulesets.
+Finally, protect `main`. "Protect main" on the last screen of the setup or on the portal's Admin page sets the rules in [.github/rulesets/main.json](../../.github/rulesets/main.json).
+The portal's App does not get this permission; a throwaway App is used instead ([ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.en.md)).
 Getting into `main` then requires a PR, and passing the check `Static checks`.
 
 If you set approvers (Required reviewers) on the GitHub environments (other than `plan`), approval on GitHub is needed before an apply.

@@ -258,7 +258,8 @@ sequenceDiagram
 
 `main` の保護（手順 3）は、インストールの後に、GitHub に聞いて確かめる。`main` に掛かっているルールに、
 PR の必須と、検査 `Static checks` の必須の両方があれば、保護されていると見る。
-ルールは、リポジトリの管理者が、`.github/rulesets/main.json` を GitHub の画面で取り込んで作る。
+ルール（`.github/rulesets/main.json`）は、リポジトリの管理者が、「main を保護する」から開く紹介ページの画面で設定する
+（使い捨ての GitHub App を使う。[ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.md)）。ファイルを保存して、GitHub の画面で取り込んでもよい。
 ポータルには、ルールを読む権限しかない（乗っ取られたポータルに、外させないため）。
 保護されていなくても、申請と、基盤のデプロイは止めない。基盤管理者のホームと「管理」に、済ませるように出し続ける。
 
