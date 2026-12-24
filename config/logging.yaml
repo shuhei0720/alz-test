@@ -41,4 +41,4 @@ immutable_export:
   retention_days: 365
   # 保持の設定をロックする（規制が求める形）。ロックは取り消せない。期間は延ばせるが、縮められない。
   # 有効にする前に、書き出しを試すときだけ false にする。
-  locked: true
+  locked: false

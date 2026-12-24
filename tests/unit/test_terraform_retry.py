@@ -23,6 +23,7 @@ import re
 
 import pytest
 
+from alzkit import config
 from alzkit.paths import RepoPaths
 
 # ないものを読んだ（GET）ときに、Azure が返すコード（2026-12-22 に実環境で確かめた）。
@@ -94,14 +95,19 @@ def _on_write(repo: RepoPaths) -> str:
     return _local(repo, "retry_on_write")
 
 
-def _transport(repo: RepoPaths) -> list[str]:
-    """共通の定義の、通信のエラーのパターン（文字列のリスト）。HCL のエスケープを外して返す。"""
+def _patterns(repo: RepoPaths, name: str) -> list[str]:
+    """共通の定義の、パターンのリスト（1 行に 1 つ）。HCL のエスケープを外して返す。"""
     text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
-    found = re.search(r"^\s*retry_transport\s*=\s*\[\n(.*?)^\s*\]$", text, re.MULTILINE | re.DOTALL)
-    assert found is not None, "modules/config/outputs.tf に retry_transport がない"
+    found = re.search(rf"^\s*{name}\s*=\s*\[\n(.*?)^\s*\]$", text, re.MULTILINE | re.DOTALL)
+    assert found is not None, f"modules/config/outputs.tf に {name} がない"
     patterns = re.findall(r'^\s*"((?:[^"\\]|\\.)*)",$', found.group(1), re.MULTILINE)
     assert len(patterns) == len(found.group(1).splitlines()), "読めない行がある"
     return [pattern.replace('\\"', '"') for pattern in patterns]
+
+
+def _transport(repo: RepoPaths) -> list[str]:
+    """共通の定義の、通信のエラーのパターン。"""
+    return _patterns(repo, "retry_transport")
 
 
 def _statement(lines: list[str], start: int) -> str:
@@ -195,6 +201,128 @@ def test_every_retry_includes_transport_errors(repo: RepoPaths) -> None:
     assert missing == []
     # 探し方が合っていることの確認（2026-12-23 の時点で 81 か所。azapi が 75、msgraph が 6）。
     assert included >= 80
+
+
+# 登録を頼んだ直後に、実物の Azure が返した応答（2026-12-24、一度も登録していない
+# サブスクリプションで採った）。1 つ目は、登録を頼む前。2 つ目はネットワーク（NSG）、
+# 3 つ目は Private DNS ゾーン。
+# 2 つ目と 3 つ目を待たないと、新しいサブスクリプションへの最初のデプロイが、そこで失敗する。
+RIGHT_AFTER_REGISTRATION = (
+    (
+        "409 Conflict",
+        "MissingSubscriptionRegistration",
+        "The subscription is not registered to use namespace 'Microsoft.Network'. "
+        "See https://aka.ms/rps-not-found for how to register subscriptions.",
+    ),
+    ("409 Conflict", "SubscriptionNotRegistered", "Subscription 0000 is not registered with NRP."),
+    (
+        "400 Bad Request",
+        "BadRequest",
+        "The subscription state 'Unregistered' is invalid. It must be a value within 'Registered'.",
+    ),
+    (
+        "409 Conflict",
+        "SubscriptionStateForbidden",
+        "Operation is forbidden for subscription in Unregistered state.",
+    ),
+)
+RESPONSE = """PUT https://management.azure.com{network}/networkSecurityGroups/nsg-x
+--------------------------------------------------------------------------------
+RESPONSE {status}
+ERROR CODE: {code}
+--------------------------------------------------------------------------------
+{{
+  "error": {{
+    "code": "{code}",
+    "message": "{message}"
+  }}
+}}
+--------------------------------------------------------------------------------
+"""
+
+
+def _waits_for_registration(repo: RepoPaths, status: str, code: str, message: str) -> bool:
+    status = f"{status.split()[0]}: {status}"
+    text = RESPONSE.format(network=NETWORK, status=status, code=code, message=message)
+    return any(re.search(pattern, text) for pattern in _patterns(repo, "retry_registering"))
+
+
+@pytest.mark.parametrize(("status", "code", "message"), RIGHT_AFTER_REGISTRATION)
+def test_errors_right_after_a_registration_are_waited_for(
+    repo: RepoPaths, status: str, code: str, message: str
+) -> None:
+    assert _waits_for_registration(repo, status, code, message)
+
+
+def test_other_bad_requests_are_not_waited_for(repo: RepoPaths) -> None:
+    """400 というだけでは待たない。設定の誤りを、時間切れまで隠さない。"""
+    assert not _waits_for_registration(
+        repo, "400 Bad Request", "BadRequest", "The value of parameter addressPrefix is invalid."
+    )
+
+
+def test_a_stopped_subscription_is_not_waited_for(repo: RepoPaths) -> None:
+    """止められたサブスクリプションは、待っても直らない。時間切れまで隠さない。"""
+    assert not _waits_for_registration(
+        repo,
+        "409 Conflict",
+        "SubscriptionStateForbidden",
+        "Operation is forbidden for subscription in Disabled state.",
+    )
+
+
+def test_not_ready_includes_the_errors_right_after_a_registration(repo: RepoPaths) -> None:
+    text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
+
+    assert re.search(r"^\s*not_ready\s*=\s*concat\(local\.retry_registering, ", text, re.MULTILINE)
+
+
+# 登録したばかりのリソースプロバイダーは、行き渡るまで、作成が断られる（上のエラー。
+# module.config.retry.not_ready）。スタックが自分で登録する名前空間の、リソースグループの
+# 直下に作るリソースは、それを待つ。待たないと、登録のないサブスクリプション（新しいテナントなど）
+# への最初のデプロイが、そこで失敗する。同じ名前空間の、待つリソースを参照していて、必ずその後に
+# 作るものと、サブスクリプションの登録によらないものだけ、理由を書いて除く。
+WAITS_FOR_REGISTRATION = re.compile(r"retry_not_ready|retry\.not_ready|retry_errors")
+GROUP_SCOPE = "管理グループが範囲で、サブスクリプションを通らない"
+CREATED_LATER = {
+    ("connectivity", "firewall"): "ファイアウォールのポリシーと、ハブのサブネットを参照する",
+    ("connectivity", "gateway"): "ハブのサブネットを参照する",
+    ("connectivity", "resolver"): "ハブの VNet を参照する",
+    ("connectivity", "forwarding_ruleset"): "DNS Private Resolver の出口を参照する",
+    ("connectivity", "bastion"): "ハブのサブネットを参照する",
+    ("landing-zones", "ip_group"): "接続用サブスクリプションに作る（接続のスタックが登録済み）",
+    ("management", "management_group_logs"): GROUP_SCOPE,
+    ("management", "management_group_sentinel_logs"): GROUP_SCOPE,
+}
+
+
+def test_first_resources_of_a_registered_provider_wait_for_the_registration(
+    repo: RepoPaths,
+) -> None:
+    unguarded: list[str] = []
+    guarded = 0
+    for stack in config.load_stacks(repo.config):
+        for path in sorted((repo.root / "stacks" / stack.name).glob("*.tf")):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(lines):
+                found = re.match(r'^resource "azapi_resource" "([a-z0-9_]+)"', line)
+                if found is None:
+                    continue
+                block = _statement(lines, index)
+                kind = re.search(r'^  type\s+=\s+"([^"@]+)@', block, re.MULTILINE)
+                # リソースグループの直下に作る種類（名前空間/種類）だけを見る。
+                if kind is None or kind.group(1).count("/") != 1:
+                    continue
+                if kind.group(1).split("/")[0] not in stack.resource_providers:
+                    continue
+                if WAITS_FOR_REGISTRATION.search(block):
+                    guarded += 1
+                elif (stack.name, found.group(1)) not in CREATED_LATER:
+                    unguarded.append(f"{repo.relative(path)}:{index + 1}")
+
+    assert unguarded == []
+    # 探し方が合っていることの確認（2026-12-24 の時点で、待つものが 21）。
+    assert guarded >= 20
 
 
 def test_shared_retry_in_a_module_includes_transport_errors(repo: RepoPaths) -> None:

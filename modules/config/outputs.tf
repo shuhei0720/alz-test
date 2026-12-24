@@ -229,6 +229,20 @@ output "hub_gateway" {
 
 locals {
   retry_on_write = "(?s)^(PUT|POST|PATCH) .*"
+  # 登録したばかりのリソースプロバイダーが、行き渡るまでに返すエラー。
+  # 1 つ目は、Azure Resource Manager が、登録を頼む前に返す。
+  # 2 つ目からは、登録を頼んだ直後に、その先のサービスが、まだ登録を知らないときに返す
+  # （2026-12-24 に実物で採った。ネットワークは `SubscriptionNotRegistered`「Subscription … is not registered
+  # with NRP」、Private DNS ゾーンは `BadRequest`「The subscription state 'Unregistered' is invalid」、
+  # ストレージは `SubscriptionStateForbidden`「Operation is forbidden for subscription in Unregistered state」。
+  # ストレージのエラーは、登録を一度外したサブスクリプションで出た。どれも、数秒から 30 秒ほどで通った）。
+  # 止められたサブスクリプション（Disabled など）は待たない。状態の名前まで見る。
+  retry_registering = [
+    "MissingSubscriptionRegistration",
+    "SubscriptionNotRegistered",
+    "The subscription state '[A-Za-z]+' is invalid",
+    "forbidden for subscription in Unregistered state",
+  ]
   # 通信のエラー（接続のリセット、切断、時間切れなど）の文面。
   # 1 つ目は、応答が返る前に切れたとき。
   # `Get "https://management.azure.com/…": read tcp …: read: connection reset by peer` の形になる。
@@ -269,7 +283,7 @@ output "retry" {
     # ときは、azapi と同じで、ここに書いたエラーしかやり直さない（ソースで確認）。
     transport = local.retry_transport
     # 作ったばかりのリソースグループや、登録したばかりのリソースプロバイダーは、反映されるまで少し時間がかかる。
-    not_ready = ["MissingSubscriptionRegistration", "${local.retry_on_write}ResourceGroupNotFound"]
+    not_ready = concat(local.retry_registering, ["${local.retry_on_write}ResourceGroupNotFound"])
     # ファイアウォールのポリシーとルールのまとまりは、同時に 1 つしか変えられない（接続のスタックと、払い出しごとのルール）。
     policy_busy = ["FirewallPolicyUpdateNotAllowed", "FirewallPolicyRuleCollectionGroupUpdateNotAllowed", "AnotherOperationInProgress"]
   }
