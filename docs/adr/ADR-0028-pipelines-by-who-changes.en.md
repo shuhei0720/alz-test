@@ -2,8 +2,8 @@
 id: ADR-0028
 title: Split the pipeline in two by who makes the change
 status: approved
-updated: 2026-12-22
-source_hash: "e2e5e046ff1c"
+updated: 2026-12-24
+source_hash: "c8fc10ababbc"
 ---
 
 # ADR-0028: Split the pipeline in two by who makes the change
@@ -53,6 +53,11 @@ Split the pipeline in two by who makes the change.
   If an earlier stack fails, the later stacks do not run.
 - The always-on part is applied on merges and scheduled runs even when the platform is not deployed. It is not
   destroyed.
+- The platform stacks are applied on merges and scheduled runs only while the platform is deployed. Whether it is
+  deployed is checked with the same stack as the vending pipeline (`policy`). Nothing is applied to a platform whose
+  deploy or destroy stopped part-way. Checking the stack that is deployed first would treat a platform whose destroy
+  stopped part-way as deployed (that stack is destroyed last), and the scheduled run would create it again. A person
+  decides whether to build the rest or remove the rest, by starting a deploy or a destroy again.
 - At the end, the changes are applied to all vendings. This is where changes to the vending mechanism
   (`stacks/landing-zones`) or to common settings, the daily correction of drift, and restoring the vendings after
   the whole platform is deployed take place.

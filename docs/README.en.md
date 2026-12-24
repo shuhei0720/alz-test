@@ -35,7 +35,7 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | ADR-0025 | [One repository corresponds to one platform. To deploy to another environment, fork it](adr/ADR-0025-one-repository-per-platform.en.md) | Approved | 2026-12-18 |
 | ADR-0026 | [Vending runs one stack, once for each landing zone](adr/ADR-0026-one-run-per-landing-zone.en.md) | Approved | 2026-12-18 |
 | ADR-0027 | [Platform changes go through the canary hierarchy before they reach production](adr/ADR-0027-canary-first.en.md) | Approved | 2026-12-18 |
-| ADR-0028 | [Split the pipeline in two by who makes the change](adr/ADR-0028-pipelines-by-who-changes.en.md) | Approved | 2026-12-22 |
+| ADR-0028 | [Split the pipeline in two by who makes the change](adr/ADR-0028-pipelines-by-who-changes.en.md) | Approved | 2026-12-24 |
 | ADR-0029 | [Terraform places the per-subscription settings, instead of policy remediation](adr/ADR-0029-subscription-settings-by-terraform.en.md) | Approved | 2026-12-20 |
 | ADR-0030 | [Enforce the service guardrails in both profiles](adr/ADR-0030-service-guardrails.en.md) | Approved | 2026-12-19 |
 | ADR-0031 | [The portal puts a Python API and React screens in one container, on Container Apps](adr/ADR-0031-portal-on-container-apps.en.md) | Approved | 2026-12-18 |
@@ -68,16 +68,16 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | DES-006 | [Detailed design (vending)](design/DES-006-vending.en.md) | Approved | 2026-12-22 |
 | DES-007 | [Detailed design (portal)](design/DES-007-portal.en.md) | Approved | 2026-12-24 |
 | DES-008 | [Detailed design (teams and app registrations)](design/DES-008-teams.en.md) | Approved | 2026-12-22 |
-| GUIDE-001 | [Using the portal](guide/GUIDE-001-portal.en.md) | Approved | 2026-12-21 |
+| GUIDE-001 | [Using the portal](guide/GUIDE-001-portal.en.md) | Approved | 2026-12-24 |
 | GUIDE-002 | [Platform rules (guardrails) and exemptions](guide/GUIDE-002-guardrails.en.md) | Approved | 2026-12-21 |
 | LRN-001 | [Overview and philosophy](learn/LRN-001-overview.en.md) | Approved | 2026-12-21 |
 | LRN-002 | [Management groups and policy](learn/LRN-002-management-groups-and-policy.en.md) | Approved | 2026-12-22 |
 | LRN-003 | [Logs and security](learn/LRN-003-logs-and-security.en.md) | Approved | 2026-12-22 |
 | LRN-004 | [Network](learn/LRN-004-network.en.md) | Approved | 2026-12-22 |
 | LRN-005 | [Vending and teams](learn/LRN-005-vending-and-teams.en.md) | Approved | 2026-12-22 |
-| LRN-006 | [Pipelines and identities](learn/LRN-006-pipelines-and-identities.en.md) | Approved | 2026-12-23 |
+| LRN-006 | [Pipelines and identities](learn/LRN-006-pipelines-and-identities.en.md) | Approved | 2026-12-24 |
 | LRN-007 | [Finding your way around the code](learn/LRN-007-code-walkthrough.en.md) | Approved | 2026-12-22 |
-| LRN-008 | [Operations](learn/LRN-008-operations.en.md) | Approved | 2026-12-22 |
+| LRN-008 | [Operations](learn/LRN-008-operations.en.md) | Approved | 2026-12-24 |
 | LRN-009 | [Using the portal](learn/LRN-009-portal-operations.en.md) | Approved | 2026-12-21 |
 | OPS-001 | [Initial setup procedure](operations/OPS-001-initial-setup.en.md) | Approved | 2026-12-24 |
 | OPS-002 | [Deploying and destroying the platform](operations/OPS-002-landing-zone-lifecycle.en.md) | Approved | 2026-12-24 |

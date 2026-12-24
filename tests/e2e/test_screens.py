@@ -592,6 +592,20 @@ def test_failed_deploy_tells_why_and_what_to_do(
     page.set_viewport_size({"width": 390, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
+    # 後から、main へのマージで始まった実行が、残りを適用して成功したら、「もう一度デプロイ」とは
+    # 言わない（画面は、動いている実行がなければ聞き直さないので、終わってから開き直す）。
+    applying = page.request.post("/api/demo/pipeline", data={"busy": True}, headers=REQUEST_MARK)
+    assert applying.ok
+    for _ in range(120):
+        if page.request.get("/api/platform/pipeline").json()["shown"]["recovered"]:
+            break
+        page.wait_for_timeout(500)
+    page.reload()
+    recovered = page.get_by_role("main").locator(".callout").filter(has_text="残りを適用しました")
+    expect(recovered).to_contain_text("この後の「変更の反映」が、残りを適用しました")
+    expect(recovered).to_contain_text("もう一度デプロイする必要はありません")
+    expect(page.get_by_role("main")).not_to_contain_text("もう一度、デプロイを実行する")
+
 
 @pytest.mark.req("FR-PRT-12")
 def test_failed_change_tells_why_and_what_to_do(
@@ -983,7 +997,11 @@ def test_user_requests_a_subnet_and_an_administrator_approves_it(
     waiting = page.get_by_role("table", name="対応を待っているもの")
     expect(waiting.get_by_role("row").nth(1)).to_contain_text("佐藤 花子")
     waiting.get_by_role("link", name="VNet の払い出しと拡張（営業ポータル）").click()
-    expect(page.get_by_role("list").filter(has_text="Static checks")).to_contain_text("合格")
+    checks = page.get_by_role("list").filter(has_text="Static checks")
+    expect(checks).to_contain_text("合格")
+    # PR では動かないジョブ（適用など）は、検査に出さない。出すと、承認の前に、済んだように見える。
+    expect(checks.get_by_role("listitem")).to_have_count(2)
+    expect(checks).not_to_contain_text("Apply")
     page.get_by_role("button", name="承認する").click()
     page.get_by_role("dialog", name="この申請を承認しますか").get_by_role(
         "button", name="承認する"

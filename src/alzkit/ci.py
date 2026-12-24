@@ -154,6 +154,9 @@ def platform_marker(stacks: Sequence[Stack]) -> str:
     """基盤がデプロイ済みかを見るスタック。払い出しの直前にデプロイし、基盤の削除で消えるもの。
 
     基盤を削除しても残すスタックは飛ばす。残っていても、基盤があるとは限らない。
+    デプロイでは後ろ、削除では前にあるので、途中で止まった基盤は、どちらも「まだ」と見える。
+    最初にデプロイするスタックで見ると、削除が途中で止まった基盤（最初のスタックは、最後に消える）を
+    デプロイ済みと見て、マージや毎日の実行が、消したものを作り直してしまう。
     """
     names = [stack.name for stack in stacks]
     before = stacks[: names.index(LANDING_ZONES_STACK)]
@@ -170,6 +173,7 @@ def platform_deployed(
     """基盤がデプロイ済みか。払い出しの直前にデプロイするスタック（platform_marker）で見る。
 
     基盤のデプロイの途中と、削除でポリシーを消した後は、デプロイ済みと見ない。
+    基盤のパイプライン（マージと毎日の実行）も、払い出しのパイプラインも、これで決める。
     """
     return deployed(platform, credential, platform_marker(stacks), transport=transport)
 
@@ -296,7 +300,9 @@ def landing_zone_mode(
 
     - PR: plan
     - main へのマージと、毎日の定期実行: 基盤がデプロイ済みなら apply、なければ plan。
-      デプロイ済みの基盤には、新しく足したスタックも、ここでデプロイされる
+      デプロイ済みの基盤には、新しく足したスタックも、ここでデプロイされる。
+      デプロイや削除が途中で止まった基盤は、デプロイ済みと見ない（platform_deployed）。
+      続きを作るか、残りを消すかは、人が、もう一度デプロイか削除を起動して決める
     - 手動: plan、deploy（apply）、destroy
 
     どれも、すべてのスタックが対象。apply と削除は main からだけ。

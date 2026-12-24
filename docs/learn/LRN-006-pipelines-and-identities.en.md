@@ -2,10 +2,10 @@
 id: LRN-006
 title: Pipelines and identities
 status: approved
-updated: 2026-12-23
+updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "cb9b46e2c9b4"
+source_hash: "4eb5ffb5e905"
 ---
 
 # Pipelines and identities
@@ -67,7 +67,7 @@ Which one runs is decided by the files that changed. The `paths` of `landing-zon
       - "!config/teams/**" # Team requests are also handled by vending.yaml
 ```
 
-(lines 41 to 43 of [.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml))
+(lines 43 to 45 of [.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml))
 
 Changes to `config/settings.yaml` (requests from the portal's "Platform settings" or "Platform configuration") are handled by the platform pipeline,
 because they are settings that affect the whole platform.
@@ -93,7 +93,7 @@ The decision is made by `landing_zone_mode` in [src/alzkit/ci.py](../../src/alzk
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
 
-(lines 306 to 316 of [src/alzkit/ci.py](../../src/alzkit/ci.py))
+(lines 312 to 322 of [src/alzkit/ci.py](../../src/alzkit/ci.py))
 
 | Started by | Platform stacks | Always-on part (`bootstrap`) |
 |:--|:--|:--|

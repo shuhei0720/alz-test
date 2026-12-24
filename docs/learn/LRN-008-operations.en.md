@@ -2,10 +2,10 @@
 id: LRN-008
 title: Operations
 status: approved
-updated: 2026-12-22
+updated: 2026-12-24
 summary: What runs by itself and what people decide, notifications, deploy and destroy, keeping current
 minutes: 40
-source_hash: "ecd1ba139d8e"
+source_hash: "00a807872dbf"
 ---
 
 # Operations
@@ -103,6 +103,11 @@ What it does is decided by `landing_zone_mode` in [src/alzkit/ci.py](../../src/a
     if mode != "plan" and ref != MAIN_REF:
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
+
+Whether the platform is deployed is decided by whether the state of the `policy` stack holds resources (`platform_deployed` in the same file).
+`policy` comes just before the vendings in a deploy and just after them in a destroy. A platform whose deploy or destroy stopped part-way
+does not look deployed, so the daily run only plans. Checking the stack that is deployed first would make the daily run create again a platform
+whose destroy stopped part-way (that stack is destroyed last). A person decides what happens next by choosing deploy or destroy.
 
 If the platform is deployed, the daily run applies to all stacks. If there is no drift, nothing changes. If there is drift, it puts things back
 to the configuration and then opens a drift Issue. After the `policy` apply, remediation tasks run for policies that remediate automatically

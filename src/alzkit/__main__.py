@@ -93,16 +93,14 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
         print(f"ready={'true' if ready else 'false'}")
         return 0
 
+    def platform_deployed() -> bool:
+        """基盤がデプロイ済みか。基盤のパイプラインも、払い出しのパイプラインも、同じスタックで見る。"""
+        from alzkit.credential import default_credential
+
+        credential = default_credential(platform.tenant_id)
+        return ci.platform_deployed(platform, credential, config.load_stacks(paths.config))
+
     if args.ci_command == "landing-zone-mode":
-
-        def deployed() -> bool:
-            """基盤がデプロイ済みか。最初にデプロイするスタックで見る。"""
-            from alzkit.credential import default_credential
-
-            stacks = config.load_stacks(paths.config)
-            first = next(stack.name for stack in stacks if stack.layer == "landing-zone")
-            return ci.deployed(platform, default_credential(platform.tenant_id), first)
-
         try:
             mode = ci.landing_zone_mode(
                 platform,
@@ -110,7 +108,7 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
                 ref=args.ref,
                 action=args.action,
                 confirm=args.confirm,
-                deployed=deployed,
+                deployed=platform_deployed,
             )
         except ci.Refused as error:
             print(f"::error::{error}", file=sys.stderr)
@@ -121,13 +119,6 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
         return 0
 
     if args.ci_command == "vending-mode":
-
-        def platform_deployed() -> bool:
-            from alzkit.credential import default_credential
-
-            credential = default_credential(platform.tenant_id)
-            return ci.platform_deployed(platform, credential, config.load_stacks(paths.config))
-
         mode = ci.vending_mode(event=args.event, ref=args.ref, deployed=platform_deployed)
         print(f"mode={mode}")
         return 0

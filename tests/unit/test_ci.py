@@ -450,6 +450,46 @@ def test_platform_is_seen_as_deployed_by_a_stack_that_the_platform_destroy_remov
     assert not any(stack.removable for stack in between)
 
 
+@pytest.mark.req("FR-CICD-02", "FR-CICD-06")
+def test_platform_destroy_removes_the_marker_stack_before_the_shared_resources(
+    repo: RepoPaths,
+) -> None:
+    """削除が途中で止まった基盤を、マージや毎日の実行が作り直さないこと。
+
+    基盤がデプロイ済みかは、目印のスタック（policy）で見る。削除で、目印より先に消えるのが、払い出しと、
+    ふだんは残すスタックだけなら、共有のリソース（ネットワーク、ログ基盤、管理グループ）を消し始めた
+    ときには、もう目印がない。
+    """
+    stacks = config.load_stacks(repo.config)
+    marker = ci.platform_marker(stacks)
+    jobs = _workflow(repo, "landing-zone.yaml")["jobs"]
+    calls = _terraform_calls(jobs)
+    destroy = {name for name, job in calls.items() if job["with"]["mode"] == "destroy"}
+    order = [calls[name]["with"]["stack"] for name in _chain(jobs, destroy)]
+
+    on_request = {stack.name for stack in stacks if stack.removable_on_request}
+    assert set(order[: order.index(marker)]) <= {ci.LANDING_ZONES_STACK} | on_request
+
+
+def test_merges_and_daily_runs_see_the_platform_by_the_marker_stack(
+    repo: RepoPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """基盤のパイプラインも、払い出しと同じスタック（platform_deployed）で、デプロイ済みかを決めること。"""
+    asked: list[list[str]] = []
+
+    def platform_deployed(platform: object, credential: object, stacks: list) -> bool:
+        asked.append([stack.name for stack in stacks])
+        return False
+
+    monkeypatch.setattr("alzkit.credential.default_credential", lambda tenant_id: object())
+    monkeypatch.setattr(ci, "platform_deployed", platform_deployed)
+    arguments = ["--root", str(repo.root), "ci", "landing-zone-mode", "--ref", MAIN]
+
+    assert main([*arguments, "--event", "schedule"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["mode=plan", "control_plane_mode=apply"]
+    assert len(asked) == 1
+
+
 @pytest.mark.req("FR-CICD-03")
 @pytest.mark.parametrize(
     ("status", "state", "expected"),

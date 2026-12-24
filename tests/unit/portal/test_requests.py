@@ -482,6 +482,87 @@ def test_apply_that_never_starts_is_told_and_finishes_with_the_next_platform_run
     assert _shown(requests, number).state == DONE
 
 
+@pytest.mark.req("FR-PRT-06")
+def test_jobs_that_do_not_run_on_a_pull_request_are_not_shown_as_checks(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """PR では動かないジョブ（適用など）を、GitHub は、飛ばされた検査として返す。「合格」と
+    出すと、承認の前に、適用が済んだように見える。"""
+    number = _grow(requests)
+    inner = hub._repo
+    asked: list[dict[str, Any]] = []
+
+    def listed(request: httpx.Request, path: str) -> httpx.Response:
+        found = inner(request, path)
+        if path.endswith("/check-runs"):
+            asked.extend(json.loads(found.content)["check_runs"])
+        return found
+
+    hub._repo = listed  # type: ignore[method-assign]
+    later(5)
+
+    waiting = _shown(requests, number)
+
+    assert {run["name"] for run in asked if run["conclusion"] == "skipped"} == {
+        "Apply",
+        "purchases (${{ matrix.name }})",
+    }
+    assert waiting.state == WAITING
+    assert [check.name for check in waiting.checks] == ["Static checks", "Plan"]
+
+
+def test_jobs_with_the_same_name_and_result_are_shown_once(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """別々のワークフローに、同じ名前のジョブがある（Settings）。同じ行を、2 つ並べない。
+    失敗したものは、落ちた理由がそれぞれ違うので、どちらも出す。"""
+    number = _grow(requests)
+    inner = hub._repo
+    twice: list[str] = ["Static checks"]
+
+    def repeated(request: httpx.Request, path: str) -> httpx.Response:
+        found = inner(request, path)
+        if not path.endswith("/check-runs"):
+            return found
+        runs = json.loads(found.content)["check_runs"]
+        again = [{**run, "id": run["id"] + 5} for run in runs if run["name"] in twice]
+        return httpx.Response(200, json={"check_runs": runs + again})
+
+    hub._repo = repeated  # type: ignore[method-assign]
+    later(5)
+
+    assert [check.name for check in _shown(requests, number).checks] == ["Static checks", "Plan"]
+
+    hub.checks_fail = True
+    failed = _shown(requests, number)
+    assert failed.state == CHECK_FAILED
+    assert [check.name for check in failed.checks] == ["Static checks", "Plan", "Static checks"]
+
+
+def test_request_does_not_wait_for_approval_while_only_skipped_jobs_exist(
+    requests: Requests, hub: demo.DemoGitHub
+) -> None:
+    """飛ばされるジョブは、動くジョブより先に、結果が付く。それだけを見て、検査に通ったとしない。"""
+    number = _grow(requests)
+    inner = hub._repo
+
+    def only_skipped(request: httpx.Request, path: str) -> httpx.Response:
+        found = inner(request, path)
+        if not path.endswith("/check-runs"):
+            return found
+        runs = json.loads(found.content)["check_runs"]
+        skipped = [run for run in runs if run["conclusion"] == "skipped"]
+        return httpx.Response(200, json={"check_runs": skipped})
+
+    hub._repo = only_skipped  # type: ignore[method-assign]
+
+    found = _shown(requests, number)
+
+    assert (found.state, found.checks) == (CHECKING, [])
+    with pytest.raises(Refused, match="検査に通った"):
+        requests.approve(TANAKA, number)
+
+
 @pytest.mark.req("FR-PRT-03")
 def test_checks_that_never_start_are_told(
     requests: Requests, hub: demo.DemoGitHub, later: Any

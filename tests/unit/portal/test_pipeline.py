@@ -814,3 +814,48 @@ def test_failed_deploy_is_not_shown_twice(repo: RepoPaths, records: Records) -> 
     """デプロイと削除の失敗は、進み具合のところに出ている。"""
     failed = _a_run(7, "deploy", DONE, "failure", "2026-12-18T06:36:34Z")
     assert _newest(repo, records, failed).broken() is None
+
+
+def test_failed_deploy_that_a_later_run_finished_is_told_as_recovered(
+    repo: RepoPaths, records: Records
+) -> None:
+    """失敗したデプロイの後で、マージや毎日の実行が残りを適用して成功したら、そのことを出す。
+
+    適用した実行かは、実環境テストのジョブで見分ける。plan だけの実行（基盤がデプロイ済みと
+    見えないとき）と、失敗した実行では、直ったことにしない。
+    """
+    failed = _a_run(7, "deploy", DONE, "failure", "2026-12-18T06:36:34Z")
+    later = {**_a_run(8, "", DONE, OK, "2026-12-18T18:37:00Z"), "event": "schedule"}
+    applied: list[Job] = [
+        ("connectivity / Plan", DONE, OK),
+        ("connectivity / Apply", DONE, OK),
+        ("connectivity / Live spec", DONE, OK),
+    ]
+    # 常設部分は、plan だけの実行でも、いつも適用して、実環境テストまで動く。
+    planned: list[Job] = [
+        ("bootstrap / Plan", DONE, OK),
+        ("bootstrap / Apply", DONE, OK),
+        ("bootstrap / Live spec", DONE, OK),
+        ("connectivity / Plan", DONE, OK),
+        ("connectivity / Apply", DONE, SKIP),
+        ("connectivity / Live spec", DONE, SKIP),
+    ]
+
+    def made(newer: dict[str, Any], jobs: list[Job]) -> Pipeline:
+        found = _newest(repo, records, newer, failed)
+        found._github._jobs[newer["id"]] = jobs  # type: ignore[attr-defined]
+        return found
+
+    recovered = made(later, applied)
+    shown = recovered.shown()
+    assert shown and shown.id == 7
+    by = recovered.recovered(shown)
+    assert by and (by.id, by.action) == (8, DAILY)
+
+    only_planned = made(later, planned)
+    assert only_planned.recovered(shown) is None
+    still_failing = made({**later, "conclusion": "failure"}, applied)
+    assert still_failing.recovered(shown) is None
+    # 成功したデプロイには、関係がない。
+    fine = Run(7, DEPLOY, SUCCEEDED, "2026-12-18T06:36:34Z", "run/7")
+    assert recovered.recovered(fine) is None

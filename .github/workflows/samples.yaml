@@ -66,7 +66,15 @@ jobs:
           # つながらなかったときに備えて、3 回まで試す（トークンは、数分は使える）。
           for attempt in 1 2 3; do
             if az login --service-principal --username "$CLIENT_ID" --tenant "$TENANT_ID" \
-              --federated-token "$token" --output none; then break; fi
+              --federated-token "$token" --output none 2> "$RUNNER_TEMP/login.log"; then break; fi
+            cat "$RUNNER_TEMP/login.log" >&2
+            # アプリが無いときは、待っても変わらない。基盤を作り直すと、チームのアプリも作り直されて、ID が変わる。
+            if grep -q AADSTS700016 "$RUNNER_TEMP/login.log"; then
+              echo "::error::samples/sales-portal/app.yaml のアプリケーション ID のアプリが、テナントにありません。" \
+                "チームのアプリを作り直したら、ID が変わります。いまの ID（ポータルのチームの画面で見られる）に書き直して、" \
+                "main に入れてから、もう一度実行してください（samples/README.md）。"
+              exit 1
+            fi
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep 10
           done
