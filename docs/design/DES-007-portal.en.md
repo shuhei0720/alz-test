@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-22
-source_hash: "05a70498280e"
+source_hash: "3433eca1d54d"
 ---
 
 # Detailed design (portal)
@@ -324,9 +324,24 @@ How the state of each stack is decided:
 | Waiting | The jobs of that stack have not appeared yet |
 | Running | A job is running (the current stage is shown as checking the difference, applying, or live specs). Or the last stage has not finished yet |
 | Succeeded | It has finished through the last stage (live specs). For vending, all landing zones have finished |
-| Failed | A job has failed. A link to the log of that job is shown |
+| Failed | A job has failed. A link to the log of that job and the reason the pipeline wrote are shown |
 | Cancelled | A job was cancelled |
 | Not run | It stopped before this and did not run |
+
+When a run has stopped, the reason and what to do next are shown above and below the progress (so that the operator understands without opening GitHub).
+
+| Situation | How it is told | What is shown |
+|:--|:--|:--|
+| Waiting for its turn | The shown run is "Queued" and another run of the same pipeline is running (the workflow's concurrency runs them one at a time) | The kind of the earlier run, who started it, its current stack and stage, a link to GitHub, and that waiting is enough |
+| Waiting for approval | The state of the run on GitHub is `waiting` (the repository environments have required reviewers) | That approving on GitHub lets it continue |
+| Failed | The result of the run is a failure | The reason, on the row of the failed stack. Jobs that failed outside the stacks (such as the settings check) are listed separately. What to do next (run it again → read the reason and fix the settings → report it in an issue on the template), and that resources keep costing money while it is stopped |
+| Cancelled | The result of the run is cancelled | That it can be run again |
+
+- The reason of a failure uses the same mechanism as the checks of a request (chapter 9). The portal reads the annotations (`::error::`) the pipeline wrote
+  on the result of the job. When terraform plan or apply fails, `alzkit ci annotate-terraform` writes the summary and the description of the error.
+  The ID of a job is the ID of its check run, so the annotations of a failed job can be read as they are.
+  The annotations of a finished job do not change, so they are read once per job and kept for a day.
+- For failures without a written reason (such as live specs), and when the annotations cannot be read, only the link to the log is shown.
 
 ## 8. Platform state
 

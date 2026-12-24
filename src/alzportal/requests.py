@@ -38,7 +38,7 @@ from alzportal.accounts import Accounts, conflict, refusal
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
 from alzportal.forms import ACCOUNT, KINDS, Change, Forms, Invalid, Kind
-from alzportal.github import GitHubApp, GitHubError
+from alzportal.github import GitHubApp, GitHubError, Reason, failure_reasons
 from alzportal.i18n import t
 from alzportal.prices import Estimate, Priced
 from alzportal.records import REQUEST, Records
@@ -79,23 +79,12 @@ ANSWERED = "answered"
 APPROVED = "approved"
 _ID = re.compile(r"\d{6}-[0-9a-f]{4}")
 _PASSED = ("success", "skipped", "neutral")
-# 失敗したステップに、GitHub が必ず付ける注釈。理由にはならないので出さない。
-_EXIT_CODE = re.compile(r"Process completed with exit code \d+\.?")
-_MAX_REASONS = 10
 CREATING_FOR = 60
 """アカウントを作っている間（秒）。この間は、もう一度は作らない。"""
 
 
 class Refused(Exception):
     """いまは受け付けられない。理由（画面に出す文）を持つ。"""
-
-
-@dataclass(frozen=True)
-class Reason:
-    """検査が落ちた理由。パイプラインが、ジョブの結果に書いた注釈（alzkit.annotations）。"""
-
-    title: str
-    message: str
 
 
 @dataclass(frozen=True)
@@ -1468,20 +1457,10 @@ class Requests:
         if not (run.get("output") or {}).get("annotations_count"):
             return []
 
-        def load() -> list[Reason]:
-            found = self._github.request(
-                "GET", f"/check-runs/{run['id']}/annotations", params={"per_page": "50"}
-            )
-            return [
-                Reason(item.get("title") or "", item.get("message") or "")
-                for item in found
-                if item.get("annotation_level") == "failure"
-                and item.get("message")
-                and not _EXIT_CODE.fullmatch(item["message"].strip())
-            ][:_MAX_REASONS]
-
         try:
-            reasons: list[Reason] = self._annotations.get(run["id"], load)
+            reasons: list[Reason] = self._annotations.get(
+                run["id"], lambda: failure_reasons(self._github, run["id"])
+            )
         except GitHubError as error:
             log.warning("検査の注釈を読めませんでした: %s", error)
             return []

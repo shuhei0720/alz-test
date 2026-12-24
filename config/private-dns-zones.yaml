@@ -9,7 +9,8 @@
 # 検証: uv run alzkit validate --strict
 
 # Azure Backup のゾーン名に入る、リージョンの略号。ALZ のポリシーが持つ表と同じ値にする。
-# 初期設定の画面は、選べるリージョンと、その短縮名（short_name）にも、この表を使う。
+# 初期設定の画面は、リージョンの短縮名（short_name）にも、この表を使う。選べるリージョンは、このうち、
+# デプロイと削除を実物で確かめた組だけ（src/alzkit/config.py の VERIFIED_REGIONS）。
 backup_region_codes:
   australiacentral: acl
   australiacentral2: acl2

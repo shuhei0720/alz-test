@@ -44,6 +44,7 @@ JAPANESE_ONLY: dict[str, set[str]] = {
         "_settings",
         "subscriptions",
         "reset_runs",
+        "busy",
         "_annotations",
     },
     # 予約の説明（基盤の設定）と、connectivity スタックが Azure に書くプールの説明。

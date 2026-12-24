@@ -76,6 +76,27 @@ def test_real_values_pass_strict(scratch_repo: RepoPaths, edit_platform) -> None
     assert validate_config(scratch_repo, strict=True) == []
 
 
+@pytest.mark.req("FR-SET-02")
+def test_regions_are_the_verified_pairs(scratch_repo: RepoPaths, edit_platform) -> None:
+    """リージョンは、デプロイと削除を実物で確かめた組だけ。ポータルの申請で足すときも、同じ。"""
+
+    def add(name: str, short_name: str) -> Callable[[dict], None]:
+        def change(data: dict) -> None:
+            data["regions"][name] = {
+                "role": "secondary",
+                "short_name": short_name,
+                "address_space": "10.30.0.0/16",
+            }
+
+        return change
+
+    edit_platform(add("koreacentral", "krc"))
+    assert any(
+        "japaneast と一緒に使えるのは、japanwest だけです" in message
+        for message in _messages(scratch_repo)
+    )
+
+
 def test_exactly_one_primary_region(scratch_repo: RepoPaths, edit_platform) -> None:
     edit_platform(lambda data: data["regions"]["japanwest"].update(role="primary"))
     assert any("ちょうど 1 つ" in message for message in _messages(scratch_repo))

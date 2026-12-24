@@ -17,12 +17,14 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  type CheckReason,
   type DestroyCheck,
   isActive,
   post,
   type Run,
   type RunState,
   type Session,
+  type ShownRun,
   type Step,
   useDestroyCheck,
   usePipeline,
@@ -34,6 +36,7 @@ import { ErrorState, Loading } from "../components/States";
 import { timeName } from "../format";
 import { defineText, useText } from "../i18n";
 import { isKnownStack, STACK_NAMES } from "../stacks";
+import { TEMPLATE } from "../template";
 
 const TEXT = defineText(
   {
@@ -78,13 +81,34 @@ const TEXT = defineText(
     finished: "終わったスタック",
     finishedOf: (done: number, total: number) => `${total} 個のうち ${done} 個が終わった`,
     log: "ログ",
+    reasons: (name: string) => `${name} の失敗した理由`,
+    otherFailures: "スタックの外で失敗したところ",
+    waiting: (action: string) => `先に、「${action}」が動いています`,
+    waitingBody: (action: string, by: string) =>
+      `基盤のパイプラインは、1 つずつ動きます。先の実行（${by}）が終わると、この${action}が自動で始まります。待つだけで大丈夫です。`,
+    waitingAt: (stack: string, phase: string) => `先の実行は、いま「${stack}」の${phase}です。`,
+    approval: "GitHub で、承認を待っています",
+    approvalBody:
+      "リポジトリの環境（Environments）に承認者を設定してあるので、適用の前に止まります。「GitHub で見る」を開き、「Review deployments」で承認すると、進みます。",
     failed: (action: string) => `${action}が、途中で失敗しました`,
-    failedBody: (link: ReactNode) => (
+    failedLead: "できているものは、そのまま残っています。次の順に進めてください。",
+    failedRetry: (action: string) =>
+      `もう一度、${action}を実行する。Azure や GitHub の一時的な失敗なら、続きから進んで終わります。`,
+    failedSettings:
+      "同じところでまた失敗したら、失敗したところに出ている理由を読む（出ていなければ「ログ」を開く）。設定（アドレスの範囲、予算、通知先など）が原因なら、下の「基盤の設定」で直してから、もう一度実行する。",
+    failedReport: (link: ReactNode) => (
       <>
-        失敗したところの「ログ」で原因を確かめ、直してから、もう一度実行してください。できているものは、そのまま残り、続きから進みます。手順は{" "}
-        {link} にあります。
+        設定では直せないときや、理由が分からないときは、{link}{" "}
+        に、失敗した理由の文を貼って知らせる。
       </>
     ),
+    failedCost:
+      "止まっている間も、できあがったリソースの料金はかかります。しばらく使わないなら、「基盤を削除する」で消せます。",
+    failedDocs: (link: ReactNode) => <>くわしい手順は、{link} にあります。</>,
+    issueLink: "ひな形のリポジトリの Issue",
+    cancelled: (action: string) => `${action}は、中止されました`,
+    cancelledBody:
+      "GitHub で止められたか、後から始まった実行に順番を譲りました。できているものは、そのまま残っています。必要なら、もう一度実行してください。",
     stepsLink: "基盤のデプロイと削除の手順",
     setupLink: "初期設定の手順",
     history: "履歴",
@@ -175,13 +199,35 @@ const TEXT = defineText(
     finishedOf: (done: number, total: number) =>
       `${done} of ${total} ${total === 1 ? "stack" : "stacks"} finished`,
     log: "Log",
+    reasons: (name: string) => `Why ${name} failed`,
+    otherFailures: "Failures outside the stacks",
+    waiting: (action: string) => `"${action}" is running first`,
+    waitingBody: (action: string, by: string) =>
+      `The platform pipeline runs one at a time. When the earlier run (${by}) finishes, this ${action.toLowerCase()} starts by itself. You only need to wait.`,
+    waitingAt: (stack: string, phase: string) =>
+      `The earlier run is now at "${stack}" (${phase.toLowerCase()}).`,
+    approval: "Waiting for approval on GitHub",
+    approvalBody:
+      'The repository environments have required reviewers, so the run stops before applying. Open "See on GitHub" and approve it under "Review deployments" to continue.',
     failed: (action: string) => `${action} failed partway through`,
-    failedBody: (link: ReactNode) => (
+    failedLead: "What is already done stays as it is. Go through these steps in order.",
+    failedRetry: (action: string) =>
+      `Run the ${action.toLowerCase()} again. If the failure was temporary on the Azure or GitHub side, it continues from where it stopped and finishes.`,
+    failedSettings:
+      'If it fails at the same place again, read the reason shown at the failed step (open "Log" if none is shown). If a setting is the cause (address range, budgets, contacts and so on), fix it under "Platform settings" below, then run it again.',
+    failedReport: (link: ReactNode) => (
       <>
-        Find the cause in the "Log" of the failed step, fix it, and run it again. What is already
-        done stays, and the run continues from where it stopped. The steps are in {link}.
+        If settings cannot fix it, or the reason is unclear, report it in {link} and paste the
+        reason text.
       </>
     ),
+    failedCost:
+      'Resources that were already created keep costing money while the run is stopped. If you will not use them for a while, remove them with "Destroy the platform".',
+    failedDocs: (link: ReactNode) => <>The detailed steps are in {link}.</>,
+    issueLink: "an issue on the template repository",
+    cancelled: (action: string) => `${action} was cancelled`,
+    cancelledBody:
+      "It was stopped on GitHub, or it gave way to a run that started later. What is already done stays as it is. Run it again if you need to.",
     stepsLink: "Deploying and destroying the landing zone",
     setupLink: "initial setup procedure",
     history: "History",
@@ -354,7 +400,7 @@ function Operations({ platform }: { platform: Session["platform"] }) {
         />
       )}
 
-      {shown && <Progress run={shown} steps={shown.steps} />}
+      {shown && <Progress run={shown} />}
       <History runs={runs} />
     </>
   );
@@ -388,12 +434,15 @@ function PlatformState({
 
 // --- 進み具合 --------------------------------------------------------------
 
-function Progress({ run, steps }: { run: Run; steps: Step[] }) {
+function Progress({ run }: { run: ShownRun }) {
   const text = useText(TEXT);
   const stacks: Record<string, string> = useText(STACK_NAMES);
   const action = text.actions[run.action];
+  const steps = run.steps;
   const done = steps.filter((step) => step.state === "succeeded").length;
   const active = isActive(run.state);
+  const stackName = (step: Step) => (isKnownStack(step.name) && stacks[step.name]) || step.name;
+  const aheadAt = run.ahead?.steps.find((step) => step.state === "running");
   return (
     <section className="progress" aria-labelledby="progress-title">
       <h3 className="progress__title" id="progress-title">
@@ -414,6 +463,27 @@ function Progress({ run, steps }: { run: Run; steps: Step[] }) {
           </>
         )}
       </p>
+      {run.ahead && (
+        <Callout title={text.waiting(text.actions[run.ahead.action])}>
+          <p>
+            {text.waitingBody(action, startedBy(run.ahead, text))}
+            {aheadAt?.phase && text.waitingAt(stackName(aheadAt), text.phases[aheadAt.phase])}
+          </p>
+          {run.ahead.url && (
+            <p>
+              <a href={run.ahead.url} target="_blank" rel="noreferrer">
+                {text.onGitHub}
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            </p>
+          )}
+        </Callout>
+      )}
+      {run.approval && (
+        <Callout tone="warn" title={text.approval}>
+          <p>{text.approvalBody}</p>
+        </Callout>
+      )}
       <div
         className="meter"
         role="progressbar"
@@ -432,7 +502,7 @@ function Progress({ run, steps }: { run: Run; steps: Step[] }) {
               {index + 1}
             </span>
             <span className="progress__name">
-              {(isKnownStack(step.name) && stacks[step.name]) || step.name}
+              {stackName(step)}
               {isKnownStack(step.name) && step.name !== "verify" && (
                 <span className="progress__id mono">{step.name}</span>
               )}
@@ -453,15 +523,73 @@ function Progress({ run, steps }: { run: Run; steps: Step[] }) {
                 </a>
               )}
             </span>
+            <Reasons label={text.reasons(stackName(step))} reasons={step.reasons} />
           </li>
         ))}
       </ol>
+      {run.failures.length > 0 && (
+        <ul className="progress__steps" aria-label={text.otherFailures}>
+          {run.failures.map((failure) => (
+            <li key={failure.name} data-state="failed">
+              <span className="progress__number" aria-hidden="true" />
+              <span className="progress__name">{failure.name}</span>
+              <span className="progress__state">
+                <StateBadge state="failed" />
+                {failure.url && (
+                  <a href={failure.url} target="_blank" rel="noreferrer">
+                    {text.log}
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                )}
+              </span>
+              <Reasons label={text.reasons(failure.name)} reasons={failure.reasons} />
+            </li>
+          ))}
+        </ul>
+      )}
       {run.state === "failed" && (
         <Callout tone="danger" title={text.failed(action)}>
-          <p>{text.failedBody(<Link to="/docs/OPS-002">{text.stepsLink}</Link>)}</p>
+          <p>{text.failedLead}</p>
+          <ol>
+            <li>{text.failedRetry(action)}</li>
+            <li>{text.failedSettings}</li>
+            <li>
+              {text.failedReport(
+                <a
+                  href={`https://github.com/${TEMPLATE}/issues/new/choose`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {text.issueLink}
+                </a>,
+              )}
+            </li>
+          </ol>
+          <p>{text.failedCost}</p>
+          <p>{text.failedDocs(<Link to="/docs/OPS-002">{text.stepsLink}</Link>)}</p>
+        </Callout>
+      )}
+      {run.state === "cancelled" && (
+        <Callout tone="warn" title={text.cancelled(action)}>
+          <p>{text.cancelledBody}</p>
         </Callout>
       )}
     </section>
+  );
+}
+
+/** 失敗した理由。パイプラインが書いたとおりに出す（改行も残す）。 */
+function Reasons({ label, reasons }: { label: string; reasons: CheckReason[] }) {
+  if (reasons.length === 0) return null;
+  return (
+    <ul className="progress__reasons" aria-label={label}>
+      {reasons.map((reason) => (
+        <li className="progress__reason" key={`${reason.title}\n${reason.message}`}>
+          {reason.title && <strong>{reason.title}</strong>}
+          <span>{reason.message}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

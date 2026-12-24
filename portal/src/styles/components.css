@@ -552,6 +552,32 @@ h2.entry__title {
   color: var(--ink-2);
 }
 
+/* 失敗した理由。行の下に、行の幅いっぱいに出す。改行は、パイプラインが書いたとおりに残す。 */
+.progress__steps .progress__reasons {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 3px solid var(--danger);
+}
+
+.progress__steps .progress__reason {
+  display: block;
+  padding: 4px 0;
+  border-bottom: 0;
+  font-size: 13px;
+}
+
+.progress__reason strong,
+.progress__reason span {
+  display: block;
+}
+
+.progress__reason span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* 動いている行に、印を付ける。まだ順番の来ていない行と、実行されなかった行は、薄くする。 */
 .progress__steps li[data-state="running"] {
   background: var(--info-soft);

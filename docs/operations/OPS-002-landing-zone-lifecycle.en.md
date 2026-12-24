@@ -3,7 +3,7 @@ id: OPS-002
 title: Deploying and destroying the platform
 status: approved
 updated: 2026-12-24
-source_hash: "b12bbb98eea3"
+source_hash: "fdb174541566"
 ---
 
 # Deploying and destroying the platform
@@ -32,8 +32,27 @@ To start from GitHub without the portal, instead of the portal you need permissi
    It is finished when everything is "Succeeded" and the status is "Deployed". From nothing, it takes about an hour and a half with `free`.
    `production` takes one to two hours longer, because the firewalls and gateways are created.
 
-If it fails partway, check the cause in the "Logs" of the failed stack, fix it, and deploy again.
-What has been created stays as it is, and it continues from where it stopped.
+#### When it stops
+
+The screen shows why it has stopped and what to do next.
+
+| Screen | What is happening | What to do |
+|:--|:--|:--|
+| It stays "Queued" and shows "… is running first" | The platform pipeline runs one at a time. A merge to `main` or the daily run is running first | Wait. It starts by itself when the earlier run finishes |
+| It shows "Waiting for approval on GitHub" | The repository environments have required reviewers, and the run has stopped before applying | Open "See on GitHub" and approve under "Review deployments" |
+| "Failed" | A stack failed. The stacks after it did not run | Go through the steps below |
+| "Cancelled" | It was stopped on GitHub, or it gave way to a run that started later | Run it again if you need to |
+
+When it fails, what has been created stays as it is. Go through these steps in order.
+
+1. Deploy again. If the failure was temporary on the Azure or GitHub side, it continues from where it stopped and finishes.
+2. If it fails at the same place again, read the reason shown on the row of the failed stack (open "Log" if none is shown).
+   If a setting is the cause (address range, budgets, contacts and so on), fix it under "Platform settings", then deploy again.
+3. If settings cannot fix it, or the reason is unclear, report it in an issue on the template repository and paste the reason text.
+   When a fix lands in `main` of your repository (a request that changes settings works the same way), and the platform is
+   partly deployed, applying continues from where it stopped (you do not need to press Deploy again).
+
+Resources that were already created keep costing money while the run is stopped. If you will not use them for a while, destroy the platform.
 
 While it is running, the next deploy or destroy cannot be started. Who started it and when are shown in the history of "Administration".
 

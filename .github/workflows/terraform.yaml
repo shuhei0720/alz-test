@@ -345,7 +345,17 @@ jobs:
         run: |
           args=(-lock-timeout=30m -out="$RUNNER_TEMP/tfplan")
           if [ "$MODE" = destroy ]; then args+=(-destroy); fi
-          terraform plan "${args[@]}"
+          set +e
+          # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面に出す。
+          terraform plan "${args[@]}" 2> "$RUNNER_TEMP/plan.err"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/plan.err" >&2
+          if [ "$code" != 0 ]; then
+            uv run alzkit ci annotate-terraform "$RUNNER_TEMP/plan.err" \
+              --title "${STACK}${INSTANCE:+ ${INSTANCE}} の plan" || true
+            exit "$code"
+          fi
           terraform show -json "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/tfplan.json"
 
       - name: Plan checks
@@ -405,7 +415,18 @@ jobs:
       - name: Apply
         if: steps.archive.outputs.locked != 'true'
         working-directory: stacks/${{ inputs.stack }}
-        run: terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan"
+        run: |
+          set +e
+          # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面と、申請の画面に出す。
+          terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan" 2> "$RUNNER_TEMP/apply.err"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/apply.err" >&2
+          if [ "$code" != 0 ]; then
+            uv run alzkit ci annotate-terraform "$RUNNER_TEMP/apply.err" \
+              --title "${STACK}${INSTANCE:+ ${INSTANCE}} の適用" || true
+          fi
+          exit "$code"
 
       # Defender for Cloud が有料のプランの間に自分で作ったものと、払い出しのタグ。スタックを消しても残る。
       - name: Clean up what the destroy leaves behind

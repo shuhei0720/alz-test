@@ -46,6 +46,8 @@ export type Run = {
   url: string;
   /** ポータルから起動した人。ポータルの外から起動したものは、空。 */
   by: string;
+  /** GitHub の環境の承認を待って、止まっているか。 */
+  approval: boolean;
 };
 
 /** スタックごとの進み具合。 */
@@ -54,9 +56,22 @@ export type Step = {
   state: RunState;
   phase: "" | "plan" | "apply" | "spec";
   url: string;
+  /** 失敗した理由。失敗したスタックだけ。理由を書いていない失敗（ログを見る）は、空。 */
+  reasons: CheckReason[];
 };
 
-export type PipelineView = { runs: Run[]; shown: (Run & { steps: Step[] }) | null };
+/** スタックのジョブでないところ（設定の検査など）での失敗。 */
+export type RunFailure = { name: string; url: string; reasons: CheckReason[] };
+
+/** 進み具合を見せる実行。 */
+export type ShownRun = Run & {
+  steps: Step[];
+  failures: RunFailure[];
+  /** 順番を待っているときの、先に動いている実行。 */
+  ahead: (Run & { steps: Step[] }) | null;
+};
+
+export type PipelineView = { runs: Run[]; shown: ShownRun | null };
 
 /** GitHub App を作るために、GitHub へ送るもの。 */
 export type Registration = { action: string; manifest: unknown };

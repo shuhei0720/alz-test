@@ -25,7 +25,9 @@ ANSWERS = settings.Answers(
         role: f"{str(number) * 8}-0000-4000-8000-000000000000"
         for number, role in enumerate(settings.ROLES, 1)
     },
-    regions=[{"name": "southeastasia", "address_space": "10.40.0.0/16"}],
+    # 選べるリージョン（alzkit.config.VERIFIED_REGIONS）の最後のものを、1 つだけ使う。
+    # ひな形（2 リージョン）と、数とアドレスの範囲が違う。
+    regions=[{"name": list(config.VERIFIED_REGIONS)[-1], "address_space": "10.40.0.0/16"}],
     contacts=["ops@fabrikam-sample.com"],
     budgets={"control_plane": 100, "management": 200, "connectivity": 300, "security": 400},
 )

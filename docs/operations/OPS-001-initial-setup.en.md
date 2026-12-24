@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "fbf44999579a"
+source_hash: "1e55698cd306"
 ---
 
 # Initial setup procedure
@@ -67,6 +67,7 @@ The sign-in exists only in the memory of the "Setup" run. It is never passed to 
 ### 3. Choose the settings
 
 Choose the role of each subscription, the regions, the contacts, the budgets and the names. The primary region and the name prefix cannot be changed later.
+Regions come from the pairs where deployment and removal have been verified (currently Japan East, with Japan West as the optional second region).
 Everything else can be changed later on the Admin page of the portal.
 
 Press "Check and continue". If there is a mistake, it is shown at the field.
@@ -142,6 +143,7 @@ If you do not use a subscription for identity, leave out `subscriptions` in `con
 `subscriptions: [identity]` in `config/management-groups.yaml` for it.
 
 The primary region (`role: primary`) cannot be changed after seeding (validation refuses settings that differ from what `config/seed.yaml` records).
+Regions must be one of the pairs where deployment and removal have been verified (`VERIFIED_REGIONS` in `src/alzkit/config.py`).
 
 ### Run seeding
 

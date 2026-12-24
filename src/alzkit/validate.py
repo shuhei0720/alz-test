@@ -79,6 +79,7 @@ def validate_config(paths: RepoPaths, *, strict: bool = False) -> list[Problem]:
     )
 
     region_problems = _check_regions(settings, settings_source)
+    region_problems += _check_verified_regions(settings, settings_source)
     region_problems += _check_control_plane_region(paths, settings, settings_source)
     problems += region_problems
     if not region_problems:
@@ -1078,6 +1079,48 @@ def _check_regions(platform: Mapping[str, Any], source: str) -> list[Problem]:
                 )
         spaces[name] = space
     return problems
+
+
+def _check_verified_regions(settings: Mapping[str, Any], source: str) -> list[Problem]:
+    """リージョンが、実物で確かめた組か（config.VERIFIED_REGIONS）。
+
+    主リージョンは、表にあるもの。2 つ目は、その組の相手だけ。
+    主リージョンが 1 つでないときは、別の規則が知らせるので、確かめない。
+    """
+    regions = settings["regions"]
+    primaries = [name for name, region in regions.items() if region.get("role") == "primary"]
+    if len(primaries) != 1:
+        return []
+    primary = primaries[0]
+    verified = config.VERIFIED_REGIONS
+    if primary not in verified:
+        names = "、".join(verified)
+        return [
+            Problem(
+                source,
+                f"/regions/{primary}",
+                f"主リージョンに選べるのは、{names} です"
+                "（デプロイと削除を、実物で確かめたリージョン）",
+                english=(
+                    f"The primary region must be one of: {', '.join(verified)} "
+                    "(the regions where deployment and removal have been verified)"
+                ),
+            )
+        ]
+    pair = verified[primary]
+    return [
+        Problem(
+            source,
+            f"/regions/{name}",
+            f"{primary} と一緒に使えるのは、{pair} だけです（デプロイと削除を、実物で確かめた組）",
+            english=(
+                f"Only {pair} can be used together with {primary} "
+                "(the pair where deployment and removal have been verified)"
+            ),
+        )
+        for name in regions
+        if name not in (primary, pair)
+    ]
 
 
 def _check_control_plane_region(
