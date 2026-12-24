@@ -689,7 +689,6 @@ def platform_resources(platform: Platform) -> dict[str, Any]:
         "custom_dns_resource_group_name": custom_dns_group,
         "custom_dns_resource_group_id": f"{connectivity}/resourceGroups/{custom_dns_group}",
         "network_manager_id": network_manager_id,
-        "ipam_root_pool_id": f"{network_manager_id}/ipamPools/ipam-{root}",
         "network_regions": network_regions,
         "reservations": {
             item["name"]: _reservation(item, network_regions, address_spaces)

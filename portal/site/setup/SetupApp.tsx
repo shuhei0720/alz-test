@@ -38,7 +38,10 @@ const TEXT = defineText(
     open: "ポータルを開く",
     openBody:
       "サインインしてください。あなたが、最初の管理者です。「管理」の画面で、基盤の構成を選んでデプロイします。",
-    again: "別の環境の初期設定を始める",
+    another: "別の環境の初期設定を始める",
+    previous: "前に作ったポータルがあります",
+    previousBody: "間違えてこの画面を開いたときは、前の画面に戻れます。",
+    back: "前の画面に戻る",
   },
   {
     title: "Azure Landing Zones setup",
@@ -65,7 +68,10 @@ const TEXT = defineText(
     open: "Open the portal",
     openBody:
       "Sign in. You are its first administrator. On the Admin page, choose the configuration of the platform and deploy it.",
-    again: "Set up another environment",
+    another: "Set up another environment",
+    previous: "You have a portal that you created earlier",
+    previousBody: "If you opened this page by mistake, you can go back.",
+    back: "Go back to that page",
   },
 );
 
@@ -106,8 +112,8 @@ function Done({ portal, repository }: { portal: string; repository: string | und
         </ol>
       </Callout>
       <p>
-        <button type="button" className="button button--ghost" onClick={() => session.clear()}>
-          {text.again}
+        <button type="button" className="button button--ghost" onClick={() => session.another()}>
+          {text.another}
         </button>
       </p>
     </>
@@ -122,6 +128,14 @@ function Steps({ view }: { view: View }) {
   const current = !state?.connected ? 0 : run ? 3 : !state.person ? 1 : 2;
   return (
     <>
+      {view.previous && !view.app && (
+        <Callout title={text.previous}>
+          <p>{text.previousBody}</p>
+          <button type="button" className="button" onClick={() => session.back()}>
+            {text.back}
+          </button>
+        </Callout>
+      )}
       <p>{text.lead}</p>
       <p>{text.time}</p>
       {!view.app && (

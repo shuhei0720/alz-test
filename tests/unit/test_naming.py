@@ -186,7 +186,6 @@ def test_network_resources_are_named_by_convention(repo: RepoPaths) -> None:
     assert manager.endswith(
         "/resourceGroups/rg-alz-network-jpe/providers/Microsoft.Network/networkManagers/avnm-alz"
     )
-    assert resources["ipam_root_pool_id"] == f"{manager}/ipamPools/ipam-alz"
     assert set(resources["network_regions"]) == set(platform.regions)
 
     east = resources["network_regions"]["japaneast"]

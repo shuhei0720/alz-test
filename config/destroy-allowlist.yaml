@@ -23,4 +23,7 @@
 #       until: 2027-01-31
 #       reason: 営業チームをやめる
 
-allow: []
+allow:
+  - address: azapi_resource.root_pool
+    until: 2026-12-31
+    reason: 全リージョンをまとめるプールをなくす（リージョンが 1 つだと、Azure が断る）

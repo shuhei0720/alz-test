@@ -84,17 +84,16 @@ def test_network_manager_covers_the_whole_hierarchy(
 
 
 @pytest.mark.req("FR-NET-02")
-def test_address_pools_form_three_levels(
-    platform: Platform, resources: dict[str, Any], pools: dict[str, dict[str, Any]]
+def test_address_pools_form_two_levels(
+    resources: dict[str, Any], pools: dict[str, dict[str, Any]]
 ) -> None:
-    """プールは、全体、リージョン、用途の 3 段。範囲は設定から決まる。"""
+    """プールは、リージョンと用途の 2 段。範囲は設定から決まる。"""
     regions = resources["network_regions"]
-    root = _name(resources["ipam_root_pool_id"])
-    expected = {root: ("", sorted(region.address_space for region in platform.regions.values()))}
+    expected = {}
     for region in regions.values():
         by_purpose = region["ipam_pools"]
         region_pool = _name(by_purpose["region"]["id"])
-        expected[region_pool] = (root, [by_purpose["region"]["address_prefix"]])
+        expected[region_pool] = ("", [by_purpose["region"]["address_prefix"]])
         for purpose in ("platform", "landingzones"):
             expected[_name(by_purpose[purpose]["id"])] = (
                 region_pool,

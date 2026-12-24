@@ -27,15 +27,14 @@ def test_pools_come_in_their_hierarchy_with_usage_and_free_ranges(addresses: Add
 
     # 上のプールが先。その下は、アドレスの若い順。
     assert [(pool["name"], pool["parent"]) for pool in pools] == [
-        ("ipam-alz", ""),
-        ("ipam-alz-jpe", "ipam-alz"),
+        ("ipam-alz-jpe", ""),
         ("ipam-alz-jpe-platform", "ipam-alz-jpe"),
         ("ipam-alz-jpe-landingzones", "ipam-alz-jpe"),
-        ("ipam-alz-jpw", "ipam-alz"),
+        ("ipam-alz-jpw", ""),
         ("ipam-alz-jpw-platform", "ipam-alz-jpw"),
         ("ipam-alz-jpw-landingzones", "ipam-alz-jpw"),
     ]
-    spokes = pools[3]
+    spokes = pools[2]
     assert spokes["description"] == "japaneast の払い出し用（スポーク）"
     assert spokes["prefixes"] == ["10.10.128.0/17"]
     # VNet 2 つ（/26 と /24）と、予約（/22）。
@@ -47,10 +46,27 @@ def test_pools_come_in_their_hierarchy_with_usage_and_free_ranges(addresses: Add
     assert all(isinstance(pool["total"], int) for pool in pools)
 
 
-def test_pool_that_is_handed_out_entirely_has_no_free_range(addresses: Addresses) -> None:
-    whole = addresses.view(SATO)["pools"][0]
+def test_region_pool_keeps_the_rest_free(addresses: Addresses) -> None:
+    """リージョンのプールの空きは、用途に分けていない残り。"""
+    region = addresses.view(SATO)["pools"][0]
 
-    assert (whole["available"], whole["free"], whole["largest"]) == (0, [], None)
+    assert (region["available"], region["largest"]) == (65536 - 4096 - 32768, 18)
+
+
+def test_pool_that_is_handed_out_entirely_has_no_free_range(
+    platform: Platform, azure: demo.DemoAzure, directory: Directory
+) -> None:
+    inner = azure.transport()
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getPoolUsage"):
+            return httpx.Response(200, json={"numberOfAvailableIPAddresses": "0"})
+        return inner.handle_request(request)
+
+    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handle))
+    full = Addresses(platform, arm, directory, remember=60).view(SATO)["pools"][0]
+
+    assert (full["available"], full["free"], full["largest"]) == (0, [], None)
 
 
 @pytest.mark.req("FR-PRT-18")
@@ -154,13 +170,13 @@ def test_pools_are_read_once_while_remembered(
     addresses.view(SATO)
     addresses.view(ADMIN)
 
-    # 一覧が 1 回。プール 7 つに、使用量と、結び付いたリソースを 1 回ずつ。どれも、読むだけの操作。
-    assert len(asked) == 15
+    # 一覧が 1 回。プール 6 つに、使用量と、結び付いたリソースを 1 回ずつ。どれも、読むだけの操作。
+    assert len(asked) == 13
     assert asked.count("GET ipamPools") == 1
-    assert asked.count("POST getPoolUsage") == asked.count("POST listAssociatedResources") == 7
+    assert asked.count("POST getPoolUsage") == asked.count("POST listAssociatedResources") == 6
     addresses.forget()
     addresses.view(SATO)
-    assert len(asked) == 30
+    assert len(asked) == 26
 
 
 def test_addresses_are_served_to_anyone_signed_in(client: TestClient) -> None:

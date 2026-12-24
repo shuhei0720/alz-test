@@ -39,14 +39,12 @@ class Pools:
         self._platform = platform
         names = naming.platform_resources(platform)
         regions = names["network_regions"]
-        root = names["ipam_root_pool_id"]
-        whole = [found["ipam_pools"]["region"]["address_prefix"] for found in regions.values()]
-        self._pools = [_pool(root, "", "基盤が管理するアドレスの全体", whole)]
+        self._pools: list[dict[str, Any]] = []
         for region, found in regions.items():
             pools = found["ipam_pools"]
             top = pools["region"]["id"]
             self._pools += [
-                _pool(top, root, f"{region} のアドレス", [pools["region"]["address_prefix"]]),
+                _pool(top, "", f"{region} のアドレス", [pools["region"]["address_prefix"]]),
                 _pool(
                     pools["platform"]["id"],
                     top,

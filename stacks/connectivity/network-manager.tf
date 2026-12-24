@@ -43,23 +43,9 @@ resource "azapi_resource" "network_manager" {
 
 # --- アドレスのプール -----------------------------------------------------------
 #
-# 全体 → リージョン → 用途（基盤用、払い出し用）の 3 段。範囲は config/settings.yaml の
-# regions.<名前>.address_space から決まる（modules/config）。
-
-resource "azapi_resource" "root_pool" {
-  type      = "Microsoft.Network/networkManagers/ipamPools@2026-03-01"
-  parent_id = azapi_resource.network_manager.id
-  name      = basename(local.resources.ipam_root_pool_id)
-  location  = local.location
-  tags      = local.tags
-
-  body = {
-    properties = {
-      description     = "基盤が管理するアドレスの全体"
-      addressPrefixes = [for region in local.regions : region.ipam_pools.region.address_prefix]
-    }
-  }
-}
+# リージョン → 用途（基盤用、払い出し用）の 2 段。範囲は config/settings.yaml の
+# regions.<名前>.address_space から決まる（modules/config）。全リージョンをまとめる親は置かない。
+# リージョンが 1 つのとき、親と同じ範囲になり、Azure が断る。
 
 resource "azapi_resource" "region_pool" {
   for_each = local.regions
@@ -73,7 +59,6 @@ resource "azapi_resource" "region_pool" {
   body = {
     properties = {
       description     = "${each.key} のアドレス"
-      parentPoolName  = azapi_resource.root_pool.name
       addressPrefixes = [each.value.ipam_pools.region.address_prefix]
     }
   }

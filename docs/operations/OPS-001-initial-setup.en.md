@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "d180d2e5dca0"
+source_hash: "fbf44999579a"
 ---
 
 # Initial setup procedure
@@ -228,6 +228,7 @@ uv run pytest --live tests/spec/test_tenant.py tests/spec/test_bootstrap.py
 |:--|:--|
 | The setup page says "Could not sign in" | The name of the tenant is wrong, or your company (Conditional Access) blocks signing in with a code. If it is blocked, use "With commands" |
 | The setup page says "The work ended before it finished" | There was no activity for an hour, or the run was stopped on GitHub. Press "Start again" and sign in again. What already exists in Azure is used as it is |
+| You pressed "Set up another environment" by mistake | Nothing was deleted. Press "Go back to that page" on the first page (for up to 24 hours) |
 | The setup page says that an earlier "Setup" is still running | One that was started in another browser is running. To continue it, open that browser. To give it up, press "Stop it and start again" |
 | It stops at "Get the permissions for the work" | You are not a Global Administrator, or preparing management groups takes time. Check your role in Entra ID, wait a little and press "Retry" |
 | "The permissions at the top of the tenant … are still there" appears | Press "Retry", and they are removed at the end. If you do not continue, remove them by hand: in the Azure portal, set "Access management for Azure resources" under "Properties" of Entra ID to "Yes" and reopen the portal; in "Access control (IAM)" of the management group "Tenant Root Group", delete your own "Owner" (scope `/`); finally set "Access management for Azure resources" back to "No" |

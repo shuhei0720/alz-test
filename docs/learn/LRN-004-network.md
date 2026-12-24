@@ -33,7 +33,7 @@ minutes: 40
 | スポーク | 払い出しが、利用者のサブスクリプションに作る VNet。リージョンごとに 1 つ |
 | AVNM | 多くの VNet を、まとめて管理する Azure のサービス。ここではアドレス、接続、経路、拒否ルールを持つ |
 | IPAM | AVNM の、アドレスの管理の機能。プールから、重ならないようにアドレスを割り当てる |
-| プール | アドレスのまとまり。全体 → リージョン → 用途の 3 段 |
+| プール | アドレスのまとまり。リージョン → 用途の 2 段 |
 
 ```mermaid
 flowchart TB
@@ -118,7 +118,6 @@ AVNM の構成は、作っただけでは効きません。リージョンに反
 
 | プール | 名前 | 範囲の決め方 | この環境の例（東日本） |
 |:--|:--|:--|:--|
-| 全体 | `ipam-<root_id>` | 全リージョンの範囲 | `10.10.0.0/16` と `10.20.0.0/16` |
 | リージョン | `ipam-<root_id>-<短縮名>` | `address_space` | `10.10.0.0/16` |
 | 基盤用 | `ipam-<root_id>-<短縮名>-platform` | 先頭の 16 分の 1 | `10.10.0.0/20` |
 | 払い出し用 | `ipam-<root_id>-<短縮名>-landingzones` | 後ろ半分 | `10.10.128.0/17` |
@@ -203,7 +202,7 @@ DDoS 保護プランへの関連付けは、ポリシーが行います。
       deleteExistingPeering = "True"
 ```
 
-（[stacks/connectivity/network-manager.tf](../../stacks/connectivity/network-manager.tf) の 171〜184 行目）
+（[stacks/connectivity/network-manager.tf](../../stacks/connectivity/network-manager.tf) の 156〜169 行目）
 
 - スポークどうしは、直接はつなぎません（`groupConnectivity = "None"`）。ほかのリージョンのハブにも、つなぎません。
 - ゲートウェイがあると、スポークはハブのゲートウェイを使います（`useHubGateway`）。

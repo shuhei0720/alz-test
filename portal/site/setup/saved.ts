@@ -15,6 +15,8 @@ export type Saved = {
   work?: { keys: Keys; after: number };
   /** できあがったポータルの URL。 */
   portal?: string;
+  /** 別の環境の初期設定を始める前の、できあがったもの。押し間違えたときに、戻る。 */
+  previous?: Pick<Saved, "portal" | "repository">;
 };
 
 export function load(): Saved {
@@ -24,14 +26,10 @@ export function load(): Saved {
   } catch {
     // 読めないものは、捨てる。
   }
-  forget();
+  localStorage.removeItem(STORAGE_KEY);
   return { at: Date.now() };
 }
 
 export function store(saved: Saved) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-}
-
-export function forget() {
-  localStorage.removeItem(STORAGE_KEY);
 }
