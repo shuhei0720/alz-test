@@ -2,8 +2,8 @@
 id: ADR-0007
 title: Tests are written with pytest, and live specs are written first
 status: approved
-updated: 2026-12-17
-source_hash: "2807acc85793"
+updated: 2026-12-24
+source_hash: "1280a597889c"
 ---
 
 # ADR-0007: Tests are written with pytest, and live specs are written first
@@ -15,12 +15,13 @@ Whether a policy actually takes effect, whether a route is actually added, and w
 
 ## Decision
 
-Tests are divided into five kinds, and all are written with pytest.
+Tests are divided into six kinds, and all are written with pytest.
 
 | Kind | Location | What it checks | Connection to Azure |
 |:--|:--|:--|:--|
 | Unit tests | `tests/unit` | Validation of the settings, resolution of toggles, behavior of the tools | Not needed |
 | Plan checks | `tests/plan` | The plan does not contain changes that must be stopped | Needed to create the plan |
+| Plans of the combinations | `tests/combinations` | Every stack can be planned with every combination that the platform settings allow | Not needed |
 | Live specs | `tests/spec` | Azure after deployment meets the specification | Needed (read) |
 | Browser end-to-end tests | `tests/e2e` | The portal can be used through its screens, as a user would | Not needed with the sample data. Needed (read) when checking the deployed portal |
 | Evaluation of the agents | `tests/agents` | The agents' answers meet the criteria of each question ([ADR-0036](ADR-0036-agents-on-foundry-projects.en.md)) | Needed (the real models) |
@@ -40,10 +41,18 @@ Tests are divided into five kinds, and all are written with pytest.
   and tests through the screen) run on a configuration where these are replaced with those of the sample
   (`alzportal.demo.sample_repo`). Other tests place the definitions they need themselves. The settings of
   the repository themselves are checked by the validation of the configuration (`alzkit validate`).
-- There are no Terraform mock tests (`terraform test`; there were at first, but they were dropped). Stacks are
-  checked by the static checks (`uv run alzkit terraform check`: formatting, `validate`, TFLint) and the plan checks.
-  That the module that reads the settings (`modules/config`) produces the same values as Python is checked by a
-  unit test (`tests/unit/test_terraform_parity.py`) that runs Terraform.
+- There are no Terraform mock tests that check the contents of a plan (there were at first, but they were
+  dropped). Stacks are checked by the static checks (`uv run alzkit terraform check`: formatting, `validate`,
+  TFLint) and the plan checks. That the module that reads the settings (`modules/config`) produces the same
+  values as Python is checked by a unit test (`tests/unit/test_terraform_parity.py`) that runs Terraform.
+- Mock providers (`mock_provider` of `terraform test`) are used only to check that a plan can be made with
+  every combination that can be chosen (the plans of the combinations). For each thing the platform settings
+  allow (the pairs and the number of regions, the profiles, each toggle changed one at a time, the smallest
+  and the largest address space), the test rewrites the sample settings, runs the validation, and plans the
+  stacks from an empty state. The test answers, with samples, the values that are read from Azure and
+  Entra ID. A combination that the validation refuses is skipped, after checking that a reason is given.
+  CI runs these only for changes that can change a plan (stacks, modules, schemas, the code that reads the
+  settings), and not for the pull requests of requests.
 
 ## Reasons
 
@@ -56,3 +65,7 @@ Tests are divided into five kinds, and all are written with pytest.
 - Live specs run only in CI, where there are credentials for Azure. Locally, only collection and syntax checks can be done.
 - Tests that check a deny try to deploy to the live environment. They use a dedicated resource group, and include the cleanup in the test.
 - Tests of disabled parts are skipped. On `free`, specifications that assume a part exists cannot be checked.
+- The plans of the combinations cannot check the policy stacks (the alz provider reads the built-in
+  definitions from Azure), the checks azapi makes on a request body, or what Azure refuses at apply (services
+  that are not offered, overlapping addresses and so on). Real plans and real runs check these. This is why
+  only the region pairs that passed a real run can be chosen (`alzkit.config.VERIFIED_REGIONS`).

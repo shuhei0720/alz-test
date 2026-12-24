@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import httpx
@@ -142,3 +143,32 @@ def test_the_demo_main_holds_the_sample_settings(hub: demo.DemoGitHub, repo: Rep
 
     assert without_contacts(main) == without_contacts(sample)
     assert list(main) == list(sample)
+
+
+def test_switching_the_state_does_not_break_requests_in_flight(hub: demo.DemoGitHub) -> None:
+    """画面は、いくつもの問い合わせを同時に送る。状態を切り替えている間の問い合わせも、答える。
+
+    見本の GitHub は、スレッドをまたいで呼ばれる。切り替えの途中の一覧を読むと、
+    「読んでいる間に辞書の大きさが変わった」で落ちる。
+    """
+    failures: list[BaseException] = []
+
+    def switch() -> None:
+        for _ in range(200):
+            hub.reset_runs()
+
+    def ask() -> None:
+        try:
+            for _ in range(200):
+                hub.changed()
+                hub.definitions()
+        except BaseException as error:
+            failures.append(error)
+
+    threads = [threading.Thread(target=switch), *(threading.Thread(target=ask) for _ in range(4))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not failures

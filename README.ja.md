@@ -148,6 +148,12 @@ uv run pytest
 uv run alzkit terraform check
 ```
 
+```bash
+uv run pytest tests/combinations
+```
+
+最後のコマンドは、基盤の設定で選べる組み合わせを、全部 plan する（Azure には接続しない。数分かかる）。
+
 CI（`.github/workflows/ci.yaml`）は、同じコマンドに加えてワークフロー自体の検査（actionlint、zizmor）を実行する。
 
 固定しているバージョン（Azure の API、ALZ ライブラリ、Terraform、uv、TFLint）を最新版と比べる。差があれば、書き換える。

@@ -190,6 +190,7 @@ export type RequestItem = {
   /** GitHub の、PR か、失敗した実行のページ。 */
   url: string;
   changes: Change[];
+  /** PR の検査。適用が失敗した申請では、失敗したジョブ。 */
   checks: Check[];
   /** 基盤の設定を変える申請か（払い出しを対象にしない）。 */
   platform: boolean;

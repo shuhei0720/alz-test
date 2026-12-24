@@ -119,6 +119,7 @@ class Request:
     """GitHub の、PR か、失敗した実行のページ。"""
     changes: list[Change] = field(default_factory=list)
     checks: list[Check] = field(default_factory=list)
+    """PR の検査。適用が失敗した申請では、失敗したジョブ（GitHub では、ジョブも検査の 1 つ）。"""
     platform: bool = False
     """基盤の設定を変える申請か（払い出しを対象にしない）。"""
     team: str = ""
@@ -1377,19 +1378,14 @@ class Requests:
                 }
                 self._records.merge(REQUEST, number, fields)
                 row.update(fields)
-            workflow = PLATFORM if _KINDS[row["Kind"]].platform else VENDING
-            runs = self._github.request(
-                "GET",
-                f"/actions/workflows/{workflow}/runs",
-                params={"head_sha": pull["merge_commit_sha"], "event": "push"},
-            )["workflow_runs"]
-            if not runs or runs[0]["status"] != "completed":
+            run = self._applying_run(row, pull)
+            if run is None or run["status"] != "completed":
                 return APPLYING, [], url
-            if runs[0]["conclusion"] != "success":
-                # 基盤のパイプラインは、あとの実行が、この変更も適用する。
-                carried = self._carried(runs[0]) if workflow == PLATFORM else None
+            if run["conclusion"] != "success":
+                # 基盤のパイプラインの、あとの実行が、この変更も適用する。
+                carried = self._carried(run)
                 if carried is None:
-                    return APPLY_FAILED, [], runs[0]["html_url"]
+                    return APPLY_FAILED, self._failed_jobs(run), run["html_url"]
                 if carried == APPLYING:
                     return APPLYING, [], url
             # もう変わらない。次からは、GitHub に聞かない。
@@ -1411,28 +1407,60 @@ class Requests:
             return CHECKING, checks, url
         return WAITING, checks, url
 
-    def _carried(self, run: Mapping[str, Any]) -> str | None:
-        """成功しなかった基盤の実行の変更が、あとの実行で適用されたか（DONE）、されるところか
-        （APPLYING）。どちらでもなければ None。
+    def _applying_run(
+        self, row: Mapping[str, Any], pull: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """マージした申請を、適用する実行。まだなければ None。"""
+        workflow = PLATFORM if _KINDS[row["Kind"]].platform else VENDING
+        runs: list[dict[str, Any]] = self._github.request(
+            "GET",
+            f"/actions/workflows/{workflow}/runs",
+            params={"head_sha": pull["merge_commit_sha"], "event": "push"},
+        )["workflow_runs"]
+        return runs[0] if runs else None
 
-        基盤のパイプラインは、`main` で 1 つずつ動く。続けてマージすると、待っていた前の実行を、
-        GitHub が取り消す。あとの実行は、`main` の内容をまとめて適用するので、成功していれば、
-        この変更も入っている。払い出しのパイプラインは、マージごとに別に動くので、当てはまらない。
+    def _failed_jobs(self, run: Mapping[str, Any]) -> list[Check]:
+        """失敗した適用の、失敗したジョブと、パイプラインが書いた理由。
+
+        読めないときは、出さない（失敗した実行へのリンクは、いつも出している）。
+        """
+        params = {"per_page": "100", "filter": "latest"}
+        try:
+            # 終わった実行のジョブは、やり直すまで変わらない。やり直しの回ごとに覚えておく。
+            jobs = self._annotations.get(
+                ("jobs", run["id"], run.get("run_attempt")),
+                lambda: self._github.request(
+                    "GET", f"/actions/runs/{run['id']}/jobs", params=params
+                )["jobs"],
+            )
+        except GitHubError as error:
+            log.warning("失敗した適用のジョブを読めませんでした: %s", error)
+            return []
+        return [
+            Check(job["name"], "failed", job["html_url"], self._annotated(job["id"]))
+            for job in jobs
+            if _check_state(job) == "failed"
+        ]
+
+    def _carried(self, run: Mapping[str, Any]) -> str | None:
+        """成功しなかった適用の変更が、基盤のパイプラインの、あとの実行で適用されたか（DONE）、
+        されるところか（APPLYING）。どちらでもなければ None。
+
+        基盤のパイプラインは、`main` で 1 つずつ動き、`main` の内容を、払い出しとチームも含めて、
+        まとめて適用する（`_applies_main`）。あとの実行が成功していれば、この変更も入っている。
+        - 基盤の設定の申請: 続けてマージすると、待っていた前の実行を、GitHub が取り消す
+        - 払い出しとチームの申請: 払い出しのパイプラインが失敗しても、次の毎日の実行が適用する
+        払い出しのパイプラインの、あとの実行は、見ない（その申請の対象だけを適用する）。
         """
         found = self._github.request(
             "GET",
             f"/actions/workflows/{PLATFORM}/runs",
-            params={
-                "branch": "main",
-                "event": "push",
-                "created": f">{run['created_at']}",
-                "per_page": "30",
-            },
+            params={"branch": "main", "created": f">{run['created_at']}", "per_page": "30"},
         )["workflow_runs"]
         later = [
             item
             for item in found
-            if item.get("event") == "push"
+            if _applies_main(item)
             and item["id"] != run["id"]
             and item.get("created_at", "") > run["created_at"]
         ]
@@ -1456,10 +1484,12 @@ class Requests:
         """
         if not (run.get("output") or {}).get("annotations_count"):
             return []
+        return self._annotated(run["id"])
 
+    def _annotated(self, check_run_id: int) -> list[Reason]:
         try:
             reasons: list[Reason] = self._annotations.get(
-                run["id"], lambda: failure_reasons(self._github, run["id"])
+                check_run_id, lambda: failure_reasons(self._github, check_run_id)
             )
         except GitHubError as error:
             log.warning("検査の注釈を読めませんでした: %s", error)
@@ -1516,6 +1546,51 @@ class Requests:
                 ) from None
         self._tidy(number, close=False)
         return self._after(who, number)
+
+    def retry(self, who: Principal, number: str) -> Request:
+        """失敗した適用を、やり直す。GitHub の「失敗したジョブをやり直す」と同じ。
+
+        払い出しのパイプラインが適用する申請だけ。やり直しは、`main` の最新の定義で動くので
+        （.github/workflows/terraform.yaml の CHECKOUT_REF）、あとから承認された申請を巻き戻さない。
+        基盤の設定の申請は、基盤のパイプラインが、起動したときのコミットで適用する。古い実行を
+        やり直すと、あとの変更を巻き戻しうるので、「管理」の画面から、デプロイし直す。
+        """
+        row = self._row(number)
+        if row is None or row["Kind"] == INQUIRY:
+            raise Refused(t("申請が、見つかりません。", "The request was not found."))
+        kind = _KINDS[row["Kind"]]
+        self._remembered.clear()
+        if kind.account or kind.platform or self._progress(row)[0] != APPLY_FAILED:
+            raise Refused(
+                t(
+                    "やり直せるのは、適用が失敗した申請だけです。読み込み直してください。",
+                    "Only a request whose apply failed can be retried. Reload the page.",
+                )
+            )
+        pull = self._github.request("GET", f"/pulls/{row['Pull']}")
+        run = self._applying_run(row, pull)
+        assert run is not None  # 適用が失敗した、と分かったばかり。
+        try:
+            self._github.request("POST", f"/actions/runs/{run['id']}/rerun-failed-jobs")
+        except GitHubError as error:
+            if error.status not in (403, 409, 422):
+                raise
+            raise Refused(
+                t(
+                    "GitHub が、やり直しを受け付けませんでした。もう動いているか、実行から "
+                    "30 日を過ぎています。読み込み直しても変わらなければ、内容を直した申請を、"
+                    "出し直してください。",
+                    "GitHub did not accept the retry. The run is already running, or it is older "
+                    "than 30 days. If reloading does not change this, submit a corrected request.",
+                )
+            ) from None
+        log.info("申請 %s の適用を、%s がやり直しました", number, who.name)
+        # GitHub が、実行を「動いている」に変えるまでの間も、適用中として見せる。
+        self._remembered.clear()
+        self._remembered.get(row["RowKey"], lambda: (APPLYING, [], pull["html_url"]))
+        found = self.get(who, number)
+        assert found is not None
+        return found
 
     def _prepared(self, row: Mapping[str, Any]) -> None:
         """既存のサブスクリプションを使う払い出しで、基盤管理者の準備が済んでいるか。
@@ -2055,7 +2130,19 @@ def _branch(number: str) -> str:
     return f"request/{number}"
 
 
-def _check_state(run: dict[str, Any]) -> str:
+def _applies_main(run: Mapping[str, Any]) -> bool:
+    """基盤のパイプラインの実行が、`main` の内容を、まとめて適用するものか。
+
+    `main` へのマージ、毎日の実行、基盤管理者が起動したデプロイ（題は、ワークフローの run-name。
+    `deploy` で始まる）。plan だけの実行と削除は、適用しない（alzkit.ci.landing_zone_mode）。
+    """
+    if run.get("event") in ("push", "schedule"):
+        return True
+    title = (run.get("display_title") or "").split(" ")
+    return run.get("event") == "workflow_dispatch" and title[0] == "deploy"
+
+
+def _check_state(run: Mapping[str, Any]) -> str:
     if run["status"] != "completed":
         return "running"
     return "passed" if run["conclusion"] in _PASSED else "failed"

@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-23
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "30f4a5cbcbc3"
+source_hash: "cb9b46e2c9b4"
 ---
 
 # Pipelines and identities
@@ -457,7 +457,7 @@ In case the portal is taken over, CI checks the files changed by PRs that the Ap
             exit 1
 ```
 
-(lines 53 to 59 of [.github/workflows/ci.yaml](../../.github/workflows/ci.yaml))
+(lines 54 to 60 of [.github/workflows/ci.yaml](../../.github/workflows/ci.yaml))
 
 This check is written directly in the first step, before any of the repository's code runs. It takes effect if any of the PR's author, the person who ran it (`actor`), or the person who re-ran it (`triggering_actor`)
 is a `[bot]` (except Dependabot).

@@ -35,6 +35,7 @@ Azure が断る理由（提供していないサービス、ゾーンの制限�
 1. その組で、初期設定、基盤のデプロイ（`production` の構成。費用の高いネットワークの部品は、外してよい）、
    基盤の削除、常設部分の削除を、実物で 1 回ずつ通す。
 2. 通ったら、`VERIFIED_REGIONS` に 1 行足す。短縮名は、`config/private-dns-zones.yaml` の表から決まる。
+   足した組は、組み合わせの plan（`tests/combinations`）が、次の変更から自動で回す。
 
 ## Azure Landing Zones のライブラリを上げる
 

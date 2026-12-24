@@ -14,7 +14,7 @@
 | ADR-0004 | [入力は YAML にし、高額な部品はプロファイルで切り替える](adr/ADR-0004-yaml-and-profiles.md) | 承認済み | 2026-12-19 |
 | ADR-0005 | [ネットワークを Azure Virtual Network Manager で管理する](adr/ADR-0005-network-manager.md) | 承認済み | 2026-12-19 |
 | ADR-0006 | [Private DNS のインターネットへのフォールバックを有効にする](adr/ADR-0006-dns-internet-fallback.md) | 承認済み | 2026-12-18 |
-| ADR-0007 | [テストは pytest で書き、実環境テストを先に書く](adr/ADR-0007-testing.md) | 承認済み | 2026-12-17 |
+| ADR-0007 | [テストは pytest で書き、実環境テストを先に書く](adr/ADR-0007-testing.md) | 承認済み | 2026-12-24 |
 | ADR-0008 | [Terraform 以外のコードは Python で書く](adr/ADR-0008-python.md) | 承認済み | 2026-12-17 |
 | ADR-0009 | [ポータルは申請を PR にし、Azure を直接変更しない](adr/ADR-0009-portal-requests-become-pull-requests.md) | 承認済み | 2026-12-18 |
 | ADR-0010 | [認証はマネージド ID と OIDC で行い、シークレットを持たない](adr/ADR-0010-no-secrets.md) | 承認済み | 2026-12-17 |
@@ -65,7 +65,7 @@
 | DES-004 | [詳細設計書（ログ基盤、通知、予算）](design/DES-004-management.md) | 承認済み | 2026-12-23 |
 | DES-005 | [詳細設計書（ネットワーク）](design/DES-005-network.md) | 承認済み | 2026-12-23 |
 | DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-22 |
-| DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-22 |
+| DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-24 |
 | DES-008 | [詳細設計書（チームとアプリの登録）](design/DES-008-teams.md) | 承認済み | 2026-12-22 |
 | GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-21 |
 | GUIDE-002 | [基盤の決まり（ガードレール）と適用除外](guide/GUIDE-002-guardrails.md) | 承認済み | 2026-12-21 |
@@ -81,7 +81,7 @@
 | OPS-001 | [初期設定の手順](operations/OPS-001-initial-setup.md) | 承認済み | 2026-12-24 |
 | OPS-002 | [基盤のデプロイと削除の手順](operations/OPS-002-landing-zone-lifecycle.md) | 承認済み | 2026-12-24 |
 | OPS-003 | [運用設計](operations/OPS-003-operations.md) | 承認済み | 2026-12-23 |
-| OPS-004 | [払い出しの手順](operations/OPS-004-vending.md) | 承認済み | 2026-12-22 |
+| OPS-004 | [払い出しの手順](operations/OPS-004-vending.md) | 承認済み | 2026-12-24 |
 | OPS-005 | [通しの確認（模擬利用者とサンプルアプリ）](operations/OPS-005-end-to-end-check.md) | 承認済み | 2026-12-20 |
 | REQ-001 | [要件定義書](requirements/REQ-001-requirements.md) | 承認済み | 2026-12-24 |
 <!-- generated:index:end -->

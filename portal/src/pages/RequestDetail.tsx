@@ -2,8 +2,17 @@
 // 基盤管理者は、ここで承認するか、差し戻す。申請した人は、決まる前なら、取り下げられる。
 // アカウントの作成は、承認のあと、申請した人がここで受け取る（はじめのパスワードを 1 回だけ出す）。
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Check, CircleDashed, Copy, KeyRound, Undo2, X } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  CircleDashed,
+  Copy,
+  KeyRound,
+  RotateCw,
+  Undo2,
+  X,
+} from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
   ApiError,
@@ -20,6 +29,7 @@ import { Callout } from "../components/Callout";
 import { Confirm } from "../components/Confirm";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { defineText, useText } from "../i18n";
+import { TEMPLATE } from "../template";
 import { EstimateTable } from "./RequestPurchase";
 import { nameOf, RequestBadge, when } from "./Requests";
 
@@ -76,13 +86,34 @@ const TEXT = defineText(
     doneTeam: "Entra ID に適用されました。チームの画面で確かめられます。",
     doneLandingZone: "Azure に適用されました。",
     applyFailedTitle: "適用の途中で、失敗しました",
-    applyFailedAdmin: {
-      before:
-        "失敗した実行を確かめ、原因を直してから、GitHub でやり直してください。やり直しが通ると、この申請は完了になります。手順は ",
-      link: "日々の運用の手順",
-      after: " にあります。",
-    },
-    applyFailedUser: "基盤管理者が、原因を確かめます。申請を出し直す必要は、ありません。",
+    applyFailedLead: "できているものは、そのまま残っています。次の順に進めてください。",
+    applyFailedRetry:
+      "「失敗したところをやり直す」を押す。Azure や GitHub の一時的な失敗なら、続きから進んで終わり、この申請は完了になります。",
+    applyFailedFix:
+      "同じところでまた失敗したら、下の「失敗したところ」に出ている理由を読む（出ていなければ「ログ」を開く）。申請の内容（名前、アドレス、予算など）が原因なら、同じ対象に、内容を直した申請を出して承認する。その適用が終わってから、ここでもう一度やり直すと、この申請も完了になります。",
+    applyFailedReport: (link: ReactNode) => (
+      <>
+        内容では直せないときや、理由が分からないときは、{link}{" "}
+        に、失敗した理由の文を貼って知らせる。
+      </>
+    ),
+    applyFailedDocs: (link: ReactNode) => <>くわしい手順は、{link} にあります。</>,
+    applyFailedPlatform: (link: ReactNode) => (
+      <>
+        基盤の設定は、基盤のパイプラインが適用します。{link}{" "}
+        の画面に、失敗した理由と、次にすることが出ています。そこから、もう一度デプロイしてください。デプロイが成功すると、この申請は完了になります。
+      </>
+    ),
+    adminLink: "管理",
+    issueLink: "ひな形のリポジトリの Issue",
+    operationsLink: "日々の運用の手順",
+    applyFailedUser:
+      "基盤管理者が、原因を確かめて、やり直します。申請を出し直す必要は、ありません。",
+    retry: "失敗したところをやり直す",
+    retryTitle: "失敗したところを、やり直しますか",
+    retryBody:
+      "払い出しのパイプラインが、失敗したところだけを、main の最新の定義でやり直します。成功しているところは、やり直しません。",
+    retrying: "やり直しを頼んでいます",
     rejectedTitle: "差し戻されました",
     requestAgain: { before: "内容を直して、", link: "もう一度、申請", after: "できます。" },
     withdrawnTitle: "取り下げました",
@@ -143,14 +174,35 @@ const TEXT = defineText(
     doneTeam: "it was applied to Entra ID. You can check it on the team page. ",
     doneLandingZone: "it was applied to Azure. ",
     applyFailedTitle: "Failed while applying",
-    applyFailedAdmin: {
-      before:
-        "Check the failed run, fix the cause, and re-run it on GitHub. When the re-run passes, this request becomes done. The steps are in ",
-      link: "daily operations",
-      after: ". ",
-    },
+    applyFailedLead: "What was already made stays as it is. Go on in this order.",
+    applyFailedRetry:
+      'Press "Retry what failed". If it was a temporary failure of Azure or GitHub, it goes on from where it stopped, and this request becomes done.',
+    applyFailedFix:
+      'If it fails at the same place again, read the reason under "What failed" below (if there is none, open "Log"). If the content of the request (a name, an address, a budget and so on) is the cause, submit a corrected request for the same target and approve it. After that is applied, retry here once more and this request becomes done too.',
+    applyFailedReport: (link: ReactNode) => (
+      <>
+        If the content cannot fix it, or you cannot tell the reason, report it at {link} with the
+        text of the reason.
+      </>
+    ),
+    applyFailedDocs: (link: ReactNode) => <>The detailed steps are in {link}.</>,
+    applyFailedPlatform: (link: ReactNode) => (
+      <>
+        Platform settings are applied by the platform pipeline. The {link} page shows why it failed
+        and what to do next. Deploy again from there. When the deployment succeeds, this request
+        becomes done.
+      </>
+    ),
+    adminLink: "Admin",
+    issueLink: "an issue on the template repository",
+    operationsLink: "daily operations",
     applyFailedUser:
-      "A platform administrator will look into the cause. You do not need to send the request again.",
+      "A platform administrator will look into the cause and retry. You do not need to send the request again.",
+    retry: "Retry what failed",
+    retryTitle: "Retry what failed?",
+    retryBody:
+      "The vending pipeline retries only what failed, with the latest definitions on main. What succeeded is not run again.",
+    retrying: "Asking for the retry",
     rejectedTitle: "Rejected",
     requestAgain: { before: "You can fix the content and ", link: "request again", after: "." },
     withdrawnTitle: "Withdrawn",
@@ -299,6 +351,9 @@ const CONTENT_TEXT = defineText(
     checksTitle: "検査",
     checksNote: "設定の検証と、Azure に何が起きるかの確認（plan）。",
     pullRequest: "GitHub の PR",
+    failedTitle: "失敗したところ",
+    failedNote: "適用のパイプラインで、失敗したジョブと、その理由。",
+    failedRun: "GitHub の実行",
     log: "ログ",
     reasons: (name: string) => `${name} の落ちた理由`,
     sendFailed: "送れませんでした。",
@@ -329,6 +384,9 @@ const CONTENT_TEXT = defineText(
     checksTitle: "Checks",
     checksNote: "Validation of the settings, and what will happen in Azure (plan). ",
     pullRequest: "Pull request on GitHub",
+    failedTitle: "What failed",
+    failedNote: "The jobs that failed in the apply pipeline, and why. ",
+    failedRun: "Run on GitHub",
     log: "Log",
     reasons: (name: string) => `Why ${name} failed`,
     sendFailed: "Could not send.",
@@ -446,7 +504,7 @@ export function RequestDetail({ session }: { session: Session }) {
           {received ? (
             <Password upn={received.upn} password={received.password} />
           ) : (
-            <Guide item={item} admin={session.user.admin} onReceive={receive} />
+            <Guide item={item} admin={session.user.admin} onReceive={receive} onChanged={changed} />
           )}
           <Actions item={item} admin={session.user.admin} onChanged={changed} />
         </div>
@@ -559,10 +617,12 @@ function Guide({
   item,
   admin,
   onReceive,
+  onChanged,
 }: {
   item: RequestItem;
   admin: boolean;
   onReceive: () => Promise<void>;
+  onChanged: (item: RequestItem) => void;
 }) {
   const text = useText(TEXT);
   if (item.kind === "account" && ACCOUNT_STATES.includes(item.state)) {
@@ -617,22 +677,24 @@ function Guide({
         </Callout>
       );
     case "apply_failed":
-      return (
-        <Callout tone="danger" title={text.applyFailedTitle}>
-          <p>
-            {admin ? (
-              <>
-                {text.applyFailedAdmin.before}
-                <Link to="/docs/OPS-003">{text.applyFailedAdmin.link}</Link>
-                {text.applyFailedAdmin.after}
-                {github}
-              </>
-            ) : (
-              text.applyFailedUser
-            )}
-          </p>
-        </Callout>
-      );
+      if (!admin) {
+        return (
+          <Callout tone="danger" title={text.applyFailedTitle}>
+            <p>{text.applyFailedUser}</p>
+          </Callout>
+        );
+      }
+      if (item.platform) {
+        return (
+          <Callout tone="danger" title={text.applyFailedTitle}>
+            <p>
+              {text.applyFailedPlatform(<Link to="/admin">{text.adminLink}</Link>)}
+              {github}
+            </p>
+          </Callout>
+        );
+      }
+      return <ApplyFailed item={item} onChanged={onChanged} />;
     case "rejected":
       return (
         <Callout tone="warn" title={text.rejectedTitle}>
@@ -669,6 +731,60 @@ function Guide({
 }
 
 /** アカウントの作成の申請で、書き分ける状態。差し戻し、取り下げは、ほかの申請と同じ。 */
+/** 払い出しのパイプラインの適用が失敗した申請の、次にすること（基盤管理者に出す）。 */
+function ApplyFailed({
+  item,
+  onChanged,
+}: {
+  item: RequestItem;
+  onChanged: (item: RequestItem) => void;
+}) {
+  const text = useText(TEXT);
+  const [asking, setAsking] = useState(false);
+  const retry = async () => {
+    onChanged(await post<RequestItem>(`/api/requests/${item.id}/retry`, {}));
+    setAsking(false);
+  };
+  return (
+    <Callout tone="danger" title={text.applyFailedTitle}>
+      <p>{text.applyFailedLead}</p>
+      <ol>
+        <li>{text.applyFailedRetry}</li>
+        <li>{text.applyFailedFix}</li>
+        <li>
+          {text.applyFailedReport(
+            <a
+              href={`https://github.com/${TEMPLATE}/issues/new/choose`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {text.issueLink}
+            </a>,
+          )}
+        </li>
+      </ol>
+      <p className="steps__actions">
+        <button type="button" className="button" onClick={() => setAsking(true)}>
+          <RotateCw size={15} aria-hidden="true" />
+          {text.retry}
+        </button>
+      </p>
+      <p>{text.applyFailedDocs(<Link to="/docs/OPS-003">{text.operationsLink}</Link>)}</p>
+      {asking && (
+        <Confirm
+          title={text.retryTitle}
+          submit={text.retry}
+          busyLabel={text.retrying}
+          onSubmit={retry}
+          onClose={() => setAsking(false)}
+        >
+          <p>{text.retryBody}</p>
+        </Confirm>
+      )}
+    </Callout>
+  );
+}
+
 const ACCOUNT_STATES: RequestState[] = ["waiting", "ready", "done", "apply_failed"];
 
 /** アカウントの作成の、いまの状態と、次に起きること。 */
@@ -997,16 +1113,18 @@ const CHECKS = {
 function Checks({ item }: { item: RequestItem }) {
   const text = useText(CONTENT_TEXT);
   if (item.checks.length === 0) return null;
+  // 適用が失敗した申請では、PR の検査ではなく、適用のパイプラインの、失敗したジョブが入っている。
+  const applying = item.state === "apply_failed";
   return (
     <section className="entry" aria-labelledby="checks-title">
       <h2 className="entry__title" id="checks-title">
-        {text.checksTitle}
+        {applying ? text.failedTitle : text.checksTitle}
       </h2>
       <p className="entry__note">
-        {text.checksNote}
+        {applying ? text.failedNote : text.checksNote}
         {item.url && (
           <a href={item.url} target="_blank" rel="noreferrer">
-            {text.pullRequest}
+            {applying ? text.failedRun : text.pullRequest}
             <ArrowUpRight size={13} aria-hidden="true" />
           </a>
         )}

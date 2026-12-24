@@ -632,6 +632,43 @@ def test_request_is_approved_by_an_administrator_and_applied(
     assert client.get("/api/requests").json() == []
 
 
+@pytest.mark.req("FR-PRT-06")
+def test_failed_apply_is_retried_by_an_administrator(
+    client: TestClient, hub: demo.DemoGitHub
+) -> None:
+    hub.apply_fails = True
+    sign_in(client, "sato")
+    sent = client.post("/api/requests", json={**BUDGET, "reason": REASON})
+    assert sent.status_code == 200
+    number = sent.json()["id"]
+    _checked(hub)
+    sign_in(client, "tanaka")
+    assert client.post(f"/api/requests/{number}/approve").status_code == 200
+    _checked(hub)
+
+    failed = client.get(f"/api/requests/{number}").json()
+
+    # 失敗したジョブと、パイプラインが書いた理由が、申請に付く。
+    assert failed["state"] == "apply_failed"
+    [job] = failed["checks"]
+    assert (job["name"], job["state"]) == ("sales-portal / Apply", "failed")
+    assert job["reasons"][0]["title"].startswith("landing-zones sales-portal の適用")
+    # やり直せるのは、基盤管理者だけ。申請した人には、理由だけが見える。
+    sign_in(client, "sato")
+    assert client.get(f"/api/requests/{number}").json()["checks"] == failed["checks"]
+    assert client.post(f"/api/requests/{number}/retry").status_code == 403
+    sign_in(client, "tanaka")
+    assert client.post("/api/requests/no-such-request/retry").status_code == 404
+    retried = client.post(f"/api/requests/{number}/retry")
+    assert retried.status_code == 200
+    assert (retried.json()["state"], retried.json()["checks"]) == ("applying", [])
+    # 動いている間は、もう頼めない。
+    assert client.post(f"/api/requests/{number}/retry").status_code == 409
+
+    _checked(hub)
+    assert client.get(f"/api/requests/{number}").json()["state"] == "done"
+
+
 @pytest.mark.req("FR-PRT-03")
 def test_problems_in_a_request_come_back_with_their_place(client: TestClient) -> None:
     sign_in(client, "sato")

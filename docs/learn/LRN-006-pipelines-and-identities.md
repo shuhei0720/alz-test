@@ -456,7 +456,7 @@ sequenceDiagram
             exit 1
 ```
 
-（[.github/workflows/ci.yaml](../../.github/workflows/ci.yaml) の 53〜59 行目）
+（[.github/workflows/ci.yaml](../../.github/workflows/ci.yaml) の 54〜60 行目）
 
 この検査は、リポジトリのコードを動かす前の、最初の手順に直接書いてあります。PR の作者、実行した人（`actor`）、起動し直した人（`triggering_actor`）の
 どれかが `[bot]` なら（Dependabot は除く）効きます。
