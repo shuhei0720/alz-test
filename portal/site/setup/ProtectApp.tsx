@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Callout } from "../../src/components/Callout";
 import { defineText, useText } from "../../src/i18n";
 import { Frame } from "./Frame";
-import { installUrl } from "./github";
-import { begin, load, type Protection, resume } from "./protection";
+import { type App, installUrl } from "./github";
+import { begin, load, resume } from "./protection";
 import { load as loadSetup } from "./saved";
 
 const TEXT = defineText(
@@ -62,11 +62,11 @@ const TEXT = defineText(
 export function ProtectApp() {
   const text = useText(TEXT);
   const found = useQuery({ queryKey: ["protection"], queryFn: resume });
-  const { repository, app, used } = found.data ?? load();
+  const { repository, app, done } = found.data ?? load();
   return (
     <Frame title={text.title} sub={text.sub}>
-      {used ? (
-        <Done repository={repository} used={used} />
+      {done ? (
+        <Done repository={repository} used={done.used} />
       ) : !repository ? (
         <Callout tone="warn" title={text.unknown}>
           <p>{text.unknownBody}</p>
@@ -101,7 +101,7 @@ export function ProtectApp() {
   );
 }
 
-function Actions({ repository, app }: Pick<Protection, "repository" | "app">) {
+function Actions({ repository, app }: { repository: string; app?: App }) {
   const text = useText(TEXT);
   const [error, setError] = useState("");
   const start = () => {

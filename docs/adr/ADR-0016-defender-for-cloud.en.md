@@ -2,8 +2,8 @@
 id: ADR-0016
 title: Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests
 status: approved
-updated: 2026-12-23
-source_hash: "08f16c830522"
+updated: 2026-12-24
+source_hash: "7b039afa904a"
 ---
 
 # ADR-0016: Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests
@@ -119,6 +119,18 @@ This approach had the following problems.
   subscriptions, which the plan checks and the live specs confirm (chapter 4 of [DES-002](../design/DES-002-control-plane.en.md)).
 - The role assignments to scanning identities made by features such as "sensitive data discovery" may be left behind by Azure even after the plans
   are put back to the free tier. They are not in the platform's Terraform state.
+- To examine storage accounts whose network is closed, "sensitive data discovery" adds a resource instance rule to the storage firewall that lets
+  its own scanner through (`Microsoft.Security/datascanners/storageDataScanner`, one per subscription). Microsoft's documentation states this.
+  In the platform, the two kinds of log storage (the flow log destination and the log export destination) are such accounts.
+  - When it is added is not fixed. When the scanner was created for the first time (the feature was enabled in the subscription for the first time),
+    it was added within seconds. When the scanner already existed, it was not added even after several hours (rehearsals, 2026-12-23 and 12-24).
+  - The rule only lets the traffic through. Reading still needs the reader roles that Defender assigns to the scanner.
+  - Terraform does not declare resource instance rules. If it declared them as empty, every apply would remove the rule that Defender added
+    (the plan showed the removal). Without the rule, Defender cannot examine the storage account.
+  - The live specs pass whether the rule is there or not. The only target they accept is the scanner of the same subscription in the same tenant;
+    any other target fails the spec (`tests/spec/storage_checks.py`).
+  - The guardrail (`Enforce-GR-Storage0`) denies targets in another tenant and targets that are not limited to one subscription.
+    This rule is neither, so no exemption is needed.
 - With the `free` default, threat detection for servers, storage and so on, attack path analysis, and agentless scanning are not available.
 - Nothing is set on the subscription of the always-on part. It is outside the management of the platform, and it should cost nothing when there is no platform.
   How the always-on part is handled is decided in the design of the portal.

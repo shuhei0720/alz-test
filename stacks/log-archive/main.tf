@@ -96,12 +96,14 @@ resource "azapi_resource" "archive_storage" {
       isLocalUserEnabled           = false
       # キーは使わない（共有キーは禁止）が、ガードレールがキーの期限を求める。
       keyPolicy = { keyExpirationPeriodInDays = 90 }
+      # リソースごとの例外（resourceAccessRules）は書かない。Defender for Cloud の「機密データの検出」が、
+      # 自分のスキャナーの例外を足す。空と書くと、適用のたびに、その例外を消してしまう（ADR-0016）。
+      # 足されてよい相手は、実環境の検査（tests/spec/storage_checks.py）が確かめる。
       networkAcls = {
         defaultAction       = "Deny"
         bypass              = "AzureServices"
         ipRules             = []
         virtualNetworkRules = []
-        resourceAccessRules = []
       }
       encryption = {
         keySource                       = "Microsoft.Storage"

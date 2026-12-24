@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-24
-source_hash: "6cc3aca810ca"
+source_hash: "6d39d8549900"
 ---
 
 # Detailed design (portal)
@@ -348,6 +348,27 @@ When a run has stopped, the reason and what to do next are shown above and below
   (each landing zone has several jobs).
 - For failures without a written reason, and when the annotations cannot be read, only the link to the log is shown.
 
+### 7.3 Template updates (turn the changes into a pull request)
+
+A user's repository is a copy of the template and is not connected to it. A platform administrator takes in the changes of a new
+version of the template from "Take in the template's changes" on the Admin page (FR-SET-07,
+[ADR-0052](../adr/ADR-0052-template-updates-with-a-throwaway-app.en.md)).
+
+The portal only opens a page of the public introduction site (`update.html#<owner>/<repository>`) and takes no part in the update.
+This keeps the permission to rewrite workflows away from the portal (10.5).
+
+| Step | Who | What happens |
+|:--|:--|:--|
+| 1 | The page | For a public repository, shows the titles of the changes that can be taken in and the number of files that change. If the repository is up to date, it ends here |
+| 2 | The person | On GitHub, creates a throwaway GitHub App and installs it only on their repository (two buttons) |
+| 3 | The page | Compares, for each file, the version taken in before, the latest version of the template and the user's current one, and decides what to take in. Places a branch with the changes (`update/<version>`) and records the version taken in in `.github/template-version`. The branch is made only after the placed content is confirmed to equal the template's |
+| 4 | The page | Removes the app from the repository and throws the key away. Shows the files the user had also changed and the settings that were kept |
+| 5 | The person | Opens a pull request on GitHub, looks at the checks and the plan, and merges it. The pipelines on `main` apply it to the platform and the portal |
+
+Files under `config/` are the settings the user writes, so when the template changed them too, the user's files are kept. Other files
+are set to the template's version. The code is `portal/site/setup/update.ts` (the rules and the calls to GitHub) and `UpdateApp.tsx`
+(the page). The flow of the throwaway app (create, install, work, remove) is the one the protection of `main` uses (`throwaway.ts`).
+
 ## 8. Platform state
 
 | State | How it is decided | What the portal does |
@@ -384,7 +405,7 @@ The screens do not stop when Azure or GitHub cannot be used.
 | Ledgers | The subscription ledger (definition, Azure state, IP addresses, and approved requests in one row), the Private DNS zone ledger, the exemption ledger, the permission ledger (9.6) | FR-PRT-30–33 |
 | Documents | The documents of this repository. Table of contents, search, diagrams | FR-PRT-10 |
 | Advice | The configuration advice and questions agents. Advice history, usage limits (9.5) | FR-AGT-01–06, 08–11, 13 |
-| Administration (platform administrators only) | Requests waiting for approval, deploying and destroying the platform, platform settings, recommendations (whole platform; 9.2), the administrator investigation agent (9.5), scheduled notifications (9.4), delivery of Entra ID logs, agent usage (9.5), initial setup | FR-PRT-12, 13, 17, 26, 27, FR-SEC-08, FR-MGT-04, FR-AGT-07, 11, 12 |
+| Administration (platform administrators only) | Requests waiting for approval, deploying and destroying the platform, platform settings, recommendations (whole platform; 9.2), the administrator investigation agent (9.5), scheduled notifications (9.4), delivery of Entra ID logs, agent usage (9.5), template updates (7.3), initial setup | FR-PRT-12, 13, 17, 26, 27, FR-SEC-08, FR-MGT-04, FR-AGT-07, 11, 12, FR-SET-07 |
 | Introduction (no sign-in) | Introduction to the portal. Shows how the main screens work with GIFs recorded with sample data. Reached from the footer (9.7) | FR-PRT-35 |
 
 The "Administration" screen shows the initial setup first until it is done, and after that, deploying and destroying the platform first.

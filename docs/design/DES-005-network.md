@@ -2,7 +2,7 @@
 id: DES-005
 title: 詳細設計書（ネットワーク）
 status: approved
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 詳細設計書（ネットワーク）
@@ -301,6 +301,7 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*`）を、1 �
 |:--|:--|:--|
 | 公開アクセス | 無効 | ガードレール（Modify）。Network Watcher は、信頼済みの Azure サービスとして書く |
 | ファイアウォールの例外 | 信頼済みの Azure サービス（`AzureServices`） | これがないと、書き込み先に指定できない（`StorageCannotBeReached`）。ガードレールはこの例外を拒否するので、運用ログのリソースグループだけ、その 1 本を適用除外にする（[DES-003](DES-003-governance.md) の 3.8） |
+| リソースごとの例外 | Terraform は書かない | Defender for Cloud の「機密データの検出」が、自分のスキャナーの例外を足す。実環境テストが、相手はそのスキャナーだけだと確かめる（[ADR-0016](../adr/ADR-0016-defender-for-cloud.md)） |
 | 共有キー | 禁止 | Network Watcher は、キーで書けなければトークンで書く |
 | 暗号化 | インフラストラクチャの暗号化あり。サービスのキーは Microsoft 管理 | ガードレール |
 | キーの期限 | 90 日 | ガードレール。キーは使わない |

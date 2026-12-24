@@ -11,6 +11,8 @@ export default defineConfig({
   build: {
     outDir: "../dist",
     emptyOutDir: true,
-    rollupOptions: { input: ["site/index.html", "site/setup.html", "site/protect.html"] },
+    rollupOptions: {
+      input: ["site/index.html", "site/setup.html", "site/protect.html", "site/update.html"],
+    },
   },
 });

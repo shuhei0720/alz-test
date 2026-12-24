@@ -2,8 +2,8 @@
 id: DES-005
 title: Detailed design (network)
 status: approved
-updated: 2026-12-23
-source_hash: "913bc95c02ab"
+updated: 2026-12-24
+source_hash: "92f0cfde0623"
 ---
 
 # Detailed design (network)
@@ -302,6 +302,7 @@ It meets the storage guardrail (`Enforce-GR-Storage0`) except for one item.
 |:--|:--|:--|
 | Public access | Disabled | Guardrail (Modify). Network Watcher writes as a trusted Azure service |
 | Firewall exception | Trusted Azure services (`AzureServices`) | Without it, the storage cannot be specified as the destination (`StorageCannotBeReached`). The guardrail denies this exception, so only in the operations log resource group, that one policy is exempted (3.8 of [DES-003](DES-003-governance.en.md)) |
+| Resource instance rules | Not declared by Terraform | "Sensitive data discovery" of Defender for Cloud adds a rule for its own scanner. The live specs confirm that the scanner is the only target ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)) |
 | Shared keys | Forbidden | If Network Watcher cannot write with keys, it writes with tokens |
 | Encryption | Infrastructure encryption on. Service keys are Microsoft-managed | Guardrail |
 | Key expiry | 90 days | Guardrail. Keys are not used |

@@ -237,7 +237,7 @@ FLOW_LOG_CONTAINER = "insights-logs-flowlogflowevent"
 
 @pytest.mark.req("FR-NET-13")
 def test_flow_log_storage_is_closed_and_keeps_logs_for_90_days(
-    arm: ArmClient, resources: dict[str, Any]
+    arm: ArmClient, platform: Platform, resources: dict[str, Any]
 ) -> None:
     """リージョンごとのフローログの書き込み先。
 
@@ -247,8 +247,9 @@ def test_flow_log_storage_is_closed_and_keeps_logs_for_90_days(
         storage_id = region["flow_log_storage_account_id"]
         storage = arm.get(storage_id, STORAGE_API)
         assert storage["location"] == name
-        # Network Watcher は、信頼済みの Azure サービスの例外で書く。ほかの穴はない。
-        storage_checks.assert_closed(storage)
+        # Network Watcher は、信頼済みの Azure サービスの例外で書く。
+        # ほかの穴は、Defender for Cloud のスキャナーだけ。
+        storage_checks.assert_closed(storage, platform.tenant_id)
 
         blob = arm.get(f"{storage_id}/blobServices/default", STORAGE_API)
         assert blob["properties"]["containerDeleteRetentionPolicy"] == {"enabled": True, "days": 7}

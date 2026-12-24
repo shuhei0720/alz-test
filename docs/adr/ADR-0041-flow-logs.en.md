@@ -2,8 +2,8 @@
 id: ADR-0041
 title: Collect VNet flow logs on every VNet, regardless of the profile. The destination is per-region storage in the operations log resource group
 status: approved
-updated: 2026-12-19
-source_hash: "a96ca6e792fe"
+updated: 2026-12-24
+source_hash: "3417bc65db40"
 ---
 
 # ADR-0041: Collect VNet flow logs on every VNet, regardless of the profile. The destination is per-region storage in the operations log resource group
@@ -41,6 +41,7 @@ In `production`, it is analyzed with Traffic Analytics (toggle `traffic_analytic
   The last 6 characters are derived from the ID of the management subscription (storage account names must be globally unique).
   - Public access is off, shared keys are forbidden, and the only firewall exception is "trusted Azure services".
     All other guardrails are met (container soft delete for 7 days, and so on).
+    The one addition accepted is the scanner rule that Defender for Cloud adds by itself ([ADR-0016](ADR-0016-defender-for-cloud.en.md)).
   - Retention is 90 days. Data is deleted with a single storage lifecycle management rule. The retention setting of flow logs is not used
     (it adds a rule per flow log and hits the limit on rules per storage account (100)).
 - The `policy` stack places an exemption covering only `Deny-Storage-NetworkAclsBypass` of `Enforce-GR-Storage0`

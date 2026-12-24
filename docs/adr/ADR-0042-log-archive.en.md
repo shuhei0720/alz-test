@@ -2,8 +2,8 @@
 id: ADR-0042
 title: The immutable export destination for audit logs belongs to a stack that is kept when the platform is destroyed. Retention policies are locked only when export is on
 status: approved
-updated: 2026-12-23
-source_hash: "9a118f85ed6f"
+updated: 2026-12-24
+source_hash: "6a497dfa2dcf"
 ---
 
 # ADR-0042: The immutable export destination for audit logs belongs to a stack that is kept when the platform is destroyed. Retention policies are locked only when export is on
@@ -38,6 +38,7 @@ are kept in the workspace for 365 days (FR-MGT-02). In `production`, they are al
   - Its place in the order is after `management-groups` and before `management`. The export rules cannot be created without the destination.
 - The destination is created regardless of the profile. An empty storage account costs nothing (NFR-CST-07).
   - Public access is off, shared keys are forbidden, and the only firewall exception is "trusted Azure services". All other guardrails are met.
+    The one addition accepted is the scanner rule that Defender for Cloud adds by itself ([ADR-0016](ADR-0016-defender-for-cloud.en.md)).
   - Redundancy is GRS (replicated to the paired region). The audit trail is not lost in a regional outage. The exported volume is small, so the difference from LRS is small.
   - The containers `am-<table name in lowercase>` are created in advance, one per table, with a retention policy (period `immutable_export.retention_days`,
     allowing appends to append blobs). The retention policy is in place before export writes anything.

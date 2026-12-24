@@ -348,7 +348,7 @@ resource "azapi_update_resource" "archive_retention" {
   }
 ```
 
-（[stacks/log-archive/main.tf](../../stacks/log-archive/main.tf) の 165〜177 行目）
+（[stacks/log-archive/main.tf](../../stacks/log-archive/main.tf) の 167〜179 行目）
 
 - `log-archive` スタックは、基盤を削除しても、ふだんは削除しません（[config/stacks.yaml](../../config/stacks.yaml) の `destroy: on_request`）。作り直した基盤も、同じ書き出し先を使い続けます。
   「ふだんは残すものも消す」を選んだときだけ、保持の設定を外してから消します。ロックしてあると、期間が過ぎるまでだれにも消せないので、残したまま進みます。

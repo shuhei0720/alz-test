@@ -43,6 +43,8 @@ from alzsetup.signin import ANY_TENANT, SignIn
 if TYPE_CHECKING:
     from playwright.sync_api import Page, Route
 
+    from tests.git_world import Git
+
 SITE = Path(__file__).resolve().parents[1] / "portal" / "dist"
 """ビルドした紹介ページと、初期設定の画面。"""
 TENANT = "11111111-2222-4333-8444-555555555555"
@@ -130,6 +132,9 @@ class World:
         """ブラウザーで最後に作った GitHub App の名前。"""
         self.rulesets: list[dict[str, Any]] = []
         """リポジトリのルール。使い捨ての App（alz-protect-…）だけが、変えられる。"""
+        self.git: Git | None = None
+        """リポジトリの中身。使い捨ての App（alz-update-…）だけが、書ける。ひな形の直しを
+        取り込む画面のテストが入れる。"""
         self.committed: dict[str, Any] | None = None
         self.files: dict[str, bytes] = {}
         """ブランチごとの、やり取りのファイル。ブランチがあれば、鍵がある。"""
@@ -309,6 +314,10 @@ class World:
             name = f"{REPOSITORY.owner}/{REPOSITORY.repository}"
             item = {"id": REPOSITORY.repository_id, "full_name": name}
             return httpx.Response(200, json={"repositories": [item]})
+        if self.git:
+            writable = self.installed and self.app.startswith("alz-update-")
+            if (answer := self.git.answer(request, writable=writable)) is not None:
+                return answer
         rest = path.removeprefix(f"/repos/{REPOSITORY.owner}/{REPOSITORY.repository}")
         body = json.loads(request.content) if request.content else {}
         if rest == f"/contents/{FILE}":
@@ -444,7 +453,7 @@ class World:
             headers={
                 **answer.headers,
                 "access-control-allow-origin": "*",
-                "access-control-expose-headers": "ETag",
+                "access-control-expose-headers": "ETag, Link",
             },
             body=answer.content,
         )
