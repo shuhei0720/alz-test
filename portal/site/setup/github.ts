@@ -32,6 +32,19 @@ export const PROTECTION_APP: Purpose = {
   },
 };
 
+/** ひな形の直しを取り込むためだけの、使い捨ての App（update.ts）。ワークフローのファイルも
+ * 書き換えるので、ポータルの App には、この権限を渡さない。 */
+export const UPDATE_APP: Purpose = {
+  name: "alz-update",
+  description: "ひな形の直しを 1 回だけ取り込む。終わったら消してよい。",
+  page: "update.html",
+  permissions: {
+    contents: "write",
+    metadata: "read",
+    workflows: "write",
+  },
+};
+
 const TEXT = defineText(
   {
     offline: "GitHub につながりませんでした。通信を確かめて、もう一度試してください。",
@@ -44,7 +57,7 @@ const TEXT = defineText(
 );
 
 /** 作る App の使い道。`page` は、GitHub から戻ってくる画面。 */
-type Purpose = {
+export type Purpose = {
   name: string;
   description: string;
   page: string;
@@ -70,6 +83,12 @@ export class GitHubError extends Error {
 }
 
 type Options = { token?: string; json?: unknown; headers?: Record<string, string> };
+
+/** GitHub を読む口。`path` は、`/repos/` から書く。 */
+export type Reader = (path: string, headers?: Record<string, string>) => Promise<Response>;
+
+/** トークンなしで読む。公開のリポジトリだけが読める。 */
+export const anonymous: Reader = (path, headers) => request("GET", path, { headers });
 
 async function request(method: string, path: string, options: Options = {}): Promise<Response> {
   const headers: Record<string, string> = {
@@ -183,13 +202,21 @@ export class RepositoryClient {
   ) {}
 
   async request(method: string, path: string, options: Omit<Options, "token"> = {}) {
+    const target = `/repos/${this.repository.name}${path}`;
+    return request(method, target, { ...options, token: await this.fresh() });
+  }
+
+  /** このリポジトリのトークンで、GitHub のどこでも読む。 */
+  readonly read: Reader = async (path, headers) =>
+    request("GET", path, { headers, token: await this.fresh() });
+
+  private async fresh(): Promise<string> {
     if (Date.now() > this.expires - 5 * 60_000) {
       const issued = await installationToken(this.app, this.repository.installation);
       this.token = issued.token;
       this.expires = Date.parse(issued.expires_at);
     }
-    const target = `/repos/${this.repository.name}${path}`;
-    return request(method, target, { ...options, token: this.token });
+    return this.token;
   }
 
   /** ワークフロー「Setup」の実行。新しい順。 */

@@ -64,8 +64,9 @@ def test_archive_storage_is_closed_and_copied_to_the_paired_region(
     assert storage["location"] == platform.primary_region.name
     assert storage["sku"]["name"] == "Standard_GRS"
     assert platform.tags.items() <= storage.get("tags", {}).items()
-    # ワークスペースの書き出しは、信頼済みの Azure サービスの例外で書く。ほかの穴はない。
-    storage_checks.assert_closed(storage)
+    # ワークスペースの書き出しは、信頼済みの Azure サービスの例外で書く。
+    # ほかの穴は、Defender for Cloud のスキャナーだけ。
+    storage_checks.assert_closed(storage, platform.tenant_id)
 
     blob = arm.get(f"{storage_id}/blobServices/default", STORAGE_API)
     assert blob["properties"]["containerDeleteRetentionPolicy"] == {"enabled": True, "days": 7}

@@ -3,7 +3,7 @@ id: OPS-003
 title: Operations design
 status: approved
 updated: 2026-12-23
-source_hash: "f4aa4a759d73"
+source_hash: "7249974efafc"
 ---
 
 # Operations design
@@ -28,6 +28,7 @@ This document decides what runs automatically and what is left to people.
 | Responding to notifications | When a notification comes in | Follow the table in chapter 4 |
 | Checking updates | Up to once a week | Merge update pull requests if their checks pass. For update issues, read the content and decide what to do |
 | Initial setup | Once at the start | [OPS-001](OPS-001-initial-setup.en.md) |
+| Taking in the template's changes | When the template has a new version | "Taking in the template's changes" below |
 | Deploying and destroying the platform | When needed | Start it from "Administration" in the portal, and check the progress on the same page. The portal records who started it ([OPS-002](OPS-002-landing-zone-lifecycle.en.md)) |
 | Checking scheduled notifications | When needed | See the run records in "Administration" → "Scheduled notifications" in the portal. If there is a failure or "Stopped midway", follow the table in chapter 4. When starting email, and when told that emails do not arrive, check with "Test email" |
 | Changing the platform settings (regions, budgets, contacts, scheduled notifications, common tags) | When needed | Submit it as a request from "Administration" → "Platform settings" in the portal, and approve it. The platform pipeline applies it. The tenant, subscriptions, repository and billing scope are changed by a pull request and seeding again ([OPS-001](OPS-001-initial-setup.en.md)) |
@@ -40,6 +41,29 @@ This document decides what runs automatically and what is left to people.
 | Preparing to vend an existing subscription | At that time | Assign Owner of that subscription to the identity for vending ([OPS-004](OPS-004-vending.en.md)). Not needed for vending that creates a new subscription |
 
 Apart from these, there is no work done on fixed dates.
+
+### Taking in the template's changes
+
+Your repository is a copy of the template, and changes to the template do not reach it by themselves
+([ADR-0052](../adr/ADR-0052-template-updates-with-a-throwaway-app.en.md)).
+
+1. In the portal, choose Admin, then "Take in the template's changes". A page of the public introduction site opens.
+2. If there are changes to take in, choose "Start on GitHub", then on GitHub choose "Create GitHub App", select only your repository
+   and choose "Install". Back on the page, a branch with the changes (`update/<version>`) is placed. This can take a few minutes.
+3. Choose "Open a pull request on GitHub" on the page and create the pull request.
+4. Look at the checks (Static checks) and the plan (what changes in Azure), and merge it. The pipelines on `main` apply it to the platform and the portal.
+
+What the page shows.
+
+| Shown | Meaning | What to do |
+|:--|:--|:--|
+| Files you had also changed were set to the template's version | Files outside `config/` that you had changed were set to the template's version | Put the changes you want to keep back on the branch of the pull request. The previous content is on `main` |
+| Some settings also changed in the template | Files under `config/` also changed in the template. Your settings are kept as they are | Follow the listed links to see what changed in the template, and add the items you need to your settings. If an item is missing, the checks of the pull request say so |
+| The version taken in before is unknown | The base could not be decided, for example because the repository was not made from the template. Every file outside `config/` was set to the latest version | Files the template deleted remain. Check the diff of the pull request |
+
+The GitHub App used for the update is removed from the repository at the end and can do nothing. You may delete it from the link on the page.
+You can also take the changes in with Git commands. In that case, write the number of the template commit you took in to
+`.github/template-version` (the next update compares from there).
 
 ### Extending the retention period
 

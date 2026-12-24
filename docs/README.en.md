@@ -23,7 +23,7 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | ADR-0013 | [Keep documents in the repository and show them in the portal](adr/ADR-0013-documentation.en.md) | Approved | 2026-12-22 |
 | ADR-0014 | [Keep the always-on part outside the platform, so that the platform can be created and destroyed](adr/ADR-0014-control-plane-outside-landing-zone.en.md) | Approved | 2026-12-17 |
 | ADR-0015 | [Allocate the platform cost in proportion to each user's cost](adr/ADR-0015-platform-cost-allocation.en.md) | Approved | 2026-12-18 |
-| ADR-0016 | [Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests](adr/ADR-0016-defender-for-cloud.en.md) | Approved | 2026-12-23 |
+| ADR-0016 | [Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests](adr/ADR-0016-defender-for-cloud.en.md) | Approved | 2026-12-24 |
 | ADR-0017 | [The portal builds the cost and compliance dashboards and the scheduled notifications by reading Azure](adr/ADR-0017-dashboards-and-notifications.en.md) | Approved | 2026-12-19 |
 | ADR-0018 | [Choose the cheaper method when it meets the same requirements](adr/ADR-0018-cost-efficiency.en.md) | Approved | 2026-12-19 |
 | ADR-0019 | [Check the whole path from request to use with mock users and a sample app](adr/ADR-0019-mock-users-and-sample-apps.en.md) | Approved | 2026-12-20 |
@@ -48,8 +48,8 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | ADR-0038 | [Teams and app registrations are created from definitions with the msgraph provider, and team administrators change the members in the portal](adr/ADR-0038-teams-in-entra.en.md) | Approved | 2026-12-22 |
 | ADR-0039 | [Users' subscriptions hold only the Private DNS zones that services create; the platform creates other zones in the connectivity subscription](adr/ADR-0039-private-dns-zones-in-landing-zones.en.md) | Approved | 2026-12-23 |
 | ADR-0040 | [Enable Microsoft Sentinel on a dedicated workspace in the security subscription, and send it only free logs and Entra ID logs](adr/ADR-0040-sentinel.en.md) | Approved | 2026-12-21 |
-| ADR-0041 | [Collect VNet flow logs on every VNet, regardless of the profile. The destination is per-region storage in the operations log resource group](adr/ADR-0041-flow-logs.en.md) | Approved | 2026-12-19 |
-| ADR-0042 | [The immutable export destination for audit logs belongs to a stack that is kept when the platform is destroyed. Retention policies are locked only when export is on](adr/ADR-0042-log-archive.en.md) | Approved | 2026-12-23 |
+| ADR-0041 | [Collect VNet flow logs on every VNet, regardless of the profile. The destination is per-region storage in the operations log resource group](adr/ADR-0041-flow-logs.en.md) | Approved | 2026-12-24 |
+| ADR-0042 | [The immutable export destination for audit logs belongs to a stack that is kept when the platform is destroyed. Retention policies are locked only when export is on](adr/ADR-0042-log-archive.en.md) | Approved | 2026-12-24 |
 | ADR-0043 | [Do not put the platform's PaaS inside a Network Security Perimeter](adr/ADR-0043-no-network-security-perimeter.en.md) | Approved | 2026-12-19 |
 | ADR-0044 | [AMBA alerts are created by the library's policies; Terraform owns the notification recipients and the cleanup](adr/ADR-0044-amba.en.md) | Approved | 2026-12-21 |
 | ADR-0045 | [VNets for AI workloads keep the Azure default DNS and link directly to the zones and the ruleset](adr/ADR-0045-ai-workload-network.en.md) | Approved | 2026-12-20 |
@@ -59,11 +59,12 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | ADR-0049 | [Change the firewall SKU by creating the policy again](adr/ADR-0049-firewall-sku-change.en.md) | Approved | 2026-12-22 |
 | ADR-0050 | [Do the initial setup with a throw-away app that a README button creates](adr/ADR-0050-setup-from-a-button.en.md) | Superseded | 2026-12-24 |
 | ADR-0051 | [Start the initial setup from the public introduction page, and run it in GitHub Actions of the user's repository](adr/ADR-0051-setup-from-the-introduction-page.en.md) | Approved | 2026-12-24 |
+| ADR-0052 | [Turn the template's changes into a branch with a throwaway GitHub App, and let the person merge them with a pull request](adr/ADR-0052-template-updates-with-a-throwaway-app.en.md) | Approved | 2026-12-24 |
 | DES-001 | [Architecture (overall design)](design/DES-001-architecture.en.md) | Approved | 2026-12-23 |
 | DES-002 | [Detailed design (base of the always-on part)](design/DES-002-control-plane.en.md) | Approved | 2026-12-23 |
 | DES-003 | [Detailed design (management groups and policies)](design/DES-003-governance.en.md) | Approved | 2026-12-23 |
-| DES-004 | [Detailed design (log platform, notifications, budgets)](design/DES-004-management.en.md) | Approved | 2026-12-23 |
-| DES-005 | [Detailed design (network)](design/DES-005-network.en.md) | Approved | 2026-12-23 |
+| DES-004 | [Detailed design (log platform, notifications, budgets)](design/DES-004-management.en.md) | Approved | 2026-12-24 |
+| DES-005 | [Detailed design (network)](design/DES-005-network.en.md) | Approved | 2026-12-24 |
 | DES-006 | [Detailed design (vending)](design/DES-006-vending.en.md) | Approved | 2026-12-22 |
 | DES-007 | [Detailed design (portal)](design/DES-007-portal.en.md) | Approved | 2026-12-24 |
 | DES-008 | [Detailed design (teams and app registrations)](design/DES-008-teams.en.md) | Approved | 2026-12-22 |

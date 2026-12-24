@@ -2,8 +2,8 @@
 id: DES-004
 title: Detailed design (log platform, notifications, budgets)
 status: approved
-updated: 2026-12-23
-source_hash: "2cf9f1b39b75"
+updated: 2026-12-24
+source_hash: "89867ee7b3d5"
 ---
 
 # Detailed design (log platform, notifications, budgets)
@@ -150,6 +150,7 @@ This is because workspace logs can be deleted by the administrators of the works
 | Redundancy | GRS (replicated to the paired region) | The audit trail is not lost in a region outage. The exported volume is small |
 | Public access, shared keys | Disabled, forbidden | As the guardrail (`Enforce-GR-Storage0`) requires |
 | Firewall exception | Trusted Azure services | The export cannot write without this exception. The `policy` stack exempts only the one policy that denies the exception, in this resource group |
+| Resource instance rules | Not declared by Terraform | "Sensitive data discovery" of Defender for Cloud adds a rule for its own scanner. The live specs confirm that the scanner is the only target ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)) |
 | Retention of deleted containers and blobs | 7 days | As the guardrail requires (for blobs, those after lifecycle management deleted them) |
 
 - The retention period is not changed after Terraform first sets it. After it is locked, it can only be extended, and it can be extended at most 5 times.

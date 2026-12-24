@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: How logs are collected, per-subscription settings, Defender, Sentinel, AMBA, immutable export, budgets, and notices
 minutes: 35
-source_hash: "a753aac9115f"
+source_hash: "02725ea39d13"
 ---
 
 # Logs and security
@@ -349,7 +349,7 @@ resource "azapi_update_resource" "archive_retention" {
   }
 ```
 
-(Lines 165-177 of [stacks/log-archive/main.tf](../../stacks/log-archive/main.tf))
+(Lines 167-179 of [stacks/log-archive/main.tf](../../stacks/log-archive/main.tf))
 
 - Normally, the `log-archive` stack is not destroyed when the platform is destroyed (`destroy: on_request` in [config/stacks.yaml](../../config/stacks.yaml)). A rebuilt platform keeps using the same export destination.
   Only when "Also delete what normally stays" is chosen is it destroyed, after its retention policies are removed. If they are locked, nobody can delete it until the period passes, so it is left and the destroy continues.

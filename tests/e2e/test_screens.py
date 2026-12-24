@@ -395,6 +395,18 @@ def test_setup_that_did_not_start_here_is_refused(
     expect(page.get_by_role("button", name="GitHub で App を作る")).to_be_visible()
 
 
+@pytest.mark.req("FR-SET-07")
+def test_administrator_finds_the_template_update(page: Page, sign_in: Any) -> None:
+    """ひな形の直しの取り込みは、「管理」から、公開の紹介ページの画面へ出る。"""
+    sign_in("tanaka")
+    page.goto("/admin")
+    section = page.get_by_role("region", name="ひな形の更新")
+    link = section.get_by_role("link", name="ひな形の直しを取り込む")
+    # どのリポジトリに取り込むかを、渡す。ポータルは、取り込みに関わらない。
+    expect(link).to_have_attribute("href", re.compile(r"/update\.html#[\w-]+/[\w-]+$"))
+    expect(link).to_have_attribute("target", "_blank")
+
+
 @pytest.mark.req("FR-PRT-26")
 def test_users_have_no_administration(page: Page) -> None:
     page.goto("/")
