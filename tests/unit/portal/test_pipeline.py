@@ -759,3 +759,58 @@ def test_workflows_name_jobs_and_steps_the_way_the_portal_reads_them(repo: RepoP
     vending = yaml.safe_load((workflows / pipeline.VENDING).read_text(encoding="utf-8"))
     named = [job for job in vending["jobs"].values() if job.get("name") == "${{ matrix.name }}"]
     assert len(named) == 1 and named[0]["uses"].endswith("/terraform.yaml")
+
+
+def _newest(repo: RepoPaths, records: Records, *runs: dict[str, Any]) -> Pipeline:
+    """`runs` は、新しい順。ジョブは、いちばん新しい実行のもの。"""
+    jobs: list[Job] = [
+        ("Settings", DONE, OK),
+        ("bootstrap / Plan", DONE, OK),
+        ("connectivity / Plan", DONE, OK),
+        ("connectivity / Apply", DONE, "failure"),
+        ("Report", DONE, "failure"),
+    ]
+    canned: Any = Canned(runs[0], jobs)
+    canned._runs[pipeline.WORKFLOW] = list(runs)
+    canned.annotations[3] = [{"annotation_level": "failure", "title": "", "message": "quota"}]
+    return Pipeline(canned, records, config.load_stacks(repo.config), remember=0)
+
+
+def test_failed_change_or_daily_run_is_shown_with_where_and_why(
+    repo: RepoPaths, records: Records
+) -> None:
+    """main へのマージや毎日の実行が失敗したら、どこで、なぜ落ちたかを、管理の画面に出す。"""
+    deploy = _a_run(6, "deploy", DONE, OK, "2026-12-18T05:00:00Z")
+    for event in ("push", "schedule"):
+        failed = {**_a_run(7, "feat: x", DONE, "failure", "2026-12-18T06:36:34Z"), "event": event}
+        made = _newest(repo, records, failed, deploy)
+
+        broken = made.broken()
+
+        assert broken and broken.id == 7
+        (step,) = [step for step in made.steps(broken) if step.state == FAILED]
+        assert step.name == "connectivity"
+        assert [reason.message for reason in step.reasons] == ["quota"]
+        assert [failure.name for failure in made.failures(broken)] == ["Report"]
+        # 進み具合を見せるのは、デプロイのまま。
+        shown = made.shown()
+        assert shown and shown.id == 6
+
+
+def test_failure_followed_by_another_run_is_not_shown_as_broken(
+    repo: RepoPaths, records: Records
+) -> None:
+    """あとの実行が、main の内容をまとめて適用する。動いている間も、成功した後も、出さない。"""
+    failed = _a_run(7, "feat: x", DONE, "failure", "2026-12-18T06:36:34Z")
+    for later in (
+        _a_run(8, "deploy", "in_progress", None, "2026-12-18T07:00:00Z"),
+        _a_run(8, "deploy", DONE, OK, "2026-12-18T07:00:00Z"),
+        _a_run(8, "feat: y", DONE, OK, "2026-12-18T07:00:00Z"),
+    ):
+        assert _newest(repo, records, later, failed).broken() is None
+
+
+def test_failed_deploy_is_not_shown_twice(repo: RepoPaths, records: Records) -> None:
+    """デプロイと削除の失敗は、進み具合のところに出ている。"""
+    failed = _a_run(7, "deploy", DONE, "failure", "2026-12-18T06:36:34Z")
+    assert _newest(repo, records, failed).broken() is None

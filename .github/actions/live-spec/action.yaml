@@ -18,10 +18,12 @@ runs:
         ARGUMENTS: ${{ inputs.arguments }}
       run: |
         read -ra arguments <<< "$ARGUMENTS"
-        uv run pytest --live "${arguments[@]}" && exit 0
-        for wait in 60 180; do
-          echo "::notice::落ちたテストを、${wait} 秒後に確かめ直します（Azure が、変える前の値を返すことがあるため）"
-          sleep "$wait"
-          uv run pytest --live --last-failed --last-failed-no-failures none "${arguments[@]}" && exit 0
-        done
-        exit 1
+        # 落ちた理由を、ジョブの結果（注釈）に書くのは、最後の回だけ（tests/spec/failure_notes.py）。
+        FAILURE_NOTES=off uv run pytest --live "${arguments[@]}" && exit 0
+        again=(uv run pytest --live --last-failed --last-failed-no-failures none "${arguments[@]}")
+        echo "::notice::落ちたテストを、60 秒後に確かめ直します（Azure が、変える前の値を返すことがあるため）"
+        sleep 60
+        FAILURE_NOTES=off "${again[@]}" && exit 0
+        echo "::notice::落ちたテストを、180 秒後に、もう一度確かめ直します"
+        sleep 180
+        "${again[@]}"

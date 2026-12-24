@@ -24,7 +24,14 @@ from azure.core.exceptions import AzureError
 from alzkit.config import Stack
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
-from alzportal.github import MAX_REASONS, GitHubApp, GitHubError, Reason, failure_reasons
+from alzportal.github import (
+    MAX_REASONS,
+    GitHubApp,
+    GitHubError,
+    Reason,
+    failure_reasons,
+    run_jobs,
+)
 from alzportal.i18n import t
 from alzportal.records import Records, RecordsError
 
@@ -201,6 +208,17 @@ class Pipeline:
         active = [run for run in operations if run.state in ACTIVE]
         return next(iter(active or operations), None)
 
+    def broken(self) -> Run | None:
+        """いちばん新しい実行が、失敗した「変更の反映」か「毎日の実行」なら、それ。なければ None。
+
+        デプロイと削除の失敗は、`shown` が見せる。失敗のあとに始まった実行があれば、None
+        （基盤のパイプラインは、`main` の内容をまとめて適用するので、その実行が直す）。
+        """
+        newest = next(iter(self.runs()), None)
+        if newest and newest.state == FAILED and newest.action in (CHANGE, DAILY):
+            return newest
+        return None
+
     def ahead(self, run: Run) -> Run | None:
         """`run` が、順番を待っている相手。なければ None。
 
@@ -342,15 +360,13 @@ class Pipeline:
             return []
         if run.id in self._finished_jobs:
             return self._finished_jobs[run.id]
-        params = {"per_page": "100", "filter": "latest"}
         try:
-            found = self._github.request("GET", f"/actions/runs/{run.id}/jobs", params=params)
+            jobs = run_jobs(self._github, run.id)
         except GitHubError as error:
             # 起動した直後は、GitHub が、まだその実行を知らないことがある。
             if error.status != 404:
                 raise
             return []
-        jobs: list[dict[str, Any]] = found["jobs"]
         if run.state not in ACTIVE:
             # 覚えておくのは、最近のものだけ。
             for old in sorted(self._finished_jobs)[:-20]:

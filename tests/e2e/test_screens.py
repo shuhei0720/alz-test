@@ -159,6 +159,65 @@ def test_home_notices_tell_an_exemption_near_its_end(page: Page, sign_in: Any) -
     expect(row).to_contain_text(_days_left(20))
 
 
+def test_broken_page_keeps_the_frame_and_tells_what_to_do(
+    page: Page, sign_in: Any, browser_errors: list[str]
+) -> None:
+    """画面の表示で例外が出ても、真っ白にしない。枠を残し、ほかの画面へ移れる。"""
+    sign_in("tanaka")
+    # ポータルが知らない形の答え。画面の部品が、例外を出す。
+    page.route(
+        "**/api/platform/pipeline",
+        lambda route: route.fulfill(json={"runs": None, "shown": None, "broken": None}),
+    )
+    try:
+        page.goto("/admin")
+        told = page.get_by_role("main").get_by_role("alert")
+        expect(told).to_contain_text("この画面を表示できませんでした")
+        expect(told.get_by_role("link", name="ひな形のリポジトリの Issue")).to_be_visible()
+        expect(told.get_by_role("button", name="読み込み直す")).to_be_visible()
+        assert browser_errors
+        browser_errors.clear()
+
+        # 枠は残っている。ほかの画面へ移ると、元に戻る。
+        page.get_by_role("navigation").first.get_by_role("link", name="ホーム").click()
+        expect(told).to_be_hidden()
+        expect(page.get_by_role("main").get_by_role("heading", level=1)).to_be_visible()
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+
+
+@pytest.mark.req("FR-PRT-11")
+def test_portal_opens_while_azure_cannot_be_read(page: Page, sign_in: Any) -> None:
+    """Azure が読めない間も、枠は開いて、何が起きているかを知らせる。読めるようになると、消える。"""
+    sign_in("tanaka")
+    unreadable = True
+
+    def session(route: Any) -> None:
+        response = route.fetch()
+        body = response.json()
+        body["platform"]["azure_readable"] = not unreadable
+        route.fulfill(response=response, json=body)
+
+    page.route("**/api/session", session)
+    try:
+        page.clock.install()
+        page.goto("/admin")
+        told = (
+            page.get_by_role("main").locator(".callout").filter(has_text="Azure から読み取れません")
+        )
+        expect(told).to_contain_text("文書、申請の一覧、基盤のデプロイの進み具合は、見られます")
+        # 枠も、Azure を読まない画面も、使える。
+        expect(page.get_by_role("button", name="基盤をデプロイする")).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+        unreadable = False
+        page.clock.fast_forward("00:31")
+        expect(told).to_be_hidden()
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+
+
 @pytest.mark.req("FR-PRT-17", "FR-PRT-11")
 def test_notices_wait_for_the_platform(page: Page, platform_state: Any) -> None:
     platform_state("none")
@@ -212,6 +271,27 @@ def test_administrator_runs_the_notices_now_and_sends_a_test_mail(page: Page, si
     mail.get_by_role("textbox", name="宛先").fill("ops@example.com")
     mail.get_by_role("button", name="送る").click()
     expect(mail.get_by_role("status")).to_contain_text("送りました")
+
+
+@pytest.mark.req("FR-PRT-17")
+def test_failed_notice_run_tells_what_to_do(page: Page, sign_in: Any) -> None:
+    sign_in("tanaka")
+
+    def failed(route: Any) -> None:
+        answer = route.fetch()
+        body = answer.json()
+        body["runs"][0].update(state="failed", error="TimeoutError")
+        route.fulfill(response=answer, json=body)
+
+    page.route("**/api/platform/notifications", failed)
+    try:
+        page.goto("/admin")
+        newest = page.get_by_role("region", name="定期通知").get_by_role("row").nth(1)
+        expect(newest).to_contain_text("失敗")
+        expect(newest).to_contain_text("途中で失敗しました（TimeoutError）")
+        expect(newest).to_contain_text("「いますぐ実行する」で、もう一度試せます")
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
 
 
 @pytest.mark.req("FR-PRT-17")
@@ -501,6 +581,88 @@ def test_failed_deploy_tells_why_and_what_to_do(
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
+@pytest.mark.req("FR-PRT-12")
+def test_failed_change_tells_why_and_what_to_do(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """main へのマージで始まった実行が失敗したら、管理の画面に、理由と、次にすることが出る。"""
+    sign_in("tanaka")
+    platform_state("deployed")
+    broken = page.request.post("/api/demo/pipeline", data={"broken": True}, headers=REQUEST_MARK)
+    assert broken.ok
+    page.goto("/admin")
+
+    told = (
+        page.get_by_role("main")
+        .locator(".callout")
+        .filter(has_text="「変更の反映」が、失敗しました")
+    )
+    expect(told).to_be_visible()
+    reasons = told.get_by_role("list", name="ネットワーク の失敗した理由")
+    expect(reasons).to_contain_text("AnotherOperationInProgress")
+    steps = told.locator("ol > li")
+    expect(steps).to_have_count(3)
+    expect(steps.nth(0)).to_contain_text("「基盤をデプロイする」を押す")
+    expect(steps.nth(1)).to_contain_text("「基盤の設定」で直してから")
+    expect(steps.nth(2).get_by_role("link", name="ひな形のリポジトリの Issue")).to_be_visible()
+    # 進み具合は、最後のデプロイのまま（成功している）。
+    expect(page.get_by_role("heading", name="最後のデプロイ")).to_contain_text("成功")
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    # デプロイし直すと、案内は消える（あとの実行が、main の内容をまとめて適用する）。
+    page.get_by_role("button", name="基盤をデプロイする").click()
+    page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+        "button", name="デプロイを始める"
+    ).click()
+    expect(told).to_be_hidden(timeout=30_000)
+
+
+@pytest.mark.req("FR-PRT-12")
+def test_progress_tells_when_it_cannot_be_read_again(
+    page: Page, sign_in: Any, browser_errors: list[str]
+) -> None:
+    """進み具合を読み直せない間は、止まって見える。読めていないことと、理由を出す。読めると、消える。"""
+    sign_in("tanaka")
+    busy = page.request.post("/api/demo/pipeline", data={"busy": True}, headers=REQUEST_MARK)
+    assert busy.ok
+    page.goto("/admin")
+    page.get_by_role("button", name="基盤をデプロイする").click()
+    page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+        "button", name="デプロイを始める"
+    ).click()
+    current = page.get_by_role("heading", name="いまのデプロイ")
+    expect(current).to_be_visible()
+
+    refused = {"detail": "GitHub に接続できませんでした。少し待って、もう一度お試しください。"}
+
+    def unreachable(route: Any) -> None:
+        route.fulfill(status=502, json=refused)
+
+    told = page.get_by_role("main").get_by_role("status").filter(has_text="最新の状態を")
+    page.route("**/api/platform/pipeline", unreachable)
+    try:
+        expect(told).to_contain_text("最新の状態を、読めていません", timeout=30_000)
+        expect(told).to_contain_text("GitHub に接続できませんでした")
+        expect(told).to_contain_text("前に読めたときの内容です")
+        expect(told.get_by_role("button", name="もう一度読み込む")).to_be_visible()
+        # 前に読めた進み具合は、消さない。
+        expect(current).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
+
+    # 読めるようになると、知らせは消えて、続きが出る。
+    expect(told).to_have_count(0, timeout=30_000)
+    expect(page.get_by_role("heading", name="最後のデプロイ")).to_contain_text(
+        "成功", timeout=60_000
+    )
+    assert any("502" in error for error in browser_errors)
+    browser_errors.clear()
+
+
 @pytest.mark.req("FR-PRT-12", "FR-CICD-09")
 def test_administrator_also_deletes_what_normally_stays(
     page: Page, sign_in: Any, platform_state: Any
@@ -642,6 +804,56 @@ def test_failed_check_tells_why_it_failed(page: Page, platform_state: Any) -> No
     expect(reasons).to_contain_text("RESPONSE 503: 503 Service Unavailable")
     # 理由を書いていない検査（静的検査）は、ログへのリンクだけ。
     expect(main.get_by_role("list", name="Static checks の落ちた理由")).to_have_count(0)
+
+
+@pytest.mark.req("FR-PRT-03")
+def test_request_that_does_not_move_tells_what_to_do(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """検査中や適用中のまま進まないとき（承認待ち、始まらない）は、次にすることを出す。"""
+    platform_state("deployed")
+    number = _request_budget(page)
+    main = page.get_by_role("main")
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    stuck = {"state": "checking", "stuck": "late"}
+
+    def patched(route: Any) -> None:
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), **stuck})
+
+    page.route(f"**/api/requests/{number}", patched)
+    try:
+        # 検査が始まらない: 申請した人は、取り下げて、出し直す。
+        page.goto(f"/requests/{number}")
+        told = main.locator(".callout").filter(has_text="検査が、まだ始まっていません")
+        expect(told).to_contain_text("この申請を取り下げて、出し直してください")
+        expect(told.get_by_role("link")).to_have_count(0)
+
+        # 適用が始まらない: 基盤管理者には、管理の画面からのデプロイと、Actions の確かめ方。
+        sign_in("tanaka")
+        stuck.update(state="applying", stuck="late")
+        page.goto(f"/requests/{number}")
+        told = main.locator(".callout").filter(has_text="適用が、まだ始まっていません")
+        expect(told).to_contain_text("「基盤をデプロイする」を押すと")
+        expect(told.get_by_role("link", name="管理")).to_have_attribute("href", "/admin")
+        expect(told.get_by_role("link", name="リポジトリの Actions")).to_have_attribute(
+            "href", re.compile(r"^https://github\.com/[^/]+/[^/]+/actions$")
+        )
+
+        # GitHub の環境の承認待ち: どこで承認するか。
+        stuck.update(state="applying", stuck="approval", url="https://github.example/run/7")
+        page.goto(f"/requests/{number}")
+        told = main.locator(".callout").filter(has_text="GitHub で、承認を待っています")
+        expect(told).to_contain_text("「Review deployments」で承認すると、進みます")
+        expect(told.get_by_role("link", name="GitHub で見る")).to_have_attribute(
+            "href", "https://github.example/run/7"
+        )
+        page.set_viewport_size({"width": 390, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
 
 
 @pytest.mark.req("FR-PRT-06")

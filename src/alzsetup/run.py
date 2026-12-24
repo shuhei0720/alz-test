@@ -49,6 +49,9 @@ ROLE_TRIES = 60
 WAIT_SECONDS = 10
 # パイプラインが始まるのを待つ回数（1 回 WAIT_SECONDS 秒）。
 START_TRIES = 30
+# パイプラインが失敗したときに、画面に出す理由の数と、1 つの長さ。
+MAX_REASONS = 5
+REASON_LENGTH = 300
 
 
 class Stopped(Exception):
@@ -126,6 +129,10 @@ class Work:
             log.info("%s: 始める", step.name)
             try:
                 self._actions[step.name](step)
+            except KeyboardInterrupt:
+                # 実行を取り消された（全部の片付けは、合図を受けるスレッドで進める）。
+                self._release()
+                raise
             except Exception as error:
                 # 記録は、公開のリポジトリでは誰でも読める。理由の文は、画面にだけ出す。
                 log.error("%s: 止まった（%s）", step.name, _where(error))
@@ -295,13 +302,17 @@ class Runner(Work):
                 continue
             if all(run.done for run in runs):
                 break
-        if failed := [run.name for run in runs if not run.ok]:
-            names = "、".join(failed)
+        if failed := [run for run in runs if not run.ok]:
+            names = [run.name for run in failed]
+            reasons = [reason for run in failed for reason in self._hub.reasons(run.id)]
+            shown = "\n".join(_short(reason) for reason in reasons[:MAX_REASONS])
             raise Stopped(
-                f"パイプラインが失敗しました（{names}）。リンクから理由を確かめてください。"
-                "一時的な失敗なら、「やり直す」で、失敗したところから続けられます。",
-                f"The pipeline failed ({', '.join(failed)}). Open the link to see why. If the "
-                "failure was temporary, choose Retry to continue from the failed part.",
+                f"パイプラインが失敗しました（{'、'.join(names)}）。"
+                + (f"失敗したところ:\n{shown}\n" if shown else "リンクから理由を確かめてください。")
+                + "一時的な失敗なら、「やり直す」で、失敗したところから続けられます。",
+                f"The pipeline failed ({', '.join(names)}). "
+                + (f"What failed:\n{shown}\n" if shown else "Open the link to see why. ")
+                + "If the failure was temporary, choose Retry to continue from the failed part.",
             )
 
     def _open_portal(self, _: Step) -> None:
@@ -377,8 +388,8 @@ def explain(error: Exception) -> tuple[str, str]:
         )
     if isinstance(error, SignInError):
         return (
-            "サインインの期限が切れました。もう一度サインインしてから、「やり直す」を押してください。",
-            "The sign-in expired. Sign in again, then choose Retry.",
+            "サインインの期限が切れました。もう一度サインインしてから、やり直してください。",
+            "The sign-in expired. Sign in again, then retry.",
         )
     if isinstance(error, seed.BillingRoleRefused):
         return (
@@ -397,6 +408,12 @@ def explain(error: Exception) -> tuple[str, str]:
         return f"GitHub: {error}", f"GitHub: {error}"
     where = _where(error)
     return f"思いがけないエラーです（{where}）。", f"Unexpected error ({where})."
+
+
+def _short(reason: str) -> str:
+    """画面に出す長さにする。全文は、実行へのリンクの先にある。"""
+    line = " ".join(reason.split())
+    return line if len(line) <= REASON_LENGTH else f"{line[:REASON_LENGTH]}…"
 
 
 def _where(error: Exception) -> str:

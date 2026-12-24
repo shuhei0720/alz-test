@@ -22,6 +22,7 @@ from typing import Any
 
 import defender_checks
 import pytest
+from failure_notes import pytest_runtest_makereport, pytest_terminal_summary
 
 from alzkit import config, naming, seed
 from alzkit.api_versions import ROLE_ASSIGNMENT_API
@@ -33,6 +34,9 @@ from alzkit.problems import has_errors
 from alzkit.validate import validate_config
 
 PATHS = RepoPaths(Path(__file__).resolve().parents[2])
+
+# 落ちた理由を、ジョブの結果（注釈）に書く（failure_notes.py）。pytest が、名前で見つける。
+__all__ = ["pytest_runtest_makereport", "pytest_terminal_summary"]
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

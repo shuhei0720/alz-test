@@ -53,6 +53,7 @@ class FakeHub:
         self.asked = ""
         self.answers: list[list[Workflow]] = []
         self.rerun_ids: list[int] = []
+        self.reasons_found: list[str] = []
 
     def commit(
         self, files: dict[str, str], removed: list[str], _: str, ask: Callable[[str], None]
@@ -67,6 +68,9 @@ class FakeHub:
 
     def rerun(self, run_id: int) -> None:
         self.rerun_ids.append(run_id)
+
+    def reasons(self, run_id: int) -> list[str]:
+        return self.reasons_found
 
 
 def _workflow(name: str, *, done: bool = True, ok: bool = True) -> Workflow:
@@ -251,6 +255,31 @@ def test_failed_pipeline_is_rerun_on_retry(bench: Bench) -> None:
     assert bench.access.log == ["ensure", "restore"]
 
 
+def test_failed_pipeline_tells_what_failed_and_why(bench: Bench) -> None:
+    """記録を開かなくても、失敗したところと理由が、画面で分かる。"""
+    bench.hub.answers = [[_workflow("Landing zone"), _workflow("Portal", ok=False)]]
+    bench.hub.reasons_found = ["portal / Apply: Error:   quota\n exceeded", "x" * 400]
+    bench.runner.work()
+
+    step = next(step for step in bench.runner.progress.steps if step.name == "pipelines")
+    assert step.error
+    ja, en = step.error
+    assert "失敗したところ:\nportal / Apply: Error: quota exceeded\n" in ja
+    assert "What failed:\nportal / Apply: Error: quota exceeded\n" in en
+    assert "x" * 300 + "…" in ja and "x" * 301 not in ja
+    assert "リンクから理由を確かめて" not in ja
+    assert "「やり直す」" in ja
+
+
+def test_failed_pipeline_without_a_written_reason_points_to_the_link(bench: Bench) -> None:
+    bench.hub.answers = [[_workflow("Landing zone"), _workflow("Portal", ok=False)]]
+    bench.runner.work()
+
+    step = next(step for step in bench.runner.progress.steps if step.name == "pipelines")
+    assert step.error and "リンクから理由を確かめてください" in step.error[0]
+    assert "Open the link to see why" in step.error[1]
+
+
 def test_pipelines_that_never_start_are_noticed(bench: Bench) -> None:
     bench.hub.answers = [[]]
     bench.runner.work()
@@ -304,6 +333,22 @@ def test_removal_explains_that_the_platform_comes_first(source: RepoPaths, crede
     (error,) = [step.error for step in removal.progress.steps if step.error]
     assert "ふだんは残すものも消す" in error[0]
     assert "Also delete what normally stays" in error[1]
+    assert not access.held
+
+
+@pytest.mark.req("FR-SET-05")
+def test_cancelled_removal_does_not_keep_the_permission(source: RepoPaths, credential: Any) -> None:
+    """GitHub の画面で実行を取り消されても、作業の間だけ持つ強い権限を残さない。"""
+    access = FakeAccess()
+
+    def removing(*_: Any, **__: Any) -> Result:
+        assert access.held
+        raise KeyboardInterrupt
+
+    removal = _removal(source, credential, access, removing)
+    with pytest.raises(KeyboardInterrupt):
+        removal.work()
+
     assert not access.held
 
 

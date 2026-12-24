@@ -27,7 +27,7 @@ import {
 import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
 import { Confirm } from "../components/Confirm";
-import { Empty, ErrorState, Loading } from "../components/States";
+import { Empty, ErrorState, Loading, Stale } from "../components/States";
 import { defineText, useText } from "../i18n";
 import { TEMPLATE } from "../template";
 import { EstimateTable } from "./RequestPurchase";
@@ -59,6 +59,27 @@ const TEXT = defineText(
     stepCurrent: "（いま）",
     stepFailed: "（失敗）",
     viewOnGitHub: "GitHub で見る",
+    heldTitle: "GitHub で、承認を待っています",
+    heldAdmin:
+      "リポジトリの環境（Environments）に承認者を設定してあるので、適用の前で止まっています。「GitHub で見る」を開き、「Review deployments」で承認すると、進みます。",
+    heldUser:
+      "適用の前に、GitHub での承認が要る設定になっています。基盤管理者が承認すると、進みます。",
+    lateCheckTitle: "検査が、まだ始まっていません",
+    lateCheck:
+      "15 分たっても、GitHub で検査が始まっていません。GitHub の Actions が止まっているのかもしれません。この申請を取り下げて、出し直してください。",
+    lateApplyTitle: "適用が、まだ始まっていません",
+    lateApplyUser: "承認から 15 分たっても、適用が始まっていません。基盤管理者に知らせてください。",
+    lateApplyAdmin: (link: ReactNode) => (
+      <>
+        承認から 15 分たっても、GitHub で適用の実行が始まっていません。{link}{" "}
+        の画面で「基盤をデプロイする」を押すと、main
+        の内容を、まとめて適用します。成功すると、この申請は完了になります。
+      </>
+    ),
+    lateActions: (link: ReactNode) => (
+      <>GitHub の Actions が止まっていないかは、{link} で確かめられます。</>
+    ),
+    actionsLink: "リポジトリの Actions",
     checkingTitle: "検査が動いています",
     checkingNote:
       "数分で終わります。検査に通ると、基盤管理者の承認を待ちます。この画面は、自動で変わります。",
@@ -101,7 +122,8 @@ const TEXT = defineText(
     applyFailedPlatform: (link: ReactNode) => (
       <>
         基盤の設定は、基盤のパイプラインが適用します。{link}{" "}
-        の画面に、失敗した理由と、次にすることが出ています。そこから、もう一度デプロイしてください。デプロイが成功すると、この申請は完了になります。
+        の画面で「基盤をデプロイする」を押すと、main
+        の内容を、まとめて適用し直します。成功すると、この申請は完了になります。失敗した理由は、このページの「失敗したところ」と、管理の画面に出ています。
       </>
     ),
     adminLink: "管理",
@@ -146,6 +168,27 @@ const TEXT = defineText(
     stepCurrent: " (current)",
     stepFailed: " (failed)",
     viewOnGitHub: "View on GitHub",
+    heldTitle: "Waiting for approval on GitHub",
+    heldAdmin:
+      "The repository's environment has required reviewers, so the run stops before applying. Open “View on GitHub” and approve with “Review deployments” to continue.",
+    heldUser:
+      "Applying needs an approval on GitHub first. It continues when a platform administrator approves.",
+    lateCheckTitle: "The checks have not started yet",
+    lateCheck:
+      "The checks have not started on GitHub after 15 minutes. GitHub Actions may be stopped. Withdraw this request and send it again.",
+    lateApplyTitle: "Applying has not started yet",
+    lateApplyUser:
+      "Applying has not started 15 minutes after the approval. Tell a platform administrator.",
+    lateApplyAdmin: (link: ReactNode) => (
+      <>
+        No run has started on GitHub 15 minutes after the approval. Choose “Deploy the platform” on
+        the {link} page to apply everything on main. When it succeeds, this request becomes done.
+      </>
+    ),
+    lateActions: (link: ReactNode) => (
+      <>You can check whether GitHub Actions is stopped in {link}.</>
+    ),
+    actionsLink: "the repository's Actions",
     checkingTitle: "The checks are running",
     checkingNote:
       "They finish in a few minutes. When the checks pass, the request waits for approval by a platform administrator. This page updates by itself.",
@@ -188,9 +231,9 @@ const TEXT = defineText(
     applyFailedDocs: (link: ReactNode) => <>The detailed steps are in {link}.</>,
     applyFailedPlatform: (link: ReactNode) => (
       <>
-        Platform settings are applied by the platform pipeline. The {link} page shows why it failed
-        and what to do next. Deploy again from there. When the deployment succeeds, this request
-        becomes done.
+        Platform settings are applied by the platform pipeline. Choose “Deploy the platform” on the{" "}
+        {link} page to apply everything on main again. When it succeeds, this request becomes done.
+        Why it failed is shown under “What failed” on this page and on the Admin page.
       </>
     ),
     adminLink: "Admin",
@@ -457,6 +500,7 @@ export function RequestDetail({ session }: { session: Session }) {
       <p className="crumbs">
         <Link to="/requests">{text.requests}</Link> › <span className="mono">{item.id}</span>
       </p>
+      <Stale query={request} />
       <article className="entry">
         <h1 className="entry__title">{nameOf(item)}</h1>
         <div className="entry__body">
@@ -504,7 +548,13 @@ export function RequestDetail({ session }: { session: Session }) {
           {received ? (
             <Password upn={received.upn} password={received.password} />
           ) : (
-            <Guide item={item} admin={session.user.admin} onReceive={receive} onChanged={changed} />
+            <Guide
+              item={item}
+              admin={session.user.admin}
+              repository={session.platform.repository}
+              onReceive={receive}
+              onChanged={changed}
+            />
           )}
           <Actions item={item} admin={session.user.admin} onChanged={changed} />
         </div>
@@ -616,11 +666,14 @@ function Track({ item }: { item: RequestItem }) {
 function Guide({
   item,
   admin,
+  repository,
   onReceive,
   onChanged,
 }: {
   item: RequestItem;
   admin: boolean;
+  /** GitHub のリポジトリ（owner/name）。 */
+  repository: string;
   onReceive: () => Promise<void>;
   onChanged: (item: RequestItem) => void;
 }) {
@@ -634,6 +687,42 @@ function Guide({
       <ArrowUpRight size={13} aria-hidden="true" />
     </a>
   );
+  const actions = text.lateActions(
+    <a href={`https://github.com/${repository}/actions`} target="_blank" rel="noreferrer">
+      {text.actionsLink}
+      <ArrowUpRight size={13} aria-hidden="true" />
+    </a>,
+  );
+  if (item.stuck === "approval") {
+    return (
+      <Callout tone="warn" title={text.heldTitle}>
+        <p>
+          {admin ? text.heldAdmin : text.heldUser}
+          {admin && github}
+        </p>
+      </Callout>
+    );
+  }
+  if (item.stuck === "late" && item.state === "checking") {
+    return (
+      <Callout tone="warn" title={text.lateCheckTitle}>
+        <p>{text.lateCheck}</p>
+        {admin && <p>{actions}</p>}
+      </Callout>
+    );
+  }
+  if (item.stuck === "late") {
+    return (
+      <Callout tone="warn" title={text.lateApplyTitle}>
+        <p>
+          {admin
+            ? text.lateApplyAdmin(<Link to="/admin">{text.adminLink}</Link>)
+            : text.lateApplyUser}
+        </p>
+        {admin && <p>{actions}</p>}
+      </Callout>
+    );
+  }
   switch (item.state) {
     case "checking":
       return (

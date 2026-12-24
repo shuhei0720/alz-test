@@ -1,17 +1,28 @@
 // リポジトリをつなぐ。ひな形から作り、GitHub App を作って入れ、使うリポジトリを選ぶ。選ぶと、作業が始まる。
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Callout } from "../../src/components/Callout";
 import { defineText, useText } from "../../src/i18n";
 import { TEMPLATE } from "../../src/template";
 import { installUrl, type Repository, repositories } from "./github";
 import { StillRunning, session, type View } from "./session";
 
+// 作業の準備は、ふつう 1〜2 分。これを過ぎても始まらなければ、待つだけでは進まないかもしれない。
+const LATE_MS = 5 * 60_000;
+
 const TEXT = defineText(
   {
     connected: "つないだリポジトリ: ",
     preparing:
       "GitHub Actions で、作業の準備をしています（1〜2 分）。このまま待つと、次へ進みます。",
+    late: "作業が、まだ始まりません",
+    lateBody: (link: ReactNode) => (
+      <>
+        GitHub Actions が混んでいるか、このリポジトリで Actions が止められています。{link}{" "}
+        を開いて、「Setup」の実行があるかを確かめてください。黄色い印（順番待ち）なら、そのまま待ちます。実行が無いか、赤い印なら、下のボタンで始め直してください。
+      </>
+    ),
+    lateLink: "リポジトリの Actions（GitHub）",
     create: "1. あなたのリポジトリを作る",
     createBody:
       "この基盤のひな形から、あなたの GitHub に、リポジトリを作ります。もう作ってあれば、次へ進んでください。",
@@ -51,6 +62,15 @@ const TEXT = defineText(
     connected: "Connected repository: ",
     preparing:
       "Getting ready on GitHub Actions (1 to 2 minutes). Wait here, and the page moves on by itself.",
+    late: "The work has not started yet",
+    lateBody: (link: ReactNode) => (
+      <>
+        GitHub Actions is busy, or Actions is turned off in this repository. Open {link} and check
+        whether there is a Setup run. If it has a yellow mark (queued), keep waiting. If there is no
+        run, or it has a red mark, start again with the button below.
+      </>
+    ),
+    lateLink: "Actions of the repository (GitHub)",
     create: "1. Create your repository",
     createBody:
       "Create a repository in your GitHub account from the template of this platform. If you already have one, move on.",
@@ -103,7 +123,7 @@ export function RepositoryStep({ view }: { view: View }) {
         {work === "ended" ? (
           <Start choices={[repository]} label={() => text.again} />
         ) : (
-          !view.state?.connected && <p role="status">{text.preparing}</p>
+          !view.state?.connected && <Preparing repository={repository} />
         )}
       </>
     );
@@ -271,6 +291,35 @@ function Choose({ view }: { view: View }) {
 }
 
 /** 作業を始めるボタン。前の作業が動いていれば、止めるかを聞く。 */
+/** 作業の準備を待つ。長く始まらないときは、確かめる場所と、始め直すボタンを出す。 */
+function Preparing({ repository }: { repository: Repository }) {
+  const text = useText(TEXT);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), LATE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!late) return <p role="status">{text.preparing}</p>;
+  return (
+    <div role="alert">
+      <Callout tone="warn" title={text.late}>
+        <p>
+          {text.lateBody(
+            <a
+              href={`https://github.com/${repository.name}/actions/workflows/setup.yaml`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {text.lateLink}
+            </a>,
+          )}
+        </p>
+        <Start choices={[repository]} label={() => text.again} />
+      </Callout>
+    </div>
+  );
+}
+
 function Start({
   choices,
   label,

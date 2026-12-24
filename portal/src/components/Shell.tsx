@@ -7,6 +7,7 @@ import { defineText, LANGUAGES, type Language, useLanguage, useText } from "../i
 import { KINDS } from "../kinds";
 import { SITE_URL } from "../template";
 import { Badge } from "./Badge";
+import { Callout } from "./Callout";
 import { Module, SearchText, SideSlot } from "./Frame";
 
 const TEXT = defineText(
@@ -53,6 +54,9 @@ const TEXT = defineText(
     demoNote: "見本のデータで表示しています",
     persona: "役",
     platformState: "基盤",
+    unreadable: "いま、Azure から読み取れません",
+    unreadableBody:
+      "Azure を読む画面（サブスクリプション、費用、構成図など）は、出ないか、古い内容のままです。文書、申請の一覧、基盤のデプロイの進み具合は、見られます。読めるようになると、この知らせは自動で消えます。長く続くときは、Azure の状態のページ（status.azure.com）を確かめてください。",
     personaOption: (name: string, label: string) => `${name}（${label}）`,
   },
   {
@@ -99,6 +103,9 @@ const TEXT = defineText(
     demoNote: "Showing sample data",
     persona: "Role",
     platformState: "Platform",
+    unreadable: "Azure cannot be read right now",
+    unreadableBody:
+      "Pages that read Azure (subscriptions, costs, the diagram and so on) do not appear or keep their old content. Documents, the list of requests and the progress of platform deployments still work. This notice goes away by itself when Azure can be read again. If it lasts, check the Azure status page (status.azure.com).",
     personaOption: (name: string, label: string) => `${name} (${label})`,
   },
 );
@@ -241,6 +248,11 @@ export function Shell({ session, children }: { session: Session; children: React
 
         <div className="columns">
           <main id="content" tabIndex={-1}>
+            {!session.platform.azure_readable && (
+              <Callout tone="warn" title={text.unreadable}>
+                <p>{text.unreadableBody}</p>
+              </Callout>
+            )}
             <SideSlot value={slot}>
               <SearchText value={query}>{children}</SearchText>
             </SideSlot>

@@ -10,6 +10,8 @@ export type Session = {
     root_id: string;
     profile: string;
     deployed: boolean;
+    /** Azure から読めたか。読めなかったときの deployed は、最後に読めたときのもの。 */
+    azure_readable: boolean;
     repository: string;
     github_app: AppState;
     /** main が保護されているか。基盤管理者にだけ届く。確かめられないときは null。 */
@@ -71,7 +73,10 @@ export type ShownRun = Run & {
   ahead: (Run & { steps: Step[] }) | null;
 };
 
-export type PipelineView = { runs: Run[]; shown: ShownRun | null };
+/** いちばん新しい「変更の反映」か「毎日の実行」が、失敗している。 */
+export type BrokenRun = Run & { steps: Step[]; failures: RunFailure[] };
+
+export type PipelineView = { runs: Run[]; shown: ShownRun | null; broken: BrokenRun | null };
 
 /** GitHub App を作るために、GitHub へ送るもの。 */
 export type Registration = { action: string; manifest: unknown };
@@ -200,6 +205,8 @@ export type RequestItem = {
   estimate: Estimate | null;
   /** アカウントの作成の申請で、作った人を、チームに入れられたか。まだ作っていなければ null。 */
   joined: boolean | null;
+  /** 検査中か適用中のまま、進んでいない理由。GitHub の承認待ちか、始まらない。進んでいれば空。 */
+  stuck: "" | "approval" | "late";
 };
 
 /** 受け取ったアカウント。パスワードは、この応答にだけ載る。 */
@@ -386,7 +393,12 @@ export function useSession() {
     queryKey: ["session"],
     queryFn: () => get<Session>("/api/session"),
     // 基盤のデプロイか削除が動いている間は、終わったことに気づけるように、聞き直す。
-    refetchInterval: (query) => (query.state.data?.platform.operation ? 10_000 : false),
+    // Azure が読めない間も、読めるようになったことに気づけるように、聞き直す。
+    refetchInterval: (query) => {
+      const platform = query.state.data?.platform;
+      if (platform?.operation) return 10_000;
+      return platform?.azure_readable === false ? 30_000 : false;
+    },
   });
 }
 
@@ -1150,6 +1162,8 @@ export type NotifyRun = {
   sent: number | null;
   /** 送れなかった宛先。 */
   failed: string;
+  /** 失敗した実行の、例外の名前。 */
+  error: string;
 };
 
 export type NotificationSettings = {

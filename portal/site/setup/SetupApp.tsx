@@ -26,10 +26,11 @@ const TEXT = defineText(
     ],
     steps: ["リポジトリをつなぐ", "Azure にサインインする", "設定を決める", "実行する"],
     trouble: "つながっていません",
-    troubleBody: "そのまま待つと、自動でつなぎ直します。",
+    troubleBody:
+      "そのまま待つと、自動でつなぎ直します。数分たっても直らないときは、GitHub で、GitHub App がリポジトリにインストールされたままかを確かめてください。",
     ended: "作業が、途中で終わっています",
     endedBody:
-      "1 時間、操作がなかったか、GitHub の画面で止められました。もう一度始めると、できたところはそのまま使って、続きから進めます。",
+      "1 時間、操作がなかったか、GitHub の画面で止められたか、作業の準備が失敗しました。もう一度始めると、できたところはそのまま使って、続きから進めます。すぐにまた終わるときは、下の「作業の記録（GitHub）」で、赤い印の段を確かめてください。",
     log: "作業の記録（GitHub）",
     done: "ポータルができました",
     protect: "main を保護する",
@@ -56,10 +57,11 @@ const TEXT = defineText(
     ],
     steps: ["Connect a repository", "Sign in to Azure", "Choose the settings", "Run"],
     trouble: "Not connected",
-    troubleBody: "Wait here, and the page reconnects by itself.",
+    troubleBody:
+      "Wait here, and the page reconnects by itself. If it stays like this for several minutes, check on GitHub that the GitHub App is still installed on the repository.",
     ended: "The work ended before it finished",
     endedBody:
-      "There was no activity for an hour, or it was stopped on GitHub. Start it again: what is already done stays, and the work continues from there.",
+      "There was no activity for an hour, it was stopped on GitHub, or preparing the work failed. Start it again: what is already done stays, and the work continues from there. If it ends again right away, open “Log of the work (GitHub)” below and look at the step with a red mark.",
     log: "Log of the work (GitHub)",
     done: "Your portal is ready",
     protect: "Protect main",

@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-21
-source_hash: "977559cd6bbd"
+source_hash: "70fa3b5e6ebc"
 ---
 
 # Using the portal
@@ -251,6 +251,10 @@ While the screen is open, it refreshes automatically.
 | Could not submit | The portal could not send the request | Wait a little and submit again |
 | Waiting to be received | The account creation was approved | Receive the account on the request screen ("Use teams" below) |
 
+- When a request stays in Checking or Applying, the request screen shows why and what to do next.
+  - "The checks have not started yet" (the checks have not started after 15 minutes): withdraw it and submit it again
+  - "Applying has not started yet" (applying has not started 15 minutes after the approval): tell a platform administrator
+  - "Waiting for approval on GitHub": it continues when a platform administrator approves on GitHub
 - Before approval, you can withdraw it with "Withdraw" on the request screen.
 - "What changes" shows the current content and the requested content side by side. You can check the content after submitting.
 

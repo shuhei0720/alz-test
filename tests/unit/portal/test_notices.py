@@ -278,6 +278,20 @@ def test_run_that_never_finished_is_shown_as_stopped(
     assert 1_800_000_000 - datetime.fromisoformat(started).timestamp() > STALE
 
 
+def test_failed_run_keeps_what_went_wrong(
+    notices: Notices, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(started: float) -> dict[str, Any]:
+        raise TimeoutError("Azure が答えない")
+
+    monkeypatch.setattr(notices, "_run", broken)
+    with pytest.raises(TimeoutError):
+        notices.run()
+
+    latest = notices.runs(1)[0]
+    assert (latest["state"], latest["error"]) == ("failed", "TimeoutError")
+
+
 def test_run_started_from_the_screen_is_recorded_as_manual(
     notices: Notices, records: Records
 ) -> None:

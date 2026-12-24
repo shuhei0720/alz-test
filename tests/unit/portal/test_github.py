@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from typing import Any
 
 import httpx
 import pytest
@@ -255,3 +256,21 @@ def test_the_key_never_appears_in_an_error(
     secret = json.dumps(hub.key.private_numbers().d)
     assert secret not in caplog.text
     assert "PRIVATE KEY" not in caplog.text
+
+
+def test_jobs_of_a_run_are_read_past_the_first_hundred() -> None:
+    """払い出しが多いと、基盤のパイプラインのジョブは 100 件を超える。続きも読む。"""
+    asked: list[str] = []
+
+    class Paged:
+        def request(self, method: str, path: str, *, params: dict[str, str]) -> dict[str, Any]:
+            asked.append(params["page"])
+            first = (int(params["page"]) - 1) * 100
+            return {"jobs": [{"id": number} for number in range(first, min(first + 100, 230))]}
+
+    paged: Any = Paged()
+
+    jobs = github.run_jobs(paged, 7)
+
+    assert [job["id"] for job in jobs] == list(range(230))
+    assert asked == ["1", "2", "3"]

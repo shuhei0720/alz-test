@@ -34,6 +34,7 @@ from alzportal.entra_logs import DAYS as ENTRA_LOG_DAYS
 from alzportal.entra_logs import EntraLogs
 from alzportal.forms import ACCOUNT, KINDS, Invalid
 from alzportal.github import (
+    CREATED,
     INSTALLED,
     LOST,
     NONE,
@@ -46,7 +47,7 @@ from alzportal.i18n import t
 from alzportal.ledger import Ledger
 from alzportal.mail import MailError
 from alzportal.notices import Notices, StillRunning
-from alzportal.pipeline import DEPLOY, DESTROY, Busy, Pipeline
+from alzportal.pipeline import DEPLOY, DESTROY, Busy, Pipeline, Run
 from alzportal.posture import Posture
 from alzportal.prices import Prices, Unsupported
 from alzportal.records import RecordsError
@@ -226,17 +227,32 @@ def create_app(services: Services) -> FastAPI:
         return JSONResponse({"detail": str(error)}, status_code=409)
 
     @app.exception_handler(GitHubError)
-    async def github_failed(request: Request, error: GitHubError) -> JSONResponse:
-        # 何が起きたかは、github.py が記録に書いている。
-        return JSONResponse(
-            {
-                "detail": t(
-                    "GitHub を操作できませんでした。少し待って、もう一度試してください。",
-                    "Could not work with GitHub. Wait a moment and try again.",
-                )
-            },
-            status_code=502,
-        )
+    def github_failed(request: Request, error: GitHubError) -> JSONResponse:
+        # 何が起きたかは、github.py が記録に書いている。待っても直らないものは、そう知らせる。
+        if services.github.status(fresh=True).state in (NONE, CREATED, LOST):
+            detail = t(
+                "ポータルの GitHub App が、リポジトリにインストールされていません（外されたか、"
+                "消されました）。基盤管理者が、「管理」の画面で、初期設定をやり直してください。",
+                "The portal's GitHub App is not installed on the repository (it was removed or "
+                "deleted). A platform administrator should redo the setup on the Admin page.",
+            )
+        elif error.status in (401, 403):
+            detail = t(
+                f"GitHub が、ポータルからの操作を断りました（{error.status}）。"
+                "ポータルの GitHub App の権限が、変わったのかもしれません。"
+                "基盤管理者が、GitHub で、App の権限を確かめてください。",
+                f"GitHub refused the portal's request ({error.status}). "
+                "The permissions of the portal's GitHub App may have changed. "
+                "A platform administrator should check the App's permissions on GitHub.",
+            )
+        else:
+            detail = t(
+                "GitHub を操作できませんでした。少し待って、もう一度試してください。続くときは、"
+                "GitHub の状態のページ（githubstatus.com）を確かめてください。",
+                "Could not work with GitHub. Wait a moment and try again. If it lasts, check the "
+                "GitHub status page (githubstatus.com).",
+            )
+        return JSONResponse({"detail": detail}, status_code=502)
 
     @app.exception_handler(RecordsError)
     async def records_failed(request: Request, error: RecordsError) -> JSONResponse:
@@ -397,13 +413,21 @@ def create_app(services: Services) -> FastAPI:
     @app.get("/api/session")
     def session(principal: Signed, request: Request) -> dict[str, Any]:
         platform = services.platform
+        try:
+            deployed, readable = services.directory.deployed(), True
+        except (ArmError, httpx.HTTPError, AzureError) as error:
+            # Azure が読めなくても、枠は開く（文書、申請、基盤のパイプラインは、Azure を読まない）。
+            log.warning("基盤があるかを、Azure から読めない: %r", error)
+            deployed, readable = services.directory.was_deployed, False
         return {
             "user": {"name": principal.name, "email": principal.email, "admin": principal.admin},
             "platform": {
                 "name": platform.root_display_name,
                 "root_id": platform.root_id,
                 "profile": platform.profile,
-                "deployed": services.directory.deployed(),
+                "deployed": deployed,
+                # Azure から読めたか。読めなかったときの `deployed` は、最後に読めたときのもの。
+                "azure_readable": readable,
                 "repository": f"{platform.github.owner}/{platform.github.repository}",
                 # 初期設定（GitHub App）が済んでいるか。済むまで、申請と基盤のデプロイは使えない。
                 "github_app": services.github.status().state,
@@ -474,10 +498,20 @@ def create_app(services: Services) -> FastAPI:
         """Entra ID のログが、運用ログのワークスペースに届いているか（FR-MGT-04）。管理者だけ。"""
         if not services.directory.deployed():
             raise HTTPException(status_code=409, detail=_not_deployed())
-        return {
-            "days": ENTRA_LOG_DAYS,
-            "logs": [asdict(arrival) for arrival in services.entra_logs.arrivals()],
-        }
+        try:
+            arrivals = services.entra_logs.arrivals()
+        except ArmError as error:
+            if error.status_code != 404:
+                raise
+            # 階層はあるが、ワークスペースがない。最初のデプロイか、削除の途中。
+            detail = t(
+                "運用ログのワークスペースが、まだありません。"
+                "基盤のデプロイが終わると、ログが届いているかを、ここで確かめられます。",
+                "The operations log workspace does not exist yet. "
+                "Once the platform is deployed, you can check here whether the logs arrive.",
+            )
+            raise HTTPException(status_code=409, detail=detail) from None
+        return {"days": ENTRA_LOG_DAYS, "logs": [asdict(arrival) for arrival in arrivals]}
 
     @app.get("/api/notices")
     def notices(principal: Signed) -> dict[str, Any]:
@@ -846,17 +880,22 @@ def create_app(services: Services) -> FastAPI:
     def pipeline(principal: Admin) -> dict[str, Any]:
         """基盤のパイプラインの履歴と、いまの（なければ最後の）デプロイか削除の進み具合。"""
         if services.github.status().state != INSTALLED:
-            return {"runs": [], "shown": None}
+            return {"runs": [], "shown": None, "broken": None}
+
+        def detailed(run: Run) -> dict[str, Any]:
+            return {
+                **asdict(run),
+                "steps": [asdict(step) for step in services.pipeline.steps(run)],
+                "failures": [asdict(failure) for failure in services.pipeline.failures(run)],
+            }
+
         shown = services.pipeline.shown()
-        if not shown:
-            return {"runs": [asdict(run) for run in services.pipeline.runs()], "shown": None}
-        ahead = services.pipeline.ahead(shown)
+        ahead = services.pipeline.ahead(shown) if shown else None
+        broken = services.pipeline.broken()
         return {
             "runs": [asdict(run) for run in services.pipeline.runs()],
             "shown": {
-                **asdict(shown),
-                "steps": [asdict(step) for step in services.pipeline.steps(shown)],
-                "failures": [asdict(failure) for failure in services.pipeline.failures(shown)],
+                **detailed(shown),
                 # 順番を待っているときは、先に動いている実行と、その進み具合。
                 "ahead": {
                     **asdict(ahead),
@@ -864,7 +903,11 @@ def create_app(services: Services) -> FastAPI:
                 }
                 if ahead
                 else None,
-            },
+            }
+            if shown
+            else None,
+            # いちばん新しい「変更の反映」か「毎日の実行」が失敗していれば、どこで、なぜか。
+            "broken": detailed(broken) if broken else None,
         }
 
     @app.post("/api/platform/deploy")
@@ -930,11 +973,15 @@ def create_app(services: Services) -> FastAPI:
             """基盤のパイプラインが止まる場面の見本。状態を切り替えると戻る。
 
             `fail` は、これから起動するデプロイを、途中で失敗させる。`busy` は、main へのマージで
-            始まった実行が、いま動いていることにする（次のデプロイは、順番を待つ）。
+            始まった実行が、いま動いていることにする（次のデプロイは、順番を待つ）。`broken` は、
+            main へのマージで始まった実行が、途中で失敗して終わっていることにする。
             """
             demo.github.deploy_fails = bool(body.get("fail"))
             if body.get("busy"):
                 demo.github.busy()
+                services.pipeline.forget()
+            if body.get("broken"):
+                demo.github.busy(failed=True)
                 services.pipeline.forget()
             return {"fail": demo.github.deploy_fails}
 

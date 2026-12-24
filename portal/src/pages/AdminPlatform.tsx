@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  type BrokenRun,
   type CheckReason,
   type DestroyCheck,
   isActive,
@@ -32,7 +33,7 @@ import {
 import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
 import { Confirm } from "../components/Confirm";
-import { ErrorState, Loading } from "../components/States";
+import { ErrorState, Loading, Stale } from "../components/States";
 import { timeName } from "../format";
 import { defineText, useText } from "../i18n";
 import { isKnownStack, STACK_NAMES } from "../stacks";
@@ -90,6 +91,12 @@ const TEXT = defineText(
     approval: "GitHub で、承認を待っています",
     approvalBody:
       "リポジトリの環境（Environments）に承認者を設定してあるので、適用の前に止まります。「GitHub で見る」を開き、「Review deployments」で承認すると、進みます。",
+    broken: (action: string) => `「${action}」が、失敗しました`,
+    brokenLead:
+      "main の設定の一部が、Azure に適用されていないかもしれません。次の順に進めてください。",
+    brokenWhere: "失敗したところ",
+    brokenRetry:
+      "上の「基盤をデプロイする」を押す。main の内容を、まとめて適用し直します。Azure や GitHub の一時的な失敗なら、これで終わります。",
     failed: (action: string) => `${action}が、途中で失敗しました`,
     failedLead: "できているものは、そのまま残っています。次の順に進めてください。",
     failedRetry: (action: string) =>
@@ -209,6 +216,12 @@ const TEXT = defineText(
     approval: "Waiting for approval on GitHub",
     approvalBody:
       'The repository environments have required reviewers, so the run stops before applying. Open "See on GitHub" and approve it under "Review deployments" to continue.',
+    broken: (action: string) => `“${action}” failed`,
+    brokenLead:
+      "Part of the settings on main may not be applied to Azure. Go through these steps in order.",
+    brokenWhere: "What failed",
+    brokenRetry:
+      "Choose “Deploy the platform” above. It applies everything on main again. If the failure was temporary on the side of Azure or GitHub, this finishes it.",
     failed: (action: string) => `${action} failed partway through`,
     failedLead: "What is already done stays as it is. Go through these steps in order.",
     failedRetry: (action: string) =>
@@ -346,7 +359,7 @@ function Operations({ platform }: { platform: Session["platform"] }) {
     return <ErrorState error={pipeline.error} onRetry={() => pipeline.refetch()} />;
   }
 
-  const { shown, runs } = pipeline.data;
+  const { shown, runs, broken } = pipeline.data;
   const started = () => {
     setAsking(null);
     client.invalidateQueries({ queryKey: ["pipeline"] });
@@ -355,6 +368,7 @@ function Operations({ platform }: { platform: Session["platform"] }) {
 
   return (
     <>
+      <Stale query={pipeline} />
       <dl className="kv">
         <dt>{text.state}</dt>
         <dd>
@@ -400,6 +414,7 @@ function Operations({ platform }: { platform: Session["platform"] }) {
         />
       )}
 
+      {broken && platform.deployed && !active && <Broken run={broken} />}
       {shown && <Progress run={shown} />}
       <History runs={runs} />
     </>
@@ -579,6 +594,74 @@ function Progress({ run }: { run: ShownRun }) {
 }
 
 /** 失敗した理由。パイプラインが書いたとおりに出す（改行も残す）。 */
+/** いちばん新しい「変更の反映」か「毎日の実行」が、失敗している。どこで、なぜ、次に何をするか。 */
+function Broken({ run }: { run: BrokenRun }) {
+  const text = useText(TEXT);
+  const stacks: Record<string, string> = useText(STACK_NAMES);
+  const failed = [
+    ...run.steps
+      .filter((step) => step.state === "failed")
+      .map((step) => ({
+        name: (isKnownStack(step.name) && stacks[step.name]) || step.name,
+        url: step.url,
+        reasons: step.reasons,
+      })),
+    ...run.failures,
+  ];
+  return (
+    <Callout tone="danger" title={text.broken(text.actions[run.action])}>
+      <p>
+        <time dateTime={run.started}>{timeName(run.started)}</time>
+        {run.url && (
+          <>
+            {text.dot}
+            <a href={run.url} target="_blank" rel="noreferrer">
+              {text.onGitHub}
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+          </>
+        )}
+      </p>
+      {failed.length > 0 && (
+        <ul className="progress__steps" aria-label={text.brokenWhere}>
+          {failed.map((item) => (
+            <li key={item.name} data-state="failed">
+              <span className="progress__number" aria-hidden="true" />
+              <span className="progress__name">{item.name}</span>
+              <span className="progress__state">
+                <StateBadge state="failed" />
+                {item.url && (
+                  <a href={item.url} target="_blank" rel="noreferrer">
+                    {text.log}
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                )}
+              </span>
+              <Reasons label={text.reasons(item.name)} reasons={item.reasons} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>{text.brokenLead}</p>
+      <ol>
+        <li>{text.brokenRetry}</li>
+        <li>{text.failedSettings}</li>
+        <li>
+          {text.failedReport(
+            <a
+              href={`https://github.com/${TEMPLATE}/issues/new/choose`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {text.issueLink}
+            </a>,
+          )}
+        </li>
+      </ol>
+    </Callout>
+  );
+}
+
 function Reasons({ label, reasons }: { label: string; reasons: CheckReason[] }) {
   if (reasons.length === 0) return null;
   return (

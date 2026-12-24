@@ -187,6 +187,27 @@ class Hub:
             if name in newest
         ]
 
+    def reasons(self, run_id: int) -> list[str]:
+        """失敗した実行の、失敗したジョブと、パイプラインが書いた理由。
+
+        読めないときは、空（実行へのリンクは、いつも出している）。
+        """
+        try:
+            jobs = self.request(
+                "GET",
+                f"/actions/runs/{run_id}/jobs",
+                params={"filter": "latest", "per_page": "100"},
+            )["jobs"]
+            found: list[str] = []
+            for job in jobs:
+                if job.get("conclusion") != "failure":
+                    continue
+                reasons = github.failure_reasons(self._client, job["id"])
+                found += [f"{job['name']}: {reason.message}" for reason in reasons] or [job["name"]]
+        except GitHubError:
+            return []
+        return found
+
     def rerun(self, run_id: int) -> None:
         """失敗したジョブから、やり直す。"""
         self.request("POST", f"/actions/runs/{run_id}/rerun-failed-jobs")
