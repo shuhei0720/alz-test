@@ -3,7 +3,7 @@ display_name: 営業ポータル
 owner: mock.sato@testcojp596.onmicrosoft.com
 management_group: corp
 subscription_id: 77041c75-af20-40df-a399-e0b3ce0611c9
-budget: 3500
+budget: 3700
 access:
 - team: sales-portal
   role: owner
