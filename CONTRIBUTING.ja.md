@@ -71,6 +71,13 @@ uv run pytest tests/unit
 uv run alzkit terraform check
 ```
 
+スタック、モジュール、スキーマ、設定を読むコードを変えたら、基盤の設定で選べる組み合わせを、全部 plan する
+（Azure には接続しない。数分かかる。1 つだけなら `-k` で選ぶ）。
+
+```bash
+uv run pytest tests/combinations
+```
+
 ```bash
 cd portal && npm run check && npm run build
 ```

@@ -44,18 +44,22 @@ def plan_steps(paths: RepoPaths, *, tflint: bool) -> list[Step]:
     return steps
 
 
-def _run(command: list[str], directory: Path) -> int:
+def environment() -> dict[str, str]:
+    """Terraform を動かすときの環境変数。"""
     # プロバイダーは 1 回だけダウンロードして、スタックの間で使い回す（速く、通信の失敗にも強い）。
     default = Path.home() / ".terraform.d" / "plugin-cache"
     cache = Path(os.environ.get("TF_PLUGIN_CACHE_DIR") or default)
     cache.mkdir(parents=True, exist_ok=True)
-    env = {
+    return {
         **os.environ,
         "TF_IN_AUTOMATION": "1",
         "CHECKPOINT_DISABLE": "1",
         "TF_PLUGIN_CACHE_DIR": cache.as_posix(),
     }
-    return subprocess.run(command, cwd=directory, env=env, check=False).returncode
+
+
+def _run(command: list[str], directory: Path) -> int:
+    return subprocess.run(command, cwd=directory, env=environment(), check=False).returncode
 
 
 def check(paths: RepoPaths, runner: Runner = _run, which: Callable = shutil.which) -> int:

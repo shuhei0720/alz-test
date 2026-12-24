@@ -22,7 +22,8 @@ jobs:
     name: Static checks
     runs-on: ubuntu-24.04
     # 単体テストだけで 14 分ほどかかる（2026-12-21 の main で 15 分の上限に当たった）。
-    timeout-minutes: 30
+    # 組み合わせの plan を動かすときは、さらに 7〜15 分かかる。
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,6 +105,27 @@ jobs:
 
       - name: Terraform checks
         run: uv run alzkit terraform check
+
+      # 基盤の設定で選べる組み合わせ（リージョンの組と数、プロファイル、部品の切り替え）を、全部 plan する。
+      # プロバイダーは偽物で、Azure には接続しない（tests/combinations、ADR-0007）。
+      # 数分かかるので、plan が変わりうる変更のときだけ動かす。見本の設定で動くので、運用で変える設定、
+      # 払い出しとチームの定義だけを変える PR（ポータルの申請）では、動かさない。
+      - name: Plans of every combination
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) changed="$(git diff --name-only --no-renames origin/main...HEAD)" ;;
+            push) changed="$(git diff --name-only --no-renames "$BEFORE" HEAD || echo stacks/)" ;;
+            *) changed=stacks/ ;;
+          esac
+          related="$(grep -E '^(stacks|modules|schemas|config|src/alzkit|tests/combinations)/|^src/alzportal/demo\.py$|^\.github/workflows/ci\.yaml$' <<< "$changed" || true)"
+          related="$(grep -v -E '^config/(landing-zones|teams)/|^config/(settings|platform|seed)\.yaml$' <<< "$related" || true)"
+          if [ -z "$related" ]; then
+            echo "plan が変わりうる変更がないので、動かしません。"
+            exit 0
+          fi
+          uv run pytest tests/combinations
 
       # 見本のアプリ（samples/）の Bicep が、警告なしで組み立てられること。
       - name: Sample checks

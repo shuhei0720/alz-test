@@ -761,6 +761,15 @@ def create_app(services: Services) -> FastAPI:
         open_for_requests(found.kind)
         return described(principal, services.requests.approve(principal, number))
 
+    @app.post("/api/requests/{number}/retry")
+    def retry_request(principal: Admin, number: str) -> dict[str, Any]:
+        """失敗した適用を、やり直す（払い出しのパイプラインの、失敗したジョブ）。"""
+        found = services.requests.get(principal, number)
+        if found is None:
+            raise HTTPException(status_code=404, detail=_no_request())
+        open_for_requests(found.kind)
+        return described(principal, services.requests.retry(principal, number))
+
     @app.post("/api/requests/{number}/account")
     def receive_account(principal: Signed, number: str, response: Response) -> dict[str, Any]:
         """承認されたアカウントを作り、はじめのパスワードを返す。この応答だけに載る。"""
@@ -906,6 +915,15 @@ def create_app(services: Services) -> FastAPI:
             """
             demo.github.checks_fail = bool(body.get("fail"))
             return {"fail": demo.github.checks_fail}
+
+        @app.post("/api/demo/apply")
+        def set_demo_apply(body: dict[str, bool]) -> dict[str, bool]:
+            """これから承認する申請の適用を、失敗させるか（失敗したときの案内の見本）。
+
+            やり直すと、成功する。状態を切り替えると戻る。
+            """
+            demo.github.apply_fails = bool(body.get("fail"))
+            return {"fail": demo.github.apply_fails}
 
         @app.post("/api/demo/pipeline")
         def set_demo_pipeline(body: dict[str, bool]) -> dict[str, bool]:

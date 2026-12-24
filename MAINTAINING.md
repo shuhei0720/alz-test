@@ -41,7 +41,8 @@ zone restrictions) differ by region and do not show up in a plan. To add a pair:
    expensive network parts may be turned off), the platform removal and the removal of the always-on
    part, once each, for real.
 2. When they pass, add one line to `VERIFIED_REGIONS`. Short names come from the table in
-   `config/private-dns-zones.yaml`.
+   `config/private-dns-zones.yaml`. From the next change on, the plans of the combinations
+   (`tests/combinations`) cover the added pair automatically.
 
 ## Updating the Azure Landing Zones library
 

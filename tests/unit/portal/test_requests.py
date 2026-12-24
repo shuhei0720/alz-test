@@ -276,11 +276,130 @@ def test_failed_apply_is_shown_with_the_run(
     assert found.state == APPLY_FAILED
     # 開く先は、PR ではなく、失敗した実行。
     assert found.url.endswith("/actions")
-    # やり直しが通れば、完了になる（GitHub に聞き続けている）。
+    # 失敗したジョブと、パイプラインが書いた理由。
+    [job] = found.checks
+    assert (job.name, job.state) == ("sales-portal / Apply", "failed")
+    [reason] = job.reasons
+    assert reason.title == "landing-zones sales-portal の適用: Failed to create/update resource"
+    assert "RESPONSE 429" in reason.message
+    # GitHub でやり直しが通っても、完了になる（GitHub に聞き続けている）。
     hub.apply_fails = False
     again = requests.get(SATO, number)
     assert again is not None
     assert again.state == DONE
+
+
+@pytest.mark.req("FR-PRT-06")
+def test_failed_apply_can_be_retried_from_the_portal(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    number = _grow(requests)
+    later(5)
+    # 失敗していない申請は、やり直せない。
+    with pytest.raises(Refused, match="適用が失敗した申請だけ"):
+        requests.retry(TANAKA, number)
+    hub.apply_fails = True
+    requests.approve(TANAKA, number)
+    later(5)
+    found = requests.get(SATO, number)
+    assert found is not None
+    assert found.state == APPLY_FAILED
+
+    retried = requests.retry(TANAKA, number)
+
+    # 失敗したジョブのやり直しを、GitHub に頼んだ。すぐに、適用中に戻る。
+    assert retried.state == APPLYING
+    assert retried.checks == []
+    # 続けて押しても、2 回は頼まない。
+    requests.forget()
+    with pytest.raises(Refused, match="適用が失敗した申請だけ"):
+        requests.retry(TANAKA, number)
+    later(5)
+    requests.forget()
+    done = requests.get(SATO, number)
+    assert done is not None
+    assert done.state == DONE
+    assert done.checks == []
+
+
+def test_failed_apply_is_done_once_the_platform_pipeline_applies_main(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """基盤のパイプライン（毎日の実行など）は、払い出しも、`main` の内容でまとめて適用する。"""
+    hub.apply_fails = True
+    number = _grow(requests)
+    later(5)
+    requests.approve(TANAKA, number)
+    later(5)
+    inner = hub._actions
+    newer: list[dict[str, Any]] = []
+
+    def applied_later(request: httpx.Request, path: str) -> httpx.Response:
+        if path == "/workflows/landing-zone.yaml/runs" and "head_sha" not in request.url.params:
+            return httpx.Response(200, json={"workflow_runs": newer})
+        return inner(request, path)
+
+    hub._actions = applied_later  # type: ignore[method-assign]
+
+    def state() -> str:
+        found = requests.get(SATO, number)
+        assert found is not None
+        return found.state
+
+    assert state() == APPLY_FAILED
+    run = {"id": 9, "event": "schedule", "created_at": "2099-01-01T00:00:00Z", "html_url": ""}
+    newer.append({**run, "status": "in_progress", "conclusion": None})
+    assert state() == APPLYING
+    newer[0] = {**run, "status": "completed", "conclusion": "failure"}
+    assert state() == APPLY_FAILED
+    newer[0] = {**run, "status": "completed", "conclusion": "success"}
+    assert state() == DONE
+
+
+def test_retry_is_refused_when_github_does_not_accept_it(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    hub.apply_fails = True
+    number = _grow(requests)
+    later(5)
+    requests.approve(TANAKA, number)
+    later(5)
+    inner = hub._actions
+
+    def too_old(request: httpx.Request, path: str) -> httpx.Response:
+        if path.endswith("/rerun-failed-jobs"):
+            return httpx.Response(403, json={"message": "This workflow run cannot be retried"})
+        return inner(request, path)
+
+    hub._actions = too_old  # type: ignore[method-assign]
+
+    with pytest.raises(Refused, match="GitHub が、やり直しを受け付けませんでした"):
+        requests.retry(TANAKA, number)
+
+    # 失敗のまま。
+    found = requests.get(SATO, number)
+    assert found is not None
+    assert found.state == APPLY_FAILED
+
+
+def test_failed_platform_change_is_not_retried_from_the_request(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """基盤の設定は、基盤のパイプラインが、起動したコミットで適用する。古い実行をやり直すと、
+    あとの変更を巻き戻しうるので、「管理」の画面から、デプロイし直す。"""
+    hub.apply_fails = True
+    form = requests.form("settings")["value"]
+    wanted = {**form, "tags": {**form["tags"], "cost_center": "it-001"}}
+    number = requests.submit(TANAKA, "settings", "", wanted, REASON).id
+    later(5)
+    requests.approve(TANAKA, number)
+    later(5)
+    found = requests.get(TANAKA, number)
+    assert found is not None
+    assert found.state == APPLY_FAILED
+
+    with pytest.raises(Refused, match="適用が失敗した申請だけ"):
+        requests.retry(TANAKA, number)
 
 
 def test_platform_change_overtaken_by_a_later_merge_is_not_shown_as_failed(
@@ -319,7 +438,14 @@ def test_platform_change_overtaken_by_a_later_merge_is_not_shown_as_failed(
     assert state() == APPLYING
     newer[0] = {**run, "status": "completed", "conclusion": "failure"}
     assert state() == APPLY_FAILED
-    newer[0] = {**run, "status": "completed", "conclusion": "success"}
+    # 失敗したあとに、基盤管理者が起動したデプロイが成功しても、適用されている。
+    manual = {**run, "event": "workflow_dispatch", "status": "completed", "conclusion": "success"}
+    for title in ("plan", "destroy", "destroy everything"):
+        newer[0] = {**manual, "display_title": title}
+        assert state() == APPLY_FAILED
+    newer[0] = {**manual, "display_title": "deploy 0a1b2c3d", "status": "in_progress"}
+    assert state() == APPLYING
+    newer[0] = {**manual, "display_title": "deploy 0a1b2c3d"}
     assert state() == DONE
 
 

@@ -446,9 +446,13 @@ def test_deploy_held_for_approval_tells_where_to_approve(
     try:
         page.goto("/admin")
         page.get_by_role("button", name="基盤をデプロイする").click()
-        page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
-            "button", name="デプロイを始める"
-        ).click()
+        # 起動が済むのを待つ。前のデプロイにも「承認待ち」と答えているので、知らせは、
+        # 起動の前でも出る。待たないと、起動の途中で、このテストの後片付け（状態を戻す）が始まる。
+        with page.expect_response("**/api/platform/deploy") as started:
+            page.get_by_role("dialog", name="基盤をデプロイしますか").get_by_role(
+                "button", name="デプロイを始める"
+            ).click()
+        assert started.value.ok
 
         told = page.get_by_role("main").locator(".callout").filter(has_text="承認を待っています")
         expect(told).to_contain_text("GitHub で、承認を待っています")
@@ -638,6 +642,53 @@ def test_failed_check_tells_why_it_failed(page: Page, platform_state: Any) -> No
     expect(reasons).to_contain_text("RESPONSE 503: 503 Service Unavailable")
     # 理由を書いていない検査（静的検査）は、ログへのリンクだけ。
     expect(main.get_by_role("list", name="Static checks の落ちた理由")).to_have_count(0)
+
+
+@pytest.mark.req("FR-PRT-06")
+def test_failed_apply_tells_why_and_is_retried_from_the_portal(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    platform_state("deployed")
+    page.request.post("/api/demo/apply", data={"fail": True}, headers=REQUEST_MARK)
+    number = _request_budget(page)
+    main = page.get_by_role("main")
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    sign_in("tanaka")
+    page.goto(f"/requests/{number}")
+    page.get_by_role("button", name="承認する").click()
+    page.get_by_role("dialog", name="この申請を承認しますか").get_by_role(
+        "button", name="承認する"
+    ).click()
+
+    # 適用が失敗すると、失敗したところと理由、次にすることが出る。GitHub を開かなくてよい。
+    expect(main.get_by_text("適用の途中で、失敗しました")).to_be_visible(timeout=15_000)
+    expect(main.get_by_text("できているものは、そのまま残っています。")).to_be_visible()
+    expect(main.get_by_role("heading", name="失敗したところ")).to_be_visible()
+    reasons = main.get_by_role("list", name="sales-portal / Apply の落ちた理由")
+    expect(reasons).to_contain_text(
+        "landing-zones sales-portal の適用: Failed to create/update resource"
+    )
+    expect(reasons).to_contain_text("RESPONSE 429: 429 Too Many Requests")
+
+    # 申請した人には、理由は見えるが、やり直すボタンはない。
+    sign_in("sato")
+    page.goto(f"/requests/{number}")
+    expect(main.get_by_text("基盤管理者が、原因を確かめて、やり直します。")).to_be_visible()
+    expect(reasons).to_be_visible()
+    expect(page.get_by_role("button", name="失敗したところをやり直す")).to_have_count(0)
+
+    # 基盤管理者が、画面からやり直す。通ると、完了になる。
+    sign_in("tanaka")
+    page.goto(f"/requests/{number}")
+    main.get_by_role("button", name="失敗したところをやり直す").click()
+    page.get_by_role("dialog", name="失敗したところを、やり直しますか").get_by_role(
+        "button", name="失敗したところをやり直す"
+    ).click()
+    expect(main.get_by_text("Azure に適用しています")).to_be_visible()
+    expect(main.get_by_text("適用が終わりました")).to_be_visible(timeout=15_000)
+    expect(main.get_by_role("heading", name="失敗したところ")).to_have_count(0)
 
 
 @pytest.mark.req("FR-PRT-02", "FR-PRT-03", "FR-PRT-05", "FR-PRT-06", "FR-PRT-09")

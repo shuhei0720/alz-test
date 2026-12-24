@@ -160,6 +160,13 @@ uv run pytest
 uv run alzkit terraform check
 ```
 
+```bash
+uv run pytest tests/combinations
+```
+
+The last command plans every combination that the platform settings allow (no connection to Azure; it takes
+a few minutes).
+
 CI (`.github/workflows/ci.yaml`) runs the same commands, plus checks on the workflows themselves
 (actionlint, zizmor).
 

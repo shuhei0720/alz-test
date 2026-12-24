@@ -73,6 +73,13 @@ uv run pytest tests/unit
 uv run alzkit terraform check
 ```
 
+After changing stacks, modules, schemas or the code that reads the settings, plan every combination that
+the platform settings allow (no connection to Azure; takes a few minutes; choose one with `-k`):
+
+```bash
+uv run pytest tests/combinations
+```
+
 ```bash
 cd portal && npm run check && npm run build
 ```

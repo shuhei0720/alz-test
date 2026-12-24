@@ -2,8 +2,8 @@
 id: DES-007
 title: Detailed design (portal)
 status: approved
-updated: 2026-12-22
-source_hash: "3433eca1d54d"
+updated: 2026-12-24
+source_hash: "97a71a018e09"
 ---
 
 # Detailed design (portal)
@@ -199,7 +199,7 @@ The portal works with GitHub as a GitHub App. The App is given only the followin
 
 | Permission | Access | Use |
 |:--|:--|:--|
-| `actions` | Read and write | Start the workflows that deploy and destroy the platform. Read the run status |
+| `actions` | Read and write | Start the workflows that deploy and destroy the platform. Retry a failed vending apply (10.3). Read the run status |
 | `checks` | Read | Read the check results of request PRs, and why they failed (annotations) |
 | `contents` | Read and write | Turn requests into branches and commits. Merge approved PRs |
 | `metadata` | Read | Given to every App |
@@ -1029,7 +1029,7 @@ The kind of a request is decided by which items of a configuration file it chang
 | Waiting for approval | All PR checks passed | Platform administrators |
 | Applying | Approved and the PR merged. The vending pipeline has not finished | (Wait) |
 | Done | The vending pipeline succeeded | - |
-| Apply failed | The vending pipeline failed | Platform administrators (it also arrives as a GitHub issue) |
+| Apply failed | The vending pipeline failed | Platform administrators (go on in the order shown on the screen; it also arrives as a GitHub issue) |
 | Rejected | A platform administrator rejected it with a reason. This also happens when the PR was closed on the GitHub side | The requester (fix it and submit again) |
 | Withdrawn | The requester withdrew it before approval | - |
 | Could not submit | After it was recorded, a PR could not be created on GitHub | The requester (submit again) |
@@ -1056,6 +1056,18 @@ The kind of a request is decided by which items of a configuration file it chang
   - The text is shown as the pipeline wrote it (not translated; the pipeline writes in the platform language, Japanese).
   - "Process completed with exit code N", which GitHub always adds to a failed step, is not a reason, so it is not shown.
     For a check that writes no reasons, and when the annotations cannot be read, only the link to the check log is shown.
+- When the apply fails, the failed jobs and the reasons the pipeline wrote are shown under "What failed" on the request screen
+  (the same mechanism as the reasons of failed checks; the requester sees them too). Platform administrators are shown what to do next, in order.
+  1. Press "Retry what failed". The portal asks GitHub to rerun the failed jobs of that run
+     (`POST /actions/runs/<run>/rerun-failed-jobs`). The apply job starts again from the plan and runs with the latest definitions on `main`
+     (`CHECKOUT_REF` in `.github/workflows/terraform.yaml`), so it does not roll back requests approved later
+  2. If it fails at the same place again, read the reason, and if the content of the request is the cause, submit a corrected request
+  3. If it cannot be fixed, report it as an issue on the template repository
+  - Only requests applied by the vending pipeline can be retried. Requests that change the platform settings are applied by the platform pipeline
+    with the commit that started it, so rerunning an old run could roll back later changes. Deploy again from the "Administration" screen (7.2).
+  - When a later run of the platform pipeline (a merge into `main`, the daily run, a deployment started by a platform administrator) succeeds, the request becomes Done.
+    Each of them applies the content of `main` as a whole, including landing zones and teams. While one is running, the request is shown as Applying.
+  - When GitHub does not accept the retry (already running, or the run is older than 30 days), the portal says so.
 - Approval, rejection, and withdrawal are first written to the portal's records, and then GitHub is operated. When the record cannot be written, nothing is done.
 - The portal deletes the branch of a request after it is settled (merged, rejected, withdrawn).
 - Creating an account is not made into a PR, so it goes Waiting for approval → Waiting for receipt → Done. If it cannot be created when received (the same sign-in
@@ -1097,6 +1109,7 @@ What we accept:
   and raise the purchase limit.
   In the platform configuration, it can place costly parts (which cost money) or remove Defender plans and guardrails.
   The repository that the identities trust cannot be changed.
+- A hijacked portal can also start the retry of a failed vending apply. What gets applied is only the definitions on `main`.
 - Deploying and destroying the platform are features the portal is meant to have, so a hijacked portal can start them too. What destroy removes is
   only what the platform created; the subscriptions themselves and the resources users created are not removed ([OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md)).
 - The protection of `main` cannot be set from the code of this repository. If it is not set, `main` can be changed without passing the checks above.

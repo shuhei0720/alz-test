@@ -14,12 +14,13 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
 
 import httpx
 import yaml
@@ -1136,6 +1137,22 @@ class DemoVault:
         return {"key": {**public, "kid": kid}, "tags": self.key["tags"]}
 
 
+def _one_at_a_time[**P, R](
+    method: Callable[Concatenate[DemoGitHub, P], R],
+) -> Callable[Concatenate[DemoGitHub, P], R]:
+    """見本の GitHub を、1 つずつ呼ぶ。
+
+    画面は、いくつもの問い合わせを同時に送り、サーバーは、それを別々のスレッドで受ける。
+    状態の切り替え（reset_runs）と重なると、読んでいる途中の一覧が入れ替わる。
+    """
+
+    def call(self: DemoGitHub, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return call
+
+
 class DemoGitHub:
     """GitHub の代わりに答える。App を作る、インストールする、その結果を問い合わせる。"""
 
@@ -1152,6 +1169,8 @@ class DemoGitHub:
         stacks: Iterable[Stack] = (),
         settings: Mapping[str, Any] | None = None,
     ) -> None:
+        # 同じスレッドから、重ねて入れる（答えの途中で、ほかの入口を呼ぶ）。
+        self._lock = threading.RLock()
         self._repository = platform.github
         # `main` にある、基盤の設定（config/settings.yaml）。通知先は、見本の宛先にする。
         # プロファイルは、見本のもの（PROFILE）。変えた切り替え項目もない。
@@ -1200,6 +1219,7 @@ class DemoGitHub:
         """これから起動する基盤のデプロイを、途中（接続の適用）で失敗させる。"""
         self.reset_runs()
 
+    @_one_at_a_time
     def reset_runs(self) -> None:
         """基盤のパイプラインの履歴と、リポジトリの中身を、はじめの状態に戻す。"""
         self.vending = self.checks_fail = self.apply_fails = self.deploy_fails = False
@@ -1234,6 +1254,7 @@ class DemoGitHub:
         for run in self.runs:
             run["reported"] = True
 
+    @_one_at_a_time
     def changed(self) -> dict[str, bool]:
         """動いているデプロイか削除が、ここまでに作った（True）、消した（False）スタック。"""
         now = self.clock()
@@ -1252,6 +1273,7 @@ class DemoGitHub:
             return {found[1]: action == "deploy" for found in applied if found}
         return {}
 
+    @_one_at_a_time
     def definitions(self) -> dict[str, dict[str, Any]]:
         """`main` にある、払い出しの定義。名前から。"""
         return {
@@ -1260,6 +1282,7 @@ class DemoGitHub:
             if path.startswith(_LANDING_ZONES)
         }
 
+    @_one_at_a_time
     def teams(self) -> dict[str, dict[str, Any]]:
         """`main` にある、チームの定義。名前から。"""
         return {
@@ -1271,6 +1294,7 @@ class DemoGitHub:
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self._handle)
 
+    @_one_at_a_time
     def _handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == f"/app-manifests/{self.CODE}/conversions" and request.method == "POST":
@@ -1437,6 +1461,22 @@ class DemoGitHub:
                 ),
             }
             return [exit_code, {"annotation_level": "failure", **reason}]
+        applied = self.pulls.get(check_id // _JOBS_PER_RUN - _VENDING_RUNS)
+        if applied is not None:
+            # 払い出しのパイプラインのジョブ。失敗するのは、適用だけ（`apply_fails`）。
+            names = [job["name"] for job in self._vending_jobs(applied) if job["id"] == check_id]
+            if not names:
+                return [exit_code]
+            name = names[0].split(" / ")[0]
+            stack = "entra" if name == "entra" else f"landing-zones {name}"
+            reason = {
+                "title": f"{stack} の適用: Failed to create/update resource",
+                "message": (
+                    "creating/updating Resource: PUT https://management.azure.com/...\n"
+                    "RESPONSE 429: 429 Too Many Requests\nERROR CODE: TooManyRequests"
+                ),
+            }
+            return [exit_code, {"annotation_level": "failure", **reason}]
         pull = self.pulls.get(check_id // 10)
         if pull is None or check_id % 10 == 0:
             return [exit_code]
@@ -1472,7 +1512,8 @@ class DemoGitHub:
         if not pull or not pull["merged"] or (PLATFORM_FILE in pull["changed"]) != platform:
             return []
         done = self.clock() - pull["at"] >= 4 * PACE
-        if done and not self.apply_fails and not pull["applied"]:
+        fails = self._apply_fails(pull)
+        if done and not fails and not pull["applied"]:
             pull["applied"] = True
             for path, text in pull["changed"].items():
                 self.on_applied(path, config.parse_yaml(text))
@@ -1483,17 +1524,21 @@ class DemoGitHub:
                 "event": "push",
                 "display_title": pull["title"],
                 "status": "completed" if done else "in_progress",
-                "conclusion": ("failure" if self.apply_fails else "success") if done else None,
+                "conclusion": ("failure" if fails else "success") if done else None,
                 "run_started_at": started,
                 "created_at": started,
                 "html_url": self._page(),
             }
         ]
 
+    def _apply_fails(self, pull: Mapping[str, Any]) -> bool:
+        """この PR の適用が、失敗するか。やり直すと、成功する（一時的な失敗の見本）。"""
+        return self.apply_fails and not pull.get("retried")
+
     def _vending_jobs(self, pull: dict[str, Any]) -> list[dict[str, Any]]:
         """払い出しの実行のジョブ。払い出しごとに、plan、apply、実環境テストの順に動く。"""
         elapsed = (self.clock() - pull["at"]) / PACE
-        jobs = []
+        jobs: list[dict[str, Any]] = []
         for path in pull["changed"]:
             # チームの定義は、entra スタックが適用する。
             name = (
@@ -1503,9 +1548,10 @@ class DemoGitHub:
                 if elapsed < start:
                     break
                 done = elapsed >= end
-                failed = self.apply_fails and phase == "Apply"
+                failed = self._apply_fails(pull) and phase == "Apply"
                 jobs.append(
                     {
+                        "id": (_VENDING_RUNS + pull["number"]) * _JOBS_PER_RUN + len(jobs),
                         "name": f"{name} / {phase}",
                         "status": "completed" if done else "in_progress",
                         "conclusion": ("failure" if failed else "success") if done else None,
@@ -1558,6 +1604,16 @@ class DemoGitHub:
                 other = {"id": _VENDING_RUNS, "event": "push", "status": "in_progress"}
                 runs.insert(0, {**other, "created_at": now, "html_url": self._page()})
             return _json({"workflow_runs": runs})
+        rerun = re.fullmatch(r"/runs/(\d+)/rerun-failed-jobs", path)
+        if rerun and request.method == "POST":
+            # 払い出しの適用の、やり直し。失敗して終わった実行だけ、受け付ける。
+            pull = self.pulls.get(int(rerun.group(1)) - _VENDING_RUNS)
+            run = self._applying_runs(f"merge{pull['number']}") if pull else []
+            if not run or run[0]["conclusion"] != "failure":
+                return _json({"message": "This workflow run cannot be retried"}, 403)
+            assert pull is not None
+            pull.update(retried=True, at=self.clock())
+            return _json({}, 201)
         jobs = re.fullmatch(r"/runs/(\d+)/jobs", path)
         if jobs:
             run_id = int(jobs.group(1))
@@ -1622,6 +1678,7 @@ class DemoGitHub:
             return float(run["at"])
         return max(float(run["at"]), self._timeline(max(older, key=lambda item: item["at"]))[-1][2])
 
+    @_one_at_a_time
     def busy(self) -> None:
         """main へのマージで始まった実行が、いま動いていることにする。"""
         self._newest_run += 1
