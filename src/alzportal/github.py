@@ -101,6 +101,26 @@ class Reason:
     message: str
 
 
+_JOB_PAGES = 10
+"""実行のジョブを読むページ数の上限（1 ページ 100 件）。"""
+
+
+def run_jobs(github: GitHubApp, run_id: int) -> list[dict[str, Any]]:
+    """実行のジョブ（やり直したものは、最後の回）。
+
+    1 回に読めるのは 100 件まで。払い出しが多いと、基盤のパイプラインのジョブは 100 件を超えるので、
+    続きも読む。
+    """
+    jobs: list[dict[str, Any]] = []
+    for page in range(1, _JOB_PAGES + 1):
+        params = {"per_page": "100", "filter": "latest", "page": str(page)}
+        found = github.request("GET", f"/actions/runs/{run_id}/jobs", params=params)["jobs"]
+        jobs += found
+        if len(found) < 100:
+            break
+    return jobs
+
+
 _EXIT_CODE = re.compile(r"Process completed with exit code \d+\.?")
 """GitHub が、失敗したステップに必ず付ける注釈。理由ではないので、出さない。"""
 MAX_REASONS = 10

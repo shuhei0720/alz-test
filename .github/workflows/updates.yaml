@@ -144,3 +144,20 @@ jobs:
           label: translations
           title: 英語版の文書を直すものがあります
           body-file: ${{ runner.temp }}/issue.md
+
+  # 確認そのものが失敗したら（通信、権限、コマンドの不具合）、Issue で知らせる。直ると、閉じる。
+  report:
+    name: Report
+    needs: [versions, models, translations]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # リポジトリを読む
+      issues: write # Issue を開く、書き換える、閉じる
+    steps:
+      - name: Report
+        uses: $/.github/actions/report
+        with:
+          scope: updates
+          jobs: ${{ toJSON(needs) }}

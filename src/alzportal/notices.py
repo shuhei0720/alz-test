@@ -374,6 +374,7 @@ class Notices:
                     "mail": row.get("Mail"),
                     "sent": row.get("Sent"),
                     "failed": row.get("Failed", ""),
+                    "error": row.get("Error", ""),
                 }
             )
         return found

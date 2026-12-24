@@ -303,7 +303,7 @@ exemptions:
         return ledger.dns(principal)
 ```
 
-（[src/alzportal/app.py](../../src/alzportal/app.py) の 541〜544 行目）
+（[src/alzportal/app.py](../../src/alzportal/app.py) の 575〜578 行目）
 
 ![台帳（サブスクリプション、権限、DNS、ファイアウォール、適用除外）](../../portal/public/media/ledger.gif)
 

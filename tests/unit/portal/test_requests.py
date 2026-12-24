@@ -22,10 +22,12 @@ from alzportal.requests import (
     ANSWERED,
     APPLY_FAILED,
     APPLYING,
+    APPROVAL,
     APPROVED,
     CHECK_FAILED,
     CHECKING,
     DONE,
+    LATE,
     NOT_SENT,
     OPEN,
     REJECTED,
@@ -400,6 +402,112 @@ def test_failed_platform_change_is_not_retried_from_the_request(
 
     with pytest.raises(Refused, match="適用が失敗した申請だけ"):
         requests.retry(TANAKA, number)
+
+
+def _approved(requests: Requests, later: Any) -> str:
+    """検査に通って、承認した、払い出しの申請の番号。"""
+    number = requests.submit(SATO, "network", "sales-portal", GROWN, REASON).id
+    later(5)
+    requests.approve(TANAKA, number)
+    return number
+
+
+def _shown(requests: Requests, number: str) -> Any:
+    requests.forget()
+    found = requests.get(TANAKA, number)
+    assert found is not None
+    return found
+
+
+@pytest.mark.req("FR-PRT-03")
+def test_apply_held_for_approval_at_github_says_so(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """環境に承認者を設定してあると、適用の前で止まる。待っても進まないので、どこで承認するかを知らせる。"""
+    number = _approved(requests, later)
+    inner = hub._actions
+
+    def held(request: httpx.Request, path: str) -> httpx.Response:
+        found = inner(request, path)
+        if path != "/workflows/vending.yaml/runs":
+            return found
+        (run,) = json.loads(found.content)["workflow_runs"]
+        held_run = {**run, "status": "waiting", "conclusion": None, "html_url": "run/7"}
+        return httpx.Response(200, json={"workflow_runs": [held_run]})
+
+    hub._actions = held  # type: ignore[method-assign]
+
+    found = _shown(requests, number)
+
+    assert (found.state, found.stuck, found.url) == (APPLYING, APPROVAL, "run/7")
+    hub._actions = inner  # type: ignore[method-assign]
+    assert _shown(requests, number).stuck == ""
+
+
+@pytest.mark.req("FR-PRT-03")
+def test_apply_that_never_starts_is_told_and_finishes_with_the_next_platform_run(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """GitHub が、適用の実行を作らないことがある。待ち続けさせない。基盤のパイプラインの、
+    あとの実行が、main の内容をまとめて適用すれば、完了になる。"""
+    number = _approved(requests, later)
+    inner = hub._actions
+    newer: list[dict[str, Any]] = []
+
+    def missing(request: httpx.Request, path: str) -> httpx.Response:
+        if path == "/workflows/vending.yaml/runs":
+            return httpx.Response(200, json={"workflow_runs": []})
+        if path == "/workflows/landing-zone.yaml/runs":
+            return httpx.Response(200, json={"workflow_runs": newer})
+        return inner(request, path)
+
+    hub._actions = missing  # type: ignore[method-assign]
+    now = time.time()
+    requests._clock = lambda: now
+
+    # マージの直後は、まだ始まっていないだけ。
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (APPLYING, "")
+
+    now += 16 * 60
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (APPLYING, LATE)
+
+    run = {"id": 9, "event": "workflow_dispatch", "display_title": "deploy 1", "html_url": ""}
+    run["created_at"] = "2099-01-01T00:00:00Z"
+    newer.append({**run, "status": "in_progress", "conclusion": None})
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (APPLYING, "")
+    newer[0] = {**run, "status": "completed", "conclusion": "success"}
+    assert _shown(requests, number).state == DONE
+
+
+@pytest.mark.req("FR-PRT-03")
+def test_checks_that_never_start_are_told(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """Actions が止まっていると、検査は始まらない。検査中のまま、待ち続けさせない。"""
+    number = requests.submit(SATO, "network", "sales-portal", GROWN, REASON).id
+    inner = hub._repo
+
+    def unchecked(request: httpx.Request, path: str) -> httpx.Response:
+        if path.endswith("/check-runs"):
+            return httpx.Response(200, json={"check_runs": []})
+        return inner(request, path)
+
+    hub._repo = unchecked  # type: ignore[method-assign]
+    now = time.time()
+    requests._clock = lambda: now
+
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (CHECKING, "")
+
+    now += 16 * 60
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (CHECKING, LATE)
+    # 取り下げて、出し直せる。
+    requests.withdraw(SATO, number)
+    assert _shown(requests, number).state == WITHDRAWN
 
 
 def test_platform_change_overtaken_by_a_later_merge_is_not_shown_as_failed(

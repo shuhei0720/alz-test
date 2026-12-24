@@ -195,6 +195,30 @@ def test_stopped_work_is_started_again(page: Page, site: str) -> None:
     expect(page.get_by_role("button", name="確かめて、次へ")).to_be_visible(timeout=30_000)
 
 
+@pytest.mark.req("FR-SET-06")
+def test_work_that_never_starts_tells_where_to_look(page: Page, site: str) -> None:
+    """作業が始まらないまま待ち続けない。確かめる場所と、始め直すボタンを出す。"""
+    page.clock.install()
+    world = _open(page, site, case="queued")
+    _connect_repository(page)
+    expect(page.get_by_text("作業の準備をしています")).to_be_visible()
+    expect(page.get_by_text("作業が、まだ始まりません")).to_have_count(0)
+
+    page.clock.fast_forward("05:01")
+
+    late = page.get_by_role("alert").filter(has_text="作業が、まだ始まりません")
+    expect(late).to_contain_text("「Setup」の実行があるかを確かめてください")
+    actions = late.get_by_role("link", name="リポジトリの Actions（GitHub）")
+    expect(actions).to_have_attribute(
+        "href",
+        f"https://github.com/{REPOSITORY.owner}/{REPOSITORY.repository}/actions/workflows/setup.yaml",
+    )
+    # 始め直すと、順番待ちの実行があることを知らせて、止めて始め直すかを聞く。
+    late.get_by_role("button", name="もう一度始める").click()
+    expect(page.get_by_text("前に始めた「Setup」が、まだ動いています")).to_be_visible()
+    assert [run["status"] for run in world.runs] == ["queued"]
+
+
 def test_earlier_run_is_stopped_only_when_asked(page: Page, site: str) -> None:
     world = _open(page, site)
     _connect_repository(page)

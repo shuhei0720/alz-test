@@ -1679,11 +1679,15 @@ class DemoGitHub:
         return max(float(run["at"]), self._timeline(max(older, key=lambda item: item["at"]))[-1][2])
 
     @_one_at_a_time
-    def busy(self) -> None:
-        """main へのマージで始まった実行が、いま動いていることにする。"""
+    def busy(self, *, failed: bool = False) -> None:
+        """main へのマージで始まった実行が、いま動いていることにする。
+
+        `failed` なら、途中で失敗して、もう終わっていることにする。
+        """
         self._newest_run += 1
         run = {"id": self._newest_run, "event": "push", "title": "feat: 通知先を足す"}
-        self.runs.insert(0, {**run, "at": self.clock(), "reported": True})
+        started = self.clock() - (_LONG_AGO if failed else 0)
+        self.runs.insert(0, {**run, "at": started, "reported": True, "fails": failed})
 
     def _run(self, run: dict[str, Any]) -> dict[str, Any]:
         now = self.clock()
@@ -1913,6 +1917,8 @@ _VENDING_RUNS = 2000
 """払い出しのパイプラインの実行の番号は、これに PR の番号を足したもの。"""
 _JOBS_PER_RUN = 1000
 """基盤のパイプラインのジョブの番号は、実行の番号 × これ + 順番。検査（PR）の番号と重ならない。"""
+_LONG_AGO = 600
+"""終わっている実行を足すときに、さかのぼる秒数（どの実行も、これより短い）。"""
 FAILING_JOB = "connectivity / Apply"
 """失敗させる基盤のデプロイ（`deploy_fails`）が、止まるジョブ。"""
 DRIFTED_STACK = "management"

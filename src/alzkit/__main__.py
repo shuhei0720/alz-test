@@ -705,6 +705,19 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except Exception as error:
+        if annotations.enabled():
+            # 思いがけない失敗（Azure や GitHub が答えない、権限がない）。ログの末尾の Traceback
+            # だけでは、実行の画面にも、ポータルにも、理由が出ない。
+            words = (sys.argv[1:] if argv is None else argv)[:2]
+            title = f"alzkit {' '.join(words)} が、途中で失敗しました"
+            print(annotations.error(f"{type(error).__name__}: {error}", title=title), flush=True)
+        raise
+
+
+def _main(argv: list[str] | None) -> int:
     args = _parser().parse_args(argv)
     paths = RepoPaths(args.root.resolve() if args.root else find_repo_root())
 

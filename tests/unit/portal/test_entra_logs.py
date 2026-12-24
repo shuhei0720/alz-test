@@ -11,6 +11,7 @@ from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
 from alzportal import demo, i18n
+from alzportal.app import Services
 from alzportal.entra_logs import EntraLogs, titles
 
 from .conftest import sign_in
@@ -48,6 +49,21 @@ def test_entra_id_logs_are_for_administrators_after_the_deployment(client: TestC
 
     client.post("/api/demo/state", json={"state": "none"})
     assert client.get("/api/platform/entra-logs").status_code == 409
+
+
+@pytest.mark.req("FR-MGT-04")
+def test_missing_workspace_is_told_as_not_there_yet(
+    client: TestClient, azure: demo.DemoAzure, services: Services
+) -> None:
+    """最初のデプロイや削除の途中。階層はあるが、ワークスペースがない。読み取りの失敗にしない。"""
+    sign_in(client, "tanaka")
+    azure._has = lambda stack: stack != "management"  # type: ignore[method-assign]
+    services.entra_logs.forget()
+
+    told = client.get("/api/platform/entra-logs")
+
+    assert told.status_code == 409
+    assert "運用ログのワークスペースが、まだありません" in told.json()["detail"]
 
 
 @pytest.mark.req("FR-MGT-04")

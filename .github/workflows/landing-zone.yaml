@@ -334,6 +334,7 @@ jobs:
       - entra
       - landing-zones
       - purchases
+      - exemptions
     if: always() && (github.event_name == 'schedule' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5

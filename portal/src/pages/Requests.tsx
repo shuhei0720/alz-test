@@ -15,7 +15,7 @@ import { Link } from "react-router";
 import { type RequestItem, type RequestState, type Session, useRequests } from "../api";
 import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
-import { Empty, ErrorState, Loading } from "../components/States";
+import { Empty, ErrorState, Loading, Stale } from "../components/States";
 import { timeName } from "../format";
 import { defineText, textOf, useText } from "../i18n";
 
@@ -213,7 +213,10 @@ export function Requests({ session }: { session: Session }) {
       ) : requests.isLoadingError ? (
         <ErrorState error={requests.error} onRetry={() => requests.refetch()} />
       ) : (
-        <Lists items={requests.data} admin={user.admin} />
+        <>
+          <Stale query={requests} />
+          <Lists items={requests.data} admin={user.admin} />
+        </>
       )}
     </>
   );

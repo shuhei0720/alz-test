@@ -156,6 +156,10 @@ class World:
             "html_url": self.services().run_url,
         }
         self.runs.insert(0, run)
+        if self.case == "queued":
+            # GitHub Actions が混んでいて、実行が始まらない。
+            run["status"] = "queued"
+            return
 
         def sleep(seconds: float) -> None:
             if run["status"] == "stopping":

@@ -74,6 +74,9 @@ const TEXT = defineText(
       `${subscriptions} 個のうち ${notified} 個に、合わせて ${items} 件`,
     mails: (sent: number) => `メール ${sent} 通`,
     failed: (failed: string) => `送れなかった宛先: ${failed}`,
+    failedRun: (error: string) =>
+      `途中で失敗しました${error ? `（${error}）` : ""}。「いますぐ実行する」で、もう一度試せます。続くときは、ひな形のリポジトリの Issue に、かっこの中の名前を知らせてください`,
+    stoppedRun: "終わらないまま、時間が過ぎました。「いますぐ実行する」で、もう一度試せます",
     join: "。",
   },
   {
@@ -138,6 +141,9 @@ const TEXT = defineText(
       `${items} ${items === 1 ? "item" : "items"} to ${notified} of ${subscriptions} ${subscriptions === 1 ? "subscription" : "subscriptions"}`,
     mails: (sent: number) => `${sent} ${sent === 1 ? "email" : "emails"}`,
     failed: (failed: string) => `Could not send to: ${failed}`,
+    failedRun: (error: string) =>
+      `It failed part-way${error ? ` (${error})` : ""}. You can try again with "Run now". If it keeps failing, report the name in brackets in an issue on the template repository`,
+    stoppedRun: 'It did not finish in time. You can try again with "Run now"',
     join: ". ",
   },
 );
@@ -357,6 +363,8 @@ function Runs({ runs }: { runs: NotifyRun[] }) {
 }
 
 function summary(run: NotifyRun, text: Words) {
+  if (run.state === "failed") return text.failedRun(run.error);
+  if (run.state === "stopped") return text.stoppedRun;
   if (run.state !== "done" || run.subscriptions === null) return "";
   if (run.subscriptions === 0) return text.noPlatform;
   const parts = [text.notified(run.subscriptions, run.notified ?? 0, run.items ?? 0)];

@@ -3,7 +3,7 @@ id: OPS-003
 title: Operations design
 status: approved
 updated: 2026-12-23
-source_hash: "bb36608e073d"
+source_hash: "f4aa4a759d73"
 ---
 
 # Operations design
@@ -99,8 +99,9 @@ Issue notifications are received through GitHub's notification settings (Watch o
 
 | Label | Meaning |
 |:--|:--|
-| `landing-zone-failure` | In the platform pipeline, apply, remediation or the live specs failed |
-| `portal-failure` | In the portal pipeline, the deployment to `main` or the screen tests of the deployed portal failed. Closed by the next successful run |
+| `landing-zone-failure` | In the platform pipeline, apply, remediation, the live specs or the check of exemption deadlines failed |
+| `portal-failure` | In the portal pipeline, the deployment to `main` (including reading the settings) or the screen tests of the deployed portal failed. Closed by the next successful run |
+| `updates-failure` | The weekly check for updates (versions, models, translations) itself failed midway. Closed by the next successful run |
 | `vending-failure` | In the vending pipeline (users' requests), apply or the live specs failed. Closed by the next successful vending run. A vending that is not fixed is applied again by the daily run, or reported with `landing-zone-failure` |
 | `landing-zone-drift` | The scheduled run found differences between the settings and the live environment, and put them back |
 | `updates` | There is a new version |
@@ -135,6 +136,7 @@ Issue notifications are received through GitHub's notification settings (Watch o
 | Drift issue | The scheduled run found a mismatch between the settings and the live environment, and put it back to the settings | Check what had changed in the plan in the run record. If someone changed it by hand, tell them to change the settings (by pull request). If the same difference appears every day, it is a change on the Azure side, so align the settings with it. The issue is closed when there are no more differences |
 | Update pull request | There is a new version | If the checks pass, merge it. If not, read the results of the pull request checks |
 | Update issue | There is a new version (of something Dependabot does not watch) | Run `uv run alzkit versions update` and create a pull request. If the checks pass, merge it |
+| Failure issue (`updates-failure`) | The check for updates itself failed midway (mostly a network failure). Whether there is a new version has not been checked | Read the reason of the failed job in the run record linked in the issue. If it is a temporary failure, run "Updates" in Actions again. If it continues, report it in an issue of the template repository |
 | Model issue | An agent's model has a new version or a successor, is close to retirement, or has a different unit price | For the unit price, open a pull request that sets `price` in `config/agents.yaml` to the retail price. To change the version or the model, open a pull request that rewrites `version` or `name` (also `agents` of the agents that use it, and `judge` of the evaluation). When merged, the portal pipeline evaluates it before release, and releases only what passes. Even if it is not changed when the retirement date is near, Azure moves it to a new version on that date, so it does not stop |
 | Evaluation issue | An agent failed its evaluation. If it is the evaluation before release, the portal keeps running as before | In the table in the issue, see the failed questions and the reasons (missing tools, words that must not be included, the grading reasons). Read the answers themselves in the pipeline record. Decide whether to fix the instructions (`src/alzportal/agents/instructions/`), the tools or the model (`config/agents.yaml`), and open a pull request. If the criteria of a question are too strict, fix `tests/agents/cases.yaml`. When merged, it is evaluated again, and if it passes, it is released and the issue is closed. If it did not run to the end because Azure was busy, run "Agents" in Actions by hand |
 | Failure issue (the live specs fail with "the period differs from the settings file") | The retention period of the log export destination differs from `config/logging.yaml` | If you extended the setting, do step 2 of "Extending the retention period" in chapter 2. If you did not, someone changed the period. After locking it cannot be shortened, so align the settings file with the actual period |

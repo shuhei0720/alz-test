@@ -113,6 +113,8 @@ class Directory:
         # 構成図が、デプロイと削除の進み具合を追えるよう、短くしている。
         self._shared = TtlCache(remember)
         self._levels = TtlCache(300)
+        self.was_deployed = False
+        """最後に Azure から読めたときに、基盤があったか（読めない間の、枠の表示に使う）。"""
 
     def forget(self) -> None:
         """覚えている読み取り結果を捨てる。"""
@@ -139,7 +141,8 @@ class Directory:
 
     def deployed(self) -> bool:
         """基盤があるか。最上位の管理グループの下に、階層があるかで決める。"""
-        return any(group["name"] != self._root for group in self.groups())
+        self.was_deployed = any(group["name"] != self._root for group in self.groups())
+        return self.was_deployed
 
     def all(self) -> list[Subscription]:
         """最上位の管理グループの下にある、すべてのサブスクリプション。"""

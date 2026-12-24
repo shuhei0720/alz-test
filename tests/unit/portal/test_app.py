@@ -35,6 +35,34 @@ def test_session_describes_the_person_and_the_platform(
     assert session["demo"]["persona"] == "tanaka"
 
 
+@pytest.mark.req("FR-PRT-11")
+def test_portal_opens_while_azure_cannot_be_read(
+    client: TestClient, services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Azure が読めなくても、枠は開く。基盤があるかは、最後に読めたときのまま。"""
+    sign_in(client, "tanaka")
+    assert client.get("/api/session").json()["platform"]["azure_readable"] is True
+
+    def unreadable() -> list[Any]:
+        asked = httpx.Request("POST", "https://management.azure.com/x/resources")
+        raise ArmError(httpx.Response(503, json={"error": {"code": "Unavailable"}}, request=asked))
+
+    monkeypatch.setattr(services.directory, "groups", unreadable)
+
+    found = client.get("/api/session")
+
+    assert found.status_code == 200
+    assert found.json()["platform"]["azure_readable"] is False
+    assert found.json()["platform"]["deployed"] is True
+
+    # つながらないとき（応答がない）も、同じ。
+    def unreachable() -> list[Any]:
+        raise httpx.ConnectError("x")
+
+    monkeypatch.setattr(services.directory, "groups", unreachable)
+    assert client.get("/api/session").json()["platform"]["azure_readable"] is False
+
+
 @pytest.mark.req("FR-PRT-18")
 def test_subscriptions_follow_the_person(client: TestClient) -> None:
     sato = sign_in(client, "sato").get("/api/subscriptions").json()
@@ -465,7 +493,8 @@ def test_pipeline_waits_for_the_setup(client: TestClient, hub: demo.DemoGitHub) 
     sign_in(client, "tanaka")
     client.post("/api/demo/state", json={"state": "setup"})
 
-    assert client.get("/api/platform/pipeline").json() == {"runs": [], "shown": None}
+    waiting = {"runs": [], "shown": None, "broken": None}
+    assert client.get("/api/platform/pipeline").json() == waiting
     refused = client.post("/api/platform/deploy", json={})
     assert refused.status_code == 409
     assert "初期設定" in refused.json()["detail"]
@@ -493,6 +522,37 @@ def test_github_failure_leaves_the_rest_of_the_portal_working(
     assert failed.status_code == 502
     assert "内部のこと" not in failed.text
     assert "GitHub を操作できませんでした" in failed.json()["detail"]
+
+
+@pytest.mark.req("FR-PRT-11")
+def test_github_failure_that_waiting_does_not_fix_says_so(
+    client: TestClient, services: Services, hub: demo.DemoGitHub
+) -> None:
+    """App の権限が変わった、App が外された。待っても直らないので、「少し待って」とは言わない。"""
+    sign_in(client, "tanaka")
+    quiet = TestClient(client.app, raise_server_exceptions=False, cookies=client.cookies)
+    inner = hub._actions
+
+    def denied(request: httpx.Request, path: str) -> httpx.Response:
+        return httpx.Response(403, json={"message": "Resource not accessible by integration"})
+
+    hub._actions = denied  # type: ignore[method-assign]
+    refused = quiet.get("/api/platform/pipeline")
+    assert refused.status_code == 502
+    assert "ポータルからの操作を断りました（403）" in refused.json()["detail"]
+    assert "少し待って" not in refused.json()["detail"]
+
+    # App が、リポジトリから外された（ポータルは、まだ気づいていない）。
+    hub._actions = inner  # type: ignore[method-assign]
+    hub.installed = False
+    services.github._token = None
+    services.pipeline.forget()
+    removed = quiet.get("/api/platform/pipeline")
+    assert removed.status_code == 502
+    assert "リポジトリにインストールされていません" in removed.json()["detail"]
+    assert "初期設定をやり直してください" in removed.json()["detail"]
+    # 次からは、初期設定が済んでいない状態として扱う。
+    assert quiet.get("/api/session").json()["platform"]["github_app"] == "created"
 
 
 # --- 申請 -------------------------------------------------------------------

@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "1e55698cd306"
+source_hash: "078ebe0c139a"
 ---
 
 # Initial setup procedure
@@ -289,7 +289,9 @@ Only when you stop using it. First, destroy the platform with "Admin" → "Destr
 1. On GitHub, open "Actions" → "Setup" → "Run workflow" of the repository. Enter the ID of the top-level management group (`root_id`) in `remove`
    and press "Run workflow". Leave `key` empty.
 2. Open the run that started, and sign in as a Global Administrator with the URL and the code shown in the log of "Remove".
-3. It takes about 30 minutes. If the platform remains, nothing is deleted, and the run ends with the names of what remains in the log.
+3. It takes about 30 minutes. If the platform remains, nothing is deleted, and the run ends with the names of what remains.
+   If it stops partway, the top of the run page (Annotations) shows the reason and what to do next. Fix the cause and run it again with the same input:
+   what is already deleted is skipped and the work continues. Even when the run is cancelled, the permissions granted only for the work are removed before it ends.
 4. On GitHub, delete the App of the portal (Settings → Developer settings → GitHub Apps → the App → Advanced → Delete).
    Delete the repository too if you do not need it. If you keep it, disable Actions (the daily runs would keep failing).
 

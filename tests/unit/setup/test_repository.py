@@ -24,6 +24,8 @@ class FakeGitHub:
         """PR がマージされるまでの、読む回数。"""
         self.tree = "c" * 40
         self.runs: list[dict[str, Any]] = []
+        self.jobs: list[dict[str, Any]] = []
+        self.annotations: dict[int, list[dict[str, Any]]] = {}
         self.calls: list[tuple[str, str, Any]] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -59,6 +61,11 @@ class FakeGitHub:
                 return httpx.Response(200, json=[closed, pull])
             case "GET", "/actions/runs":
                 return httpx.Response(200, json={"workflow_runs": self.runs})
+            case "GET", "/actions/runs/7/jobs":
+                return httpx.Response(200, json={"jobs": self.jobs})
+            case "GET", _ if path.startswith("/check-runs/"):
+                job = int(path.split("/")[2])
+                return httpx.Response(200, json=self.annotations.get(job, []))
         return httpx.Response(404, json={"message": "Not Found"})
 
 
@@ -158,3 +165,27 @@ def test_newest_run_of_each_pipeline_is_watched(hub: Hub, github: FakeGitHub) ->
         Workflow("Landing zone", 2, "https://x/2", done=True, ok=True),
         Workflow("Portal", 3, "https://x/3", done=False, ok=False),
     ]
+
+
+def test_reasons_of_a_failed_run_are_read_from_its_failed_jobs(
+    hub: Hub, github: FakeGitHub
+) -> None:
+    """失敗したジョブに、パイプラインが書いた理由。書いていないジョブは、名前だけ。"""
+    github.jobs = [
+        {"id": 1, "name": "Static checks", "conclusion": "success"},
+        {"id": 2, "name": "portal / Apply", "conclusion": "failure"},
+        {"id": 3, "name": "Report", "conclusion": "failure"},
+    ]
+    github.annotations = {
+        2: [
+            {"annotation_level": "failure", "title": "", "message": "Error: quota exceeded"},
+            {"annotation_level": "failure", "message": "Process completed with exit code 1."},
+            {"annotation_level": "warning", "message": "Node 20 is deprecated"},
+        ]
+    }
+
+    assert hub.reasons(7) == ["portal / Apply: Error: quota exceeded", "Report"]
+
+
+def test_unreadable_reasons_do_not_stop_the_work(hub: Hub) -> None:
+    assert hub.reasons(8) == []

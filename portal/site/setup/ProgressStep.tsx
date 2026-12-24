@@ -138,7 +138,8 @@ export function ProgressStep({ run, signedIn }: { run: RunView; signedIn: boolea
       {stopped && (
         <div role="alert">
           <Callout tone="danger" title={text.failed}>
-            <p>{stopped.error?.[language]}</p>
+            {/* パイプラインが失敗したときは、失敗したところを 1 行ずつ出す。 */}
+            <p style={{ whiteSpace: "pre-line" }}>{stopped.error?.[language]}</p>
             {run.held && <p>{text.held}</p>}
             <p>{signedIn ? text.retryBody : text.signIn}</p>
             <p className="steps__actions">

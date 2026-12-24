@@ -127,7 +127,10 @@ jobs:
             init=(terraform init)
           fi
           # プロバイダーのダウンロードは、まれに通信で失敗する。Terraform は再試行しないので、時間を置いてやり直す。
-          "${init[@]}" || { sleep 30; "${init[@]}"; } || { sleep 60; "${init[@]}"; }
+          "${init[@]}" || { sleep 30; "${init[@]}"; } || { sleep 60; "${init[@]}"; } || {
+            echo "::error title=${STACK} の init::terraform init が、3 回続けて失敗しました（プロバイダーのダウンロードか、state の置き場所の読み取り）。一時的なことが多いので、もう一度実行してください。"
+            exit 1
+          }
           if [ "$exists" = true ] && [ "$(terraform state list | wc -l)" -gt 0 ]; then deployed=true; else deployed=false; fi
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
 
@@ -324,7 +327,10 @@ jobs:
           uv run alzkit ci backend "$STACK" --instance "$INSTANCE" > "$RUNNER_TEMP/backend.hcl"
           init=(terraform init -backend-config="$RUNNER_TEMP/backend.hcl")
           # プロバイダーのダウンロードは、まれに通信で失敗する。Terraform は再試行しないので、時間を置いてやり直す。
-          "${init[@]}" || { sleep 30; "${init[@]}"; } || { sleep 60; "${init[@]}"; }
+          "${init[@]}" || { sleep 30; "${init[@]}"; } || { sleep 60; "${init[@]}"; } || {
+            echo "::error title=${STACK} の init::terraform init が、3 回続けて失敗しました（プロバイダーのダウンロードか、state の置き場所の読み取り）。一時的なことが多いので、もう一度実行してください。"
+            exit 1
+          }
 
       # 基盤がないときの plan は、基盤を読む部分を飛ばしている（plan のジョブと同じ）。それを適用すると、
       # 適用除外とファイアウォールのルールを消してしまうので、払い出しの削除のほかは適用しない。

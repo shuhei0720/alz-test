@@ -286,7 +286,7 @@ jobs:
   # エージェントの評価（agents）は、自分で Issue を開くので、ここでは見ない。
   report:
     name: Report
-    needs: [screens, site, bootstrap, portal, deployed]
+    needs: [screens, site, settings, bootstrap, portal, deployed]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -3,7 +3,7 @@ id: OPS-002
 title: Deploying and destroying the platform
 status: approved
 updated: 2026-12-24
-source_hash: "fdb174541566"
+source_hash: "5f1cce05e7c8"
 ---
 
 # Deploying and destroying the platform
@@ -42,6 +42,7 @@ The screen shows why it has stopped and what to do next.
 | It shows "Waiting for approval on GitHub" | The repository environments have required reviewers, and the run has stopped before applying | Open "See on GitHub" and approve under "Review deployments" |
 | "Failed" | A stack failed. The stacks after it did not run | Go through the steps below |
 | "Cancelled" | It was stopped on GitHub, or it gave way to a run that started later | Run it again if you need to |
+| It shows "“Apply changes” failed" (or "Daily run") | A run started by a merge into `main`, or the daily run, failed. Part of the settings on `main` may not be applied to Azure | Read the reason shown and choose "Deploy the platform" (it applies everything on `main` again). If it fails at the same place again, continue from step 2 below |
 
 When it fails, what has been created stays as it is. Go through these steps in order.
 

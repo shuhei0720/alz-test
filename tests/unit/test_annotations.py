@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -115,3 +118,45 @@ def test_validation_problems_are_annotations_only_in_github_actions(
         "::error file=config/landing-zones/x.yaml,title=/budget::予算は 1 以上にする",
         "::warning file=config/settings.yaml,title=/tags::仮の値が残っている",
     ]
+
+
+def test_crash_is_written_as_an_annotation_in_github_actions(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """alzkit が途中で落ちた理由は、GitHub Actions の中でだけ、注釈にもなる（実行の画面に出る）。"""
+
+    def crash(argv: list[str] | None) -> int:
+        raise TimeoutError("Azure が答えない")
+
+    monkeypatch.setattr("alzkit.__main__._main", crash)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with pytest.raises(TimeoutError):
+        main(["detach", "policy"])
+    assert capsys.readouterr().out == ""
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(TimeoutError):
+        main(["detach", "policy"])
+    assert capsys.readouterr().out.splitlines() == [
+        "::error title=alzkit detach policy が、途中で失敗しました::TimeoutError: Azure が答えない"
+    ]
+
+
+def test_failed_checks_are_written_as_annotations_in_the_last_round(tmp_path: Path) -> None:
+    """plan の検査と実環境テストが落ちた理由は、注釈になる。確かめ直す前の回では、書かない。"""
+    notes = Path(__file__).resolve().parents[1] / "spec"
+    hooks = "from failure_notes import pytest_runtest_makereport, pytest_terminal_summary\n"
+    failing = 'def test_hub():\n    """ハブがある"""\n    assert False, "ハブがない"\n'
+    for kind in ("plan", "spec"):
+        (tmp_path / kind).mkdir()
+        (tmp_path / kind / "conftest.py").write_text(hooks, encoding="utf-8")
+        (tmp_path / kind / "test_hub.py").write_text(failing, encoding="utf-8")
+
+    def run(kind: str, **extra: str) -> str:
+        env = {**os.environ, "PYTHONPATH": str(notes), "GITHUB_ACTIONS": "true", **extra}
+        command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", kind]
+        return subprocess.run(command, env=env, cwd=tmp_path, capture_output=True, text=True).stdout
+
+    assert "::error title=plan の検査%3A ハブがある::AssertionError: ハブがない" in run("plan")
+    assert "::error title=実環境テスト%3A ハブがある::AssertionError: ハブがない" in run("spec")
+    assert "::error" not in run("spec", FAILURE_NOTES="off")
+    assert "::error" not in run("spec", GITHUB_ACTIONS="false")

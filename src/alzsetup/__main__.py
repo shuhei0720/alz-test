@@ -87,7 +87,9 @@ def remove(paths: RepoPaths, confirm: str) -> int:
     shown = None
     while sign_in.person is None:
         if sign_in.problem:
-            return _refuse("サインインできませんでした。もう一度始めてください。")
+            return _refuse(
+                "サインインできませんでした。「Setup」を、同じ入力で、もう一度実行してください。"
+            )
         if sign_in.prompt and sign_in.prompt != shown:
             shown = sign_in.prompt
             print(f"\n{shown.url} を開き、このコードを入れてください: {shown.code}\n", flush=True)
@@ -106,7 +108,7 @@ def remove(paths: RepoPaths, confirm: str) -> int:
     removal.work()
     if removal.progress.state != run.DONE:
         reasons = [step.error[0] for step in removal.progress.steps if step.error]
-        return _refuse("\n".join(reasons))
+        return _refuse("\n".join([*reasons, *_next(platform.root_id, removal.progress.held)]))
     print(
         "\n全部消えました。GitHub には、リポジトリと GitHub App が残っています。"
         "使わないなら、GitHub の画面で消してください。"
@@ -115,8 +117,26 @@ def remove(paths: RepoPaths, confirm: str) -> int:
     return 0
 
 
+def _next(root_id: str, held: bool) -> list[str]:
+    """片付けが止まったときに、次にすること。"""
+    lines = [
+        f"理由を直したら、「Setup」を、同じ入力（remove に {root_id}）で、もう一度"
+        "実行してください。消し終わったものは飛ばして、続きから進みます。"
+    ]
+    if held:
+        lines.append(
+            "作業の間だけ付けた、テナントの最上位の権限を、まだ外せていません。"
+            "もう一度実行すると、最後に外します。"
+        )
+    return lines
+
+
 def _refuse(reason: str) -> int:
     print(reason, file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS"):
+        # 実行の画面の先頭にも出す（記録を開かなくても、理由と、次にすることが分かる）。
+        escaped = reason.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error::{escaped}", flush=True)
     return 1
 
 

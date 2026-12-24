@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 
@@ -38,7 +38,7 @@ from alzportal.accounts import Accounts, conflict, refusal
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
 from alzportal.forms import ACCOUNT, KINDS, Change, Forms, Invalid, Kind
-from alzportal.github import GitHubApp, GitHubError, Reason, failure_reasons
+from alzportal.github import GitHubApp, GitHubError, Reason, failure_reasons, run_jobs
 from alzportal.i18n import t
 from alzportal.prices import Estimate, Priced
 from alzportal.records import REQUEST, Records
@@ -128,7 +128,27 @@ class Request:
     """予約の購入の申請の、受け付けたときの概算。出せなかったときは None。"""
     joined: bool | None = None
     """アカウントの作成の申請で、作った人を、チームに入れられたか。まだ作っていなければ None。"""
+    stuck: str = ""
+    """検査中か適用中のまま、進んでいない理由（`APPROVAL` か `LATE`）。進んでいれば、空。"""
 
+
+class Progress(NamedTuple):
+    """申請の進み具合。"""
+
+    state: str
+    checks: list[Check]
+    url: str
+    """GitHub の、PR か、実行のページ。"""
+    stuck: str = ""
+    """進んでいない理由（`APPROVAL` か `LATE`）。進んでいれば、空。"""
+
+
+APPROVAL = "approval"
+"""適用の実行が、GitHub の環境の承認を待って、止まっている（環境に、承認者を設定してあるとき）。"""
+LATE = "late"
+"""しばらくたっても、検査や適用が始まらない。"""
+_LATE_AFTER = 15 * 60
+"""検査は数分、適用の実行は数秒で始まる。これだけ待って始まらなければ、待っても始まらない。"""
 
 Pricing = Callable[[str, list[Mapping[str, Any]]], Estimate]
 """払い出しの名前と、新しく買う予約から、概算を出す関数（prices.py の `estimate`）。"""
@@ -1310,7 +1330,7 @@ class Requests:
 
     def _describe(self, row: dict[str, Any], *, detail: bool = False) -> Request:
         kind = row["Kind"]
-        state, checks, url = self._progress(row)
+        state, checks, url, stuck = self._progress(row)
         before, after = json.loads(row["Before"]), json.loads(row["After"])
         changes = []
         if detail and kind != INQUIRY:
@@ -1337,33 +1357,40 @@ class Requests:
             team=row.get("Team", ""),
             estimate=_estimate_from(row.get("Estimate")),
             joined=row.get("Joined"),
+            stuck=stuck,
         )
 
     # --- 進み具合 -----------------------------------------------------------
 
-    def _progress(self, row: dict[str, Any]) -> tuple[str, list[Check], str]:
-        """(状態, 検査, GitHub のページ)。"""
+    def _progress(self, row: dict[str, Any]) -> Progress:
+        """申請の進み具合。状態、検査、GitHub のページ、進んでいない理由。"""
         if row["Kind"] == INQUIRY:
-            return (ANSWERED if row.get("Note") else OPEN), [], ""
+            return Progress((ANSWERED if row.get("Note") else OPEN), [], "")
         decision = row.get("Decision", "")
         url = row.get("Url", "")
         if decision in (REJECTED, WITHDRAWN, NOT_SENT):
-            return decision, [], url
+            return Progress(decision, [], url)
         if row.get("Result") == DONE:
-            return DONE, [], url
+            return Progress(DONE, [], url)
         if _KINDS[row["Kind"]].account:
             if row.get("Result") == APPLY_FAILED:
-                return APPLY_FAILED, [], ""
-            return (READY if decision == APPROVED else WAITING), [], ""
+                return Progress(APPLY_FAILED, [], "")
+            return Progress((READY if decision == APPROVED else WAITING), [], "")
         if not row.get("Pull"):
-            # 記録を書いてから、PR ができるまでの間。
-            return CHECKING, [], ""
-        found: tuple[str, list[Check], str] = self._remembered.get(
-            row["RowKey"], lambda: self._ask_github(row)
-        )
+            # 記録を書いてから、PR ができるまでの間。ポータルが途中で止まると、PR はできない。
+            return Progress(CHECKING, [], "", self._late(row["At"]))
+        found: Progress = self._remembered.get(row["RowKey"], lambda: self._ask_github(row))
         return found
 
-    def _ask_github(self, row: dict[str, Any]) -> tuple[str, list[Check], str]:
+    def _late(self, since: str | None) -> str:
+        """`since`（ISO 8601）から、始まらないまま、長くたっていれば `LATE`。"""
+        try:
+            moment = datetime.fromisoformat(since or "")
+        except ValueError:
+            return ""
+        return LATE if self._clock() - moment.timestamp() > _LATE_AFTER else ""
+
+    def _ask_github(self, row: dict[str, Any]) -> Progress:
         number = row["RowKey"]
         pull = self._github.request("GET", f"/pulls/{row['Pull']}")
         url = pull["html_url"]
@@ -1379,33 +1406,44 @@ class Requests:
                 self._records.merge(REQUEST, number, fields)
                 row.update(fields)
             run = self._applying_run(row, pull)
-            if run is None or run["status"] != "completed":
-                return APPLYING, [], url
-            if run["conclusion"] != "success":
+            if run is not None and run["status"] != "completed":
+                if run["status"] == "waiting":
+                    # 環境に承認者を設定してあると、適用の前で止まる。承認するのは、実行のページ。
+                    return Progress(APPLYING, [], run["html_url"], APPROVAL)
+                return Progress(APPLYING, [], url)
+            if run is None or run["conclusion"] != "success":
+                # 実行がまだない（GitHub が作らないこともある）か、成功しなかった。
                 # 基盤のパイプラインの、あとの実行が、この変更も適用する。
-                carried = self._carried(run)
-                if carried is None:
-                    return APPLY_FAILED, self._failed_jobs(run), run["html_url"]
+                merged = pull.get("merged_at") or row.get("DecidedAt") or ""
+                since = run or ({"id": 0, "created_at": merged} if merged else None)
+                carried = self._carried(since) if since else None
+                if run is None and carried != DONE:
+                    return Progress(APPLYING, [], url, "" if carried else self._late(merged))
+                if run is not None and carried is None:
+                    return Progress(APPLY_FAILED, self._failed_jobs(run), run["html_url"])
                 if carried == APPLYING:
-                    return APPLYING, [], url
+                    return Progress(APPLYING, [], url)
             # もう変わらない。次からは、GitHub に聞かない。
             self._records.merge(REQUEST, number, {"Result": DONE, "Url": url})
-            return DONE, [], url
+            return Progress(DONE, [], url)
         if pull["state"] == "closed":
             # GitHub の側で、閉じられた。差し戻しとして記録する（次からは、GitHub に聞かない）。
             fields = {"Decision": REJECTED, "Note": _written(_CLOSED)}
             self._records.merge(REQUEST, number, {**fields, "Url": url})
             row.update(fields)
-            return REJECTED, [], url
+            return Progress(REJECTED, [], url)
         runs = self._github.request(
             "GET", f"/commits/{pull['head']['sha']}/check-runs", params={"per_page": "100"}
         )["check_runs"]
         checks = [self._check(run) for run in runs]
         if any(check.state == "failed" for check in checks):
-            return CHECK_FAILED, checks, url
-        if not checks or any(check.state == "running" for check in checks):
-            return CHECKING, checks, url
-        return WAITING, checks, url
+            return Progress(CHECK_FAILED, checks, url)
+        if not checks:
+            # 検査が、まだ始まっていない（Actions が止まっていると、始まらない）。
+            return Progress(CHECKING, checks, url, self._late(pull.get("created_at") or row["At"]))
+        if any(check.state == "running" for check in checks):
+            return Progress(CHECKING, checks, url)
+        return Progress(WAITING, checks, url)
 
     def _applying_run(
         self, row: Mapping[str, Any], pull: Mapping[str, Any]
@@ -1424,14 +1462,11 @@ class Requests:
 
         読めないときは、出さない（失敗した実行へのリンクは、いつも出している）。
         """
-        params = {"per_page": "100", "filter": "latest"}
         try:
             # 終わった実行のジョブは、やり直すまで変わらない。やり直しの回ごとに覚えておく。
             jobs = self._annotations.get(
                 ("jobs", run["id"], run.get("run_attempt")),
-                lambda: self._github.request(
-                    "GET", f"/actions/runs/{run['id']}/jobs", params=params
-                )["jobs"],
+                lambda: run_jobs(self._github, run["id"]),
             )
         except GitHubError as error:
             log.warning("失敗した適用のジョブを読めませんでした: %s", error)
@@ -1587,7 +1622,7 @@ class Requests:
         log.info("申請 %s の適用を、%s がやり直しました", number, who.name)
         # GitHub が、実行を「動いている」に変えるまでの間も、適用中として見せる。
         self._remembered.clear()
-        self._remembered.get(row["RowKey"], lambda: (APPLYING, [], pull["html_url"]))
+        self._remembered.get(row["RowKey"], lambda: Progress(APPLYING, [], pull["html_url"]))
         found = self.get(who, number)
         assert found is not None
         return found

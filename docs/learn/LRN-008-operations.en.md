@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: What runs by itself and what people decide, notifications, deploy and destroy, keeping current
 minutes: 40
-source_hash: "9e55efbd3ee2"
+source_hash: "ecd1ba139d8e"
 ---
 
 # Operations
@@ -152,6 +152,7 @@ The body of a failure Issue contains the failed jobs, the run log, and a pointer
 | `landing-zone-failure` | In the platform pipeline, an apply, a remediation or a live spec failed | Read the run log. If it is a temporary failure, rerun the failed job. If the configuration is wrong, fix it with a PR |
 | `vending-failure` | In the vending pipeline, an apply or a live spec failed | The same. A landing zone that is still broken is applied again by the daily run |
 | `portal-failure` | In the portal pipeline, the deployment to `main` or the check of the deployed portal failed | Read the run log. If it is a temporary failure, rerun the failed job. If a screen test failed, fix it with a PR |
+| `updates-failure` | The weekly check for updates itself failed midway | Read the run log. If it is a temporary failure, run "Updates" in Actions again |
 | `landing-zone-drift` | The daily run found a difference between the configuration and Azure, and put it back | Check in the plan what had changed. Tell whoever changed it by hand to change it with a PR. If the same drift appears every day, it is a change on the Azure side, so adjust the configuration |
 | `updates` | A pinned version has a newer version | Run `uv run alzkit versions update` and open a PR |
 | `agent-models` | A model has a new version or a successor, retirement is near, or the unit price differs | Open a PR that fixes `config/agents.yaml` |

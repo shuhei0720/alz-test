@@ -1001,8 +1001,8 @@ def test_scheduled_runs_report_every_stack(repo: RepoPaths) -> None:
 
     # YAML は、キーの on を真偽値の True として読む。
     assert "schedule" in workflow[True]
-    # 最初のジョブ（何をするかを決める）の失敗も、報告する。
-    assert set(_needs(jobs["report"])) == deploy | {"settings"}
+    # 最初のジョブ（何をするかを決める）と、適用除外の期限の確認の失敗も、報告する。
+    assert set(_needs(jobs["report"])) == deploy | {"settings", "exemptions"}
     assert jobs["report"]["if"].startswith("always()")
 
 
@@ -1020,8 +1020,19 @@ def test_failed_portal_deploys_are_reported(repo: RepoPaths) -> None:
     jobs = _workflow(repo, "portal.yaml")["jobs"]
 
     # エージェントの評価は、自分で Issue を開く（agents.yaml）。
-    assert set(_needs(jobs["report"])) == set(jobs) - {"report", "agents", "settings"}
+    # 最初のジョブ（設定を読む）が落ちると、後のジョブは飛ばされる。これも見ないと、知らせが出ない。
+    assert set(_needs(jobs["report"])) == set(jobs) - {"report", "agents"}
     assert jobs["report"]["if"] == "always() && github.event_name != 'pull_request'"
+    assert jobs["report"]["permissions"]["issues"] == "write"
+
+
+@pytest.mark.req("NFR-OPS-08")
+def test_failed_update_checks_are_reported(repo: RepoPaths) -> None:
+    """更新の確認そのものが落ちたら、Issue で知らせること（気づかないと、新しい版を見落とす）。"""
+    jobs = _workflow(repo, "updates.yaml")["jobs"]
+
+    assert set(_needs(jobs["report"])) == set(jobs) - {"report"}
+    assert jobs["report"]["if"] == "always()"
     assert jobs["report"]["permissions"]["issues"] == "write"
 
 

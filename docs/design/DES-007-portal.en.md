@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-24
-source_hash: "97a71a018e09"
+source_hash: "6cc3aca810ca"
 ---
 
 # Detailed design (portal)
@@ -336,12 +336,17 @@ When a run has stopped, the reason and what to do next are shown above and below
 | Waiting for approval | The state of the run on GitHub is `waiting` (the repository environments have required reviewers) | That approving on GitHub lets it continue |
 | Failed | The result of the run is a failure | The reason, on the row of the failed stack. Jobs that failed outside the stacks (such as the settings check) are listed separately. What to do next (run it again → read the reason and fix the settings → report it in an issue on the template), and that resources keep costing money while it is stopped |
 | Cancelled | The result of the run is cancelled | That it can be run again |
+| Applying changes, or the daily run, failed | The newest run is a failed run started by a merge into `main` or by the schedule (not shown when a later run has started: the later run applies everything on `main`) | What failed and why. What to do next (choose "Deploy the platform" → read the reason and fix the settings → report it in an issue on the template). The progress stays that of the last deploy or destroy |
 
 - The reason of a failure uses the same mechanism as the checks of a request (chapter 9). The portal reads the annotations (`::error::`) the pipeline wrote
   on the result of the job. When terraform plan or apply fails, `alzkit ci annotate-terraform` writes the summary and the description of the error.
+  When a live spec fails, the last retry writes the description of the failed check and the reason (`tests/spec/failure_notes.py`).
+  A reason is also written when `terraform init` fails three times in a row, and when an `alzkit` command ends unexpectedly.
   The ID of a job is the ID of its check run, so the annotations of a failed job can be read as they are.
   The annotations of a finished job do not change, so they are read once per job and kept for a day.
-- For failures without a written reason (such as live specs), and when the annotations cannot be read, only the link to the log is shown.
+- The jobs of a run are read 100 at a time, to the end. With many landing zones, the platform pipeline has more than 100 jobs
+  (each landing zone has several jobs).
+- For failures without a written reason, and when the annotations cannot be read, only the link to the log is shown.
 
 ## 8. Platform state
 
@@ -354,6 +359,16 @@ When a run has stopped, the reason and what to do next are shown above and below
 
 Applying everyday changes, which runs on merges and in the daily runs, is not treated as "Deploying" (the platform stays usable). It is shown in the history in "Administration".
 While GitHub cannot be asked, it is treated as if nothing is running, and the other screens can be used as they are.
+
+The screens do not stop when Azure or GitHub cannot be used.
+
+- While Azure cannot be read, the frame of the portal still opens. Whether the platform exists is the value from the last successful read, and a notice at the top says that Azure cannot be read
+  (the documents, the list of requests, and the progress of platform deployments do not read Azure). The notice goes away by itself when Azure can be read again
+- When an operation on GitHub fails, the portal tells apart what waiting fixes and what it does not. When the App was removed from the repository or deleted
+  (the portal checks the state of the App again on every failure), it guides to redoing the initial setup. When GitHub refused (401, 403), it guides to checking the permissions of the App. Otherwise it says to wait a moment and try again
+- While a progress screen (platform deployment, a request, the list of requests) fails to read again, it keeps showing what it read last,
+  and says that the latest state could not be read and why (with nothing shown, the progress looks stopped). The notice goes away by itself once it can be read
+- When rendering a screen throws, the page does not go blank. The frame stays, and the portal says that the screen could not be shown and where to report it
 
 ## 9. Screens
 
@@ -1068,6 +1083,11 @@ The kind of a request is decided by which items of a configuration file it chang
   - When a later run of the platform pipeline (a merge into `main`, the daily run, a deployment started by a platform administrator) succeeds, the request becomes Done.
     Each of them applies the content of `main` as a whole, including landing zones and teams. While one is running, the request is shown as Applying.
   - When GitHub does not accept the retry (already running, or the run is older than 30 days), the portal says so.
+- When a request stays in Checking or Applying, the portal does not keep people waiting. It shows why and what to do next.
+  - The applying run is waiting for an approval of the GitHub environment (the state of the run is `waiting`): the portal tells platform administrators that approving on GitHub lets it continue
+  - The checks have not started after 15 minutes (the PR has no checks; the same when the PR was never created): the portal says to withdraw the request and submit it again
+  - There is no applying run 15 minutes after the approval (GitHub sometimes does not create the run): the portal tells platform administrators to deploy from "Administration".
+    When a later run of the platform pipeline succeeds, the request becomes Done (for the same reason as above)
 - Approval, rejection, and withdrawal are first written to the portal's records, and then GitHub is operated. When the record cannot be written, nothing is done.
 - The portal deletes the branch of a request after it is settled (merged, rejected, withdrawn).
 - Creating an account is not made into a PR, so it goes Waiting for approval → Waiting for receipt → Done. If it cannot be created when received (the same sign-in
