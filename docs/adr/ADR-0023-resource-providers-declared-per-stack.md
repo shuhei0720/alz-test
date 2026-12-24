@@ -30,7 +30,8 @@ Azure のリソースは、そのリソースプロバイダーをサブスク�
 - スタックは、自分が使うリソースプロバイダーを `config/stacks.yaml` の `resource_providers` に書く。
 - スタックは、書いたものを、デプロイ先のサブスクリプションに登録する（`azapi_resource_action` で登録の操作を呼ぶ）。
   登録済みなら、何も起きない。
-- リソースは、登録が反映されるまでの失敗（`MissingSubscriptionRegistration`）を再試行する。
+- リソースは、登録が反映されるまでの失敗（`MissingSubscriptionRegistration` と、登録の直後に
+  サービスが返すエラー。`module.config.retry.not_ready`）を再試行する。
 - plan の検査は、一覧にないリソースプロバイダーの登録を拒否する。サブスクリプションへの操作
   （`azapi_resource_action`）は、登録だけを通す。ほかのリソースへの操作（ネットワークの構成の反映など）は、
   そのリソースの種類を宣言していれば通す。

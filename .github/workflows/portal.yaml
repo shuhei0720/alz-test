@@ -55,7 +55,8 @@ jobs:
   screens:
     name: Screens
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # ふだんは 10 分ほど。ブラウザーの用意が遅い回（7 分かかったことがある）でも、打ち切られないようにする。
+    timeout-minutes: 30
     permissions:
       contents: read # リポジトリを読むだけ
     steps:

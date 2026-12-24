@@ -3,7 +3,7 @@ id: ADR-0023
 title: Each stack declares and registers its resource providers
 status: approved
 updated: 2026-12-20
-source_hash: "b02ea83b7430"
+source_hash: "1abeaccb5633"
 ---
 
 # ADR-0023: Each stack declares and registers its resource providers
@@ -33,7 +33,8 @@ The `azapi` provider does not register resource providers automatically.
 - The stack registers the listed providers in the subscription it deploys to (it calls the register operation with
   `azapi_resource_action`).
   If a provider is already registered, nothing happens.
-- Resources retry the failure that occurs until the registration takes effect (`MissingSubscriptionRegistration`).
+- Resources retry the failures that occur until the registration takes effect (`MissingSubscriptionRegistration`
+  and the errors that services return right after a registration; `module.config.retry.not_ready`).
 - The plan checks reject registering a resource provider that is not in the list. Of the operations on a
   subscription (`azapi_resource_action`), only registration is allowed. Operations on other resources (such as
   applying a network configuration) are allowed if that resource type is declared.

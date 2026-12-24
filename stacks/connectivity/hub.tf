@@ -266,7 +266,9 @@ resource "azapi_resource" "firewall_policy" {
     )
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_policy_busy) }
+  # DNS Private Resolver がないときは、ハブの VNet などを待たずに、リソースグループのすぐ後に作る。
+  # 登録したばかりのリソースプロバイダーが行き渡るのも、ここで待つ。
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, local.retry_policy_busy) }
 
   lifecycle {
     create_before_destroy = true
