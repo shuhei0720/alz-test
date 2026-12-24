@@ -1,0 +1,9 @@
+# 払い出しの定義。ポータルの申請で書いた。書き方: docs/design/DES-006-vending.md
+display_name: 準備の案内の確認
+owner: owner@example.com
+management_group: online
+subscription_id: aaaaaaaa-0000-4000-8000-000000000009
+budget: 1000
+access:
+- team: sales-portal
+  role: owner
