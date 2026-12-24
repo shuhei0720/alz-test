@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-21
-source_hash: "b5a6e28d4c11"
+source_hash: "977559cd6bbd"
 ---
 
 # Using the portal
@@ -314,7 +314,7 @@ The figures are read from Azure each time you open it. There is no ledger kept b
 | Part | What you can see |
 |:--|:--|
 | Free space for vending | Per region, the amount of free space for new VNets, and the largest free block. A VNet larger than this cannot be vended |
-| Pools | How the addresses are divided (whole → region → for the platform and for vending). The range of each pool, how much is used, and how much is free |
+| Pools | How the addresses are divided (region → for the platform and for vending). The range of each pool, how much is used, and how much is free |
 | Assigned VNets | Which VNet uses which range. The platform VNets (hubs) and the VNets of the subscriptions you can see are shown |
 | Reserved ranges | Ranges used outside Azure (such as at offices). They are not used for VNets |
 

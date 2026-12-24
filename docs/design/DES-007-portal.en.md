@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-22
-source_hash: "e6d86e92caa8"
+source_hash: "05a70498280e"
 ---
 
 # Detailed design (portal)
@@ -571,7 +571,7 @@ The screen (`/addresses`) has these 4 parts, from the top.
 | Part | Content |
 |:--|:--|
 | Free space usable for vending | For the vending pool of each region, the amount of free space and the largest free block (VNets larger than this cannot be vended) |
-| Pools | Nested as whole → region → purpose. Range, band (where the used parts are within the range), a sentence with the numbers, free ranges (shown folded) |
+| Pools | Nested as region → purpose. Range, band (where the used parts are within the range), a sentence with the numbers, free ranges (shown folded) |
 | Assigned VNets | VNet, subscription, range, number of addresses, pool, date assigned |
 | Reserved ranges | Ranges used outside Azure (on-premises and so on). Name, use, range, number of addresses, pool |
 

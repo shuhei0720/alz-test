@@ -102,6 +102,12 @@ def test_setup_from_the_introduction_to_the_portal(page: Page, site: str) -> Non
     kept = page.evaluate("localStorage.getItem('alzsetup')")
     assert "PRIVATE KEY" not in kept and '"keys"' not in kept
 
+    # 別の環境の初期設定を間違えて始めても、戻れる。
+    page.get_by_role("button", name="別の環境の初期設定を始める").click()
+    expect(page.get_by_text("はじめる前に、用意するもの")).to_be_visible()
+    page.reload()
+    page.get_by_role("button", name="前の画面に戻る").click()
+
     # 続けて、main を保護する。
     page.get_by_role("link", name="main を保護する").click()
     _protect(page)

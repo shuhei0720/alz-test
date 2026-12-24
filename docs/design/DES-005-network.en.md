@@ -3,7 +3,7 @@ id: DES-005
 title: Detailed design (network)
 status: approved
 updated: 2026-12-23
-source_hash: "520af7262b40"
+source_hash: "913bc95c02ab"
 ---
 
 # Detailed design (network)
@@ -22,7 +22,7 @@ flowchart TB
   subgraph CONN[Connectivity subscription]
     subgraph RG1[rg-alz-network-jpe]
       AVNM[avnm-alz<br>Network management]
-      POOL[Address pools<br>All → region → purpose]
+      POOL[Address pools<br>Region → purpose]
       HUB1[vnet-alz-hub-jpe]
     end
     subgraph RG2[rg-alz-network-jpw]
@@ -48,8 +48,7 @@ flowchart TB
 |:--|:--|:--|
 | Resource group (network) | `rg-<root_id>-network-<short name of the region>` | Connectivity subscription. One per region |
 | Network management (AVNM) | `avnm-<root_id>` | Resource group of the primary region |
-| Pool (all) | `ipam-<root_id>` | AVNM |
-| Pool (region) | `ipam-<root_id>-<short name>` | Same as above |
+| Pool (region) | `ipam-<root_id>-<short name>` | AVNM |
 | Pool (purpose) | `ipam-<root_id>-<short name>-platform`, `…-landingzones` | Same as above |
 | Hub VNet | `vnet-<root_id>-hub-<short name>` | Resource group of each region |
 | Groups that hold spokes | `ng-<root_id>-corp-<short name>`, `ng-<root_id>-online-<short name>` | AVNM |
@@ -80,11 +79,11 @@ How the pools are divided follows from them.
 
 | Pool | How the range is decided | Example in this environment (Japan East) |
 |:--|:--|:--|
-| All | The ranges of all regions | `10.10.0.0/16`, `10.20.0.0/16` |
 | Region | `address_space` | `10.10.0.0/16` |
 | For the platform (`platform`) | The first sixteenth of the region's range | `10.10.0.0/20` |
 | For vending (`landingzones`) | The second half of the region's range | `10.10.128.0/17` |
 
+- There is no parent pool for all regions. With only one region, the parent and the child would have the same range, and Azure refuses that.
 - The rest (in the example, from `10.10.16.0/20` to `10.10.127.255`) is left free. It is used when a purpose is added.
 - The side that creates a VNet specifies only the pool and the size. IPAM decides the addresses. The hub takes
   1,024 addresses (/22) from the platform pool.

@@ -391,7 +391,6 @@ locals {
     custom_dns_resource_group_id   = "${local.connectivity_subscription}/resourceGroups/${local.custom_dns_group}"
     # ネットワークの管理（AVNM）と、アドレスのプール。接続用サブスクリプションに置く
     network_manager_id = local.network_manager_id
-    ipam_root_pool_id  = "${local.network_manager_id}/ipamPools/ipam-${local.root_id}"
     # リージョンごとのネットワークのリソース
     network_regions = {
       for name, region in local.regions : name => {

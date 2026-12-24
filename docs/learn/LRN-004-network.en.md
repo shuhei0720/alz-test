@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: AVNM and IPAM, hub and spoke, DNS, production parts, VNet growth, and detaching before removing parts
 minutes: 40
-source_hash: "8aac719757f3"
+source_hash: "2f4d6df4a2d0"
 ---
 
 # Network
@@ -34,7 +34,7 @@ First, let's agree on the terms.
 | Spoke | A VNet that vending creates in a user's subscription. One for each region |
 | AVNM | An Azure service that manages many VNets together. Here it holds addresses, connections, routes, and deny rules |
 | IPAM | The address management feature of AVNM. It assigns addresses from pools so that they do not overlap |
-| Pool | A block of addresses. Three levels: all → region → purpose |
+| Pool | A block of addresses. Two levels: region → purpose |
 
 ```mermaid
 flowchart TB
@@ -119,7 +119,6 @@ The settings contain only the range of each region (`regions.<name>.address_spac
 
 | Pool | Name | How the range is set | Example in this environment (Japan East) |
 |:--|:--|:--|:--|
-| All | `ipam-<root_id>` | The ranges of all regions | `10.10.0.0/16` and `10.20.0.0/16` |
 | Region | `ipam-<root_id>-<short name>` | `address_space` | `10.10.0.0/16` |
 | Platform | `ipam-<root_id>-<short name>-platform` | The first sixteenth | `10.10.0.0/20` |
 | Vending | `ipam-<root_id>-<short name>-landingzones` | The second half | `10.10.128.0/17` |
@@ -204,7 +203,7 @@ The connectivity configuration `cc-<root_id>-hub-and-spoke-<short name>` connect
       deleteExistingPeering = "True"
 ```
 
-(Lines 171 to 184 of [stacks/connectivity/network-manager.tf](../../stacks/connectivity/network-manager.tf). The comment is in Japanese in the file.)
+(Lines 156 to 169 of [stacks/connectivity/network-manager.tf](../../stacks/connectivity/network-manager.tf). The comment is in Japanese in the file.)
 
 - Spokes are not connected to each other directly (`groupConnectivity = "None"`). They are not connected to the hubs of other regions either.
 - When there is a gateway, spokes use the hub's gateway (`useHubGateway`).

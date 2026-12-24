@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { currentLanguage, defineText, textOf } from "../../src/i18n";
 import { Channel, createKeys } from "./channel";
 import { type App, convert, GitHubError, PORTAL_APP, type Repository, register } from "./github";
-import { forget, load, type Saved, store } from "./saved";
+import { load, type Saved, store } from "./saved";
 import type { WorkState } from "./types";
 
 /** 答えを待つ時間の上限（ミリ秒）。Azure の一覧を読むのに、数十秒かかることがある。 */
@@ -44,6 +44,8 @@ export type View = {
   /** 続けてつながらないときの理由。 */
   trouble: string;
   portal: string;
+  /** 前にできあがったものに、戻れる。 */
+  previous: boolean;
 };
 
 /** ほかの「Setup」が動いていて、始められない。 */
@@ -66,7 +68,7 @@ class Session {
   private last = 0;
 
   constructor() {
-    const { app, repository, work, portal } = this.saved;
+    const { app, repository, work, portal, previous } = this.saved;
     this.view = {
       loading: false,
       problem: "",
@@ -76,6 +78,7 @@ class Session {
       runUrl: "",
       trouble: "",
       portal: portal ?? "",
+      previous: Boolean(previous),
     };
     void this.arrive();
     if (work) this.watch();
@@ -166,9 +169,16 @@ class Session {
     this.watch();
   }
 
-  /** 覚えているものを全部消して、はじめに戻る。 */
-  clear() {
-    forget();
+  /** 別の環境の初期設定を始める。できあがったものは、戻れるように残す。 */
+  another() {
+    const { portal, repository } = this.saved;
+    store({ at: Date.now(), previous: { portal, repository } });
+    window.location.reload();
+  }
+
+  /** 別の環境の初期設定をやめて、前にできあがったものに戻る。 */
+  back() {
+    store({ at: Date.now(), ...this.saved.previous });
     window.location.reload();
   }
 

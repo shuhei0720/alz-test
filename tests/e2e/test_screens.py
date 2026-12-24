@@ -1286,8 +1286,8 @@ def test_addresses_show_the_room_and_who_uses_what(page: Page) -> None:
     expect(room.filter(has_text="japanwest")).to_contain_text("/18（16,384 個）")
 
     # プールは、上から下へ入れ子で並ぶ。数字は文で、位置は帯で出す。
-    top = _pool(page, "基盤が管理するアドレスの全体")
-    expect(top.get_by_role("heading", name="japaneast のアドレス")).to_be_visible()
+    top = _pool(page, "japaneast のアドレス")
+    expect(top.get_by_role("heading", name="japaneast の払い出し用（スポーク）")).to_be_visible()
     spokes = _pool(page, "japaneast の払い出し用（スポーク）")
     expect(spokes).to_contain_text("10.10.128.0/17")
     expect(spokes).to_contain_text("32,768 個のうち、1,344 個（4%）を使っています。")
