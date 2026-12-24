@@ -116,7 +116,7 @@ export function ProgressStep({ run, signedIn }: { run: RunView; signedIn: boolea
                   </span>
                 ))}
             </span>
-            <span>
+            <span className="progress__state">
               {step.count > 0 && `${text.count(step.count)} `}
               {text.states[step.state]}
             </span>

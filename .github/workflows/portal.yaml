@@ -26,6 +26,7 @@ on:
       - docs/**
       - config/**
       - schemas/**
+      - .github/rulesets/** # 初期設定の画面から保存する
       - pyproject.toml
       - uv.lock
       - .github/actions/setup/**

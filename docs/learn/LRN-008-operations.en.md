@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: What runs by itself and what people decide, notifications, deploy and destroy, keeping current
 minutes: 40
-source_hash: "f1d64b7a1b37"
+source_hash: "9e55efbd3ee2"
 ---
 
 # Operations
@@ -366,7 +366,7 @@ The main things it creates:
 | 2 | Create your own repository from the template, and create and install a GitHub App. The workflow "Setup" starts in the repository |
 | 3 | Sign in to Azure by entering the code on the page in a Microsoft page |
 | 4 | Decide the settings and press "Run". Seeding, the commit of the settings, and the first pipelines (`bootstrap` and the portal) run in order |
-| 5 | Open the finished portal, and protect `main` (import `.github/rulesets/main.json`) |
+| 5 | Press "Protect main", and create and install the App on GitHub. Then press "Open the portal" |
 | Optional | Set approvers for the apply in the GitHub environments |
 
 The same can be created with commands (`uv run alzkit seed apply`). The code that runs inside is the same ([ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.en.md)).

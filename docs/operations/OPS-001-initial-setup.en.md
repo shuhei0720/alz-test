@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "85ed98dc77f6"
+source_hash: "d180d2e5dca0"
 ---
 
 # Initial setup procedure
@@ -88,19 +88,23 @@ Press "Run". The following is done automatically.
 It takes about an hour in total. If it stops, the reason and the fix are shown; fix it and press "Retry". It continues from where it stopped.
 If a setting is the cause, press "Change the settings". What you chose is still there.
 
-### 5. Open the portal
+### 5. Protect `main` and open the portal
 
-1. Press "Open the portal". The person who did the setup is the first platform administrator.
-2. Protect `main` from the Admin page of the portal (next section). Then deploy the platform ([OPS-002](OPS-002-landing-zone-lifecycle.en.md)).
+1. Press "Protect main" (next section).
+2. Press "Open the portal". The person who did the setup is the first platform administrator. Deploy the platform from the Admin page
+   ([OPS-002](OPS-002-landing-zone-lifecycle.en.md)).
 
 ### Protect `main`
 
-The same guidance appears in the initial setup on the Admin page of the portal.
+Press "Protect main" on the last screen of the setup or on the Admin page of the portal to open a page for this. An administrator of the repository does it.
 
-1. Save `.github/rulesets/main.json` of the repository to your computer.
-2. On GitHub, open Settings → Rules → Rulesets of the repository, choose "New ruleset" → "Import a ruleset",
-   select the file you saved and press "Create".
-3. Return to the portal and press "Check again". "The initial setup is complete" appears.
+1. Press "Start on GitHub", and press "Create GitHub App" on GitHub.
+2. On the next page, choose "Only select repositories", select only this repository and press "Install".
+3. "main is protected" appears. Press "Check again" on the Admin page of the portal, and it says "The initial setup is complete".
+
+This creates a throwaway GitHub App that is used only for this setting. Once it has set the rules in `.github/rulesets/main.json` of the repository,
+it is removed from the repository automatically and its key is not kept. Its name stays in the list of apps on GitHub, and you can delete it with the link on the last page.
+To set this up by hand, follow "To set it up by hand" on the Admin page of the portal and import the rules file on GitHub.
 
 With `main` protected, getting a change into `main` requires a pull request and a passing check `Static checks`.
 The check that limits changes made by the portal to landing zone definitions only works when this is in place
@@ -236,7 +240,8 @@ uv run pytest --live tests/spec/test_tenant.py tests/spec/test_bootstrap.py
 | GitHub says "Name is already in use" | An App with the same name exists somewhere on GitHub. Change the name on the GitHub screen and create it (any name works) |
 | "The App cannot be found on GitHub" is shown | The App was deleted on the GitHub side. Do "Create the GitHub App" above from the beginning. The key is replaced with a new one |
 | Installed, but still at step 2 | This repository is not included in the installation. Add the repository in GitHub's Settings → Applications → the App you created → Configure |
-| Imported the ruleset, but still "main is not protected" | Check that the ruleset is "Active" and that its target is the default branch. The check name is `Static checks` (the job name in `.github/workflows/ci.yaml`). Branch protection in the old style (the Branches screen) does not count |
+| Protecting `main` is refused with a 403 that says "Upgrade to GitHub Pro" | The repository is private and is on GitHub's free plan. Make the repository public, or upgrade the plan |
+| Protected it, but still "main is not protected" | Check that the ruleset is "Active" and that its target is the default branch. The check name is `Static checks` (the job name in `.github/workflows/ci.yaml`). Branch protection in the old style (the Branches screen) does not count |
 | An apply job fails with `AADSTS7002131` | The identities that can change Azure only trust the jobs of `terraform.yaml` on `main`. Check that it was not started from a branch and that the workflow file name was not changed. If the repository's name or owner changed, fix `config/platform.yaml` and seed again |
 
 ## Running again and changing settings

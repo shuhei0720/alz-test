@@ -5,15 +5,17 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from playwright.sync_api import Page, expect
 
 from alzkit.paths import RepoPaths
 from tests.e2e.conftest import REPO
-from tests.setup_world import SECTION, SUBSCRIPTIONS, World
+from tests.setup_world import REPOSITORY, SECTION, SUBSCRIPTIONS, World
 
 
 @pytest.fixture(autouse=True)
@@ -39,6 +41,21 @@ def _connect_repository(page: Page) -> None:
     page.get_by_role("button", name=re.compile("を使う$")).click()
 
 
+def _protect(page: Page) -> None:
+    page.get_by_role("button", name="GitHub で始める").click()
+    page.get_by_role("link", name="Create GitHub App").click()
+    page.get_by_role("link", name="Install").click()
+    expect(page.get_by_text("main を保護しました")).to_be_visible()
+
+
+def _rules(world: World) -> list[dict[str, Any]]:
+    return [{key: rule[key] for key in rule if key != "id"} for rule in world.rulesets]
+
+
+MAIN_RULES = json.loads((REPO / ".github/rulesets/main.json").read_text(encoding="utf-8"))
+LEFT = "element => element.getBoundingClientRect().left"
+
+
 def _sign_in(page: Page) -> None:
     expect(page.get_by_text("SAMPLE123")).to_be_visible(timeout=30_000)
     with page.expect_popup():
@@ -62,7 +79,7 @@ def _run(page: Page) -> None:
     page.get_by_role("button", name="実行する").click()
 
 
-@pytest.mark.req("FR-SET-01", "FR-SET-02", "FR-SET-04")
+@pytest.mark.req("FR-SET-01", "FR-SET-02", "FR-SET-04", "FR-SET-06")
 def test_setup_from_the_introduction_to_the_portal(page: Page, site: str) -> None:
     world = _open(page, site)
     page.goto(site)
@@ -84,6 +101,49 @@ def test_setup_from_the_introduction_to_the_portal(page: Page, site: str) -> Non
     # 終わったら、鍵をブラウザーに残さない。
     kept = page.evaluate("localStorage.getItem('alzsetup')")
     assert "PRIVATE KEY" not in kept and '"keys"' not in kept
+
+    # 続けて、main を保護する。
+    page.get_by_role("link", name="main を保護する").click()
+    _protect(page)
+    assert _rules(world) == [MAIN_RULES]
+    expect(page.get_by_role("link", name="ポータルを開く")).to_have_attribute(
+        "href", re.compile("^https://ca-alz-portal")
+    )
+
+
+@pytest.mark.req("FR-SET-06")
+def test_main_is_protected_with_a_throwaway_app(page: Page, site: str) -> None:
+    """ポータルの「管理」から開いたとき。終わると、App は外れ、鍵は残らない。何度しても同じ。"""
+    world = _open(page, site)
+    for _ in range(2):
+        page.goto("about:blank")
+        page.goto(f"{site}/protect.html#{REPOSITORY.owner}/{REPOSITORY.repository}")
+        _protect(page)
+        assert _rules(world) == [MAIN_RULES]
+        assert not world.installed
+        assert "PRIVATE KEY" not in page.evaluate("sessionStorage.getItem('alzprotect')")
+    expect(page.get_by_role("link", name="GitHub の画面で消す")).to_have_attribute(
+        "href", re.compile("/organizations/contoso-sample/settings/apps/alz-protect-.+/advanced$")
+    )
+
+
+@pytest.mark.req("FR-SET-06")
+def test_protection_can_be_tried_again(page: Page, site: str) -> None:
+    """違うリポジトリに入れたら、そこには何もせずに、入れ直してもらう。"""
+    world = _open(page, site)
+    page.goto(f"{site}/protect.html")
+    expect(page.get_by_text("保護するリポジトリが、分かりません")).to_be_visible()
+
+    page.goto("about:blank")
+    page.goto(f"{site}/protect.html#{REPOSITORY.owner}/another")
+    page.get_by_role("button", name="GitHub で始める").click()
+    page.get_by_role("link", name="Create GitHub App").click()
+    page.get_by_role("link", name="Install").click()
+    expect(page.get_by_role("alert")).to_contain_text("contoso-sample/another に入っていません")
+    page.get_by_role("button", name="もう一度試す").click()
+    expect(page.get_by_role("alert")).to_contain_text("contoso-sample/another に入っていません")
+    expect(page.get_by_role("link", name="GitHub で入れる")).to_be_visible()
+    assert not world.rulesets
 
 
 @pytest.mark.req("FR-SET-04")
@@ -162,6 +222,12 @@ def test_settings_are_chosen_again_after_a_failure(page: Page, site: str) -> Non
     billing.select_option(value=SECTION)
     _run(page)
     expect(page.get_by_text("請求先の所有者が要ります")).to_be_visible(timeout=60_000)
+    # スマホの幅では、段の状態を、名前の下に出す（番号の細い列に落とさない）。
+    page.set_viewport_size({"width": 390, "height": 800})
+    step = page.get_by_role("listitem").filter(has_text="常設部分を作る")
+    name = step.get_by_text("常設部分を作る")
+    state = step.get_by_text("止まりました", exact=True)
+    assert state.evaluate(LEFT) == name.evaluate(LEFT)
     page.get_by_role("button", name="設定を選び直す").click()
     expect(billing).to_have_value(SECTION, timeout=30_000)
     billing.select_option(value="")

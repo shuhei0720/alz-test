@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-22
-source_hash: "bb4157eca529"
+source_hash: "e6d86e92caa8"
 ---
 
 # Detailed design (portal)
@@ -261,7 +261,8 @@ sequenceDiagram
 
 The protection of `main` (step 3) is checked by asking GitHub after the installation. If the rules on `main` require
 both PRs and the check `Static checks`, it is considered protected.
-The rules are created by a repository administrator by importing `.github/rulesets/main.json` on GitHub's screen.
+The rules (`.github/rulesets/main.json`) are set by a repository administrator on a page of the introduction site that "Protect main" opens
+(it uses a throwaway GitHub App; [ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.en.md)). Saving the file and importing it on GitHub's screen also works.
 The portal only has the permission to read the rules (so that a hijacked portal cannot remove them).
 Even if `main` is not protected, requests and platform deployment are not stopped. The platform administrator's home and "Administration" keep showing that it needs to be done.
 

@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-21
 summary: The portal screens seen by a platform administrator, and the code behind them
 minutes: 40
-source_hash: "48f7ba9c1a75"
+source_hash: "96c4945ba9da"
 ---
 
 # Using the portal
@@ -275,7 +275,7 @@ How far the initial setup has got is not stored either. Each time, it is worked 
 | `unknown` | The key vault or GitHub cannot be reached | Shows "Check again". The other screens work as they are |
 
 Whether `main` is protected is judged by whether the rules on `main` require both a PR and the check `Static checks` (`REQUIRED_CHECK` in `github.py`).
-A repository administrator creates the rules by importing `.github/rulesets/main.json` on GitHub's screens.
+A repository administrator sets the rules on the page that "Protect main" opens. A throwaway GitHub App applies `.github/rulesets/main.json` and is removed when it is done.
 The portal can only read the rules, so that a taken-over portal cannot remove the protection.
 
 ### 5.2 Deploying and destroying the platform

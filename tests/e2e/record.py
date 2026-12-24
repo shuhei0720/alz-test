@@ -889,7 +889,7 @@ def docs(film: Film) -> None:
 
 
 def setup(film: Film) -> None:
-    """初期設定: GitHub とつなぎ、サインインし、設定を選んで、ポータルができるまで。"""
+    """初期設定: GitHub とつなぎ、サインインし、設定を選び、できあがったら main を保護する。"""
     page = film.page
     world = World(RepoPaths(REPO), pace=0.5)
     world.site = film.url
@@ -938,7 +938,15 @@ def setup(film: Film) -> None:
     film.click(run)
     opened = page.get_by_role("link", name=say("ポータルを開く", "Open the portal"))
     film.watch(opened, ms=450)
-    opened.scroll_into_view_if_needed()
+    film.snap(1500)
+    film.click(page.get_by_role("link", name=say("main を保護する", "Protect main")), leaves=True)
+    begin = page.get_by_role("button", name=say("GitHub で始める", "Start on GitHub"))
+    expect(begin).to_be_visible()
+    film.snap(1500)
+    film.click(begin, leaves=True)
+    film.click(page.get_by_role("link", name="Create GitHub App"), leaves=True)
+    film.click(page.get_by_role("link", name="Install"), leaves=True)
+    expect(page.get_by_text(say("main を保護しました", "main is protected"))).to_be_visible()
     film.snap(1800)
 
 

@@ -12,6 +12,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from alzkit import config
+from tests.e2e.conftest import REPO
 
 pytestmark = pytest.mark.req("NFR-TST-07")
 
@@ -279,6 +280,13 @@ def test_administrator_sets_up_github_from_the_portal(
     # 3. main を保護する。GitHub の画面で、リポジトリの管理者が行う（見本では、開くだけで済む）。
     unprotected = page.get_by_text("main が保護されていません")
     expect(unprotected).to_be_visible()
+    link = page.get_by_role("link", name="main を保護する")
+    expect(link).to_have_attribute("href", re.compile(r"/protect\.html#[\w-]+/[\w-]+$"))
+    page.get_by_text("自分で設定するとき").click()
+    with page.expect_download() as saved:
+        page.get_by_role("link", name="ルールのファイルを保存する").click()
+    assert saved.value.suggested_filename == "main.json"
+    assert saved.value.path().read_bytes() == (REPO / ".github/rulesets/main.json").read_bytes()
     with page.expect_popup() as opened:
         page.get_by_role("link", name="GitHub のルールの画面を開く").click()
     opened.value.close()

@@ -1,19 +1,35 @@
 // GitHub の API。紹介ページで作った GitHub App として、ブラウザーから直接呼ぶ。
-//
-// App の権限は、ポータルが使うものと同じ（src/alzportal/github.py の permissions。
-// 同じことは、tests/unit/setup/test_site.py が確かめる）。
 import { defineText, textOf } from "../../src/i18n";
 import { SITE_URL } from "../../src/template";
 
 const API = "https://api.github.com";
 const WEB = "https://github.com";
 
-const PERMISSIONS = {
-  actions: "write",
-  checks: "read",
-  contents: "write",
-  metadata: "read",
-  pull_requests: "write",
+/** ポータルの App。権限は、ポータルが使うものと同じ（src/alzportal/github.py の permissions。
+ * 同じことは、tests/unit/setup/test_site.py が確かめる）。 */
+export const PORTAL_APP: Purpose = {
+  name: "alz-portal",
+  description: "セルフサービスポータルが、申請を PR にするのに使う。",
+  page: "setup.html",
+  permissions: {
+    actions: "write",
+    checks: "read",
+    contents: "write",
+    metadata: "read",
+    pull_requests: "write",
+  },
+};
+
+/** `main` の保護を設定するためだけの、使い捨ての App（protection.ts）。 */
+export const PROTECTION_APP: Purpose = {
+  name: "alz-protect",
+  description: "main の保護を 1 回だけ設定する。終わったら消してよい。",
+  page: "protect.html",
+  permissions: {
+    administration: "write",
+    contents: "read",
+    metadata: "read",
+  },
 };
 
 const TEXT = defineText(
@@ -27,6 +43,13 @@ const TEXT = defineText(
   },
 );
 
+/** 作る App の使い道。`page` は、GitHub から戻ってくる画面。 */
+type Purpose = {
+  name: string;
+  description: string;
+  page: string;
+  permissions: Record<string, "read" | "write">;
+};
 export type App = { id: number; slug: string; pem: string };
 export type Repository = { id: number; name: string; installation: number };
 export type WorkflowRun = {
@@ -78,25 +101,24 @@ async function request(method: string, path: string, options: Options = {}): Pro
 // --- App を作る ---------------------------------------------------------------
 
 /** App の設定を付けて、GitHub の画面へ移る。`organization` が空なら、個人の App。 */
-export function register(state: string, organization: string) {
-  const page = (name: string) => new URL(name, window.location.href).href;
-  const owner = organization ? `organizations/${encodeURIComponent(organization)}/` : "";
+export function register(purpose: Purpose, state: string, organization: string) {
+  const page = new URL(purpose.page, window.location.href).href;
   const form = document.createElement("form");
   form.method = "post";
-  form.action = `${WEB}/${owner}settings/apps/new?state=${state}`;
+  form.action = `${appsUrl(organization)}/new?state=${state}`;
   const input = document.createElement("input");
   input.type = "hidden";
   input.name = "manifest";
   input.value = JSON.stringify({
     // GitHub 全体で一意の名前が要る。作り直しても重ならないように、末尾を変える。
-    name: `alz-portal-${state.slice(0, 8)}`,
+    name: `${purpose.name}-${state.slice(0, 8)}`,
     url: SITE_URL,
-    description: "セルフサービスポータルが、申請を PR にするのに使う。",
-    redirect_url: page("setup.html"),
-    setup_url: page("setup.html"),
+    description: purpose.description,
+    redirect_url: page,
+    setup_url: page,
     hook_attributes: { url: `${SITE_URL}unused`, active: false },
     public: false,
-    default_permissions: PERMISSIONS,
+    default_permissions: purpose.permissions,
     default_events: [],
   });
   form.append(input);
@@ -115,6 +137,19 @@ export function installUrl(app: App) {
   return `${WEB}/apps/${app.slug}/installations/new`;
 }
 
+/** 持ち主の、App の一覧の画面。`organization` が空なら、個人。 */
+export function appsUrl(organization: string) {
+  const owner = organization ? `organizations/${encodeURIComponent(organization)}/` : "";
+  return `${WEB}/${owner}settings/apps`;
+}
+
+/** リポジトリの持ち主が組織なら、その名前。個人なら空。 */
+export async function organizationOf(repository: string): Promise<string> {
+  const [owner = ""] = repository.split("/");
+  const { type } = await (await request("GET", `/users/${owner}`)).json();
+  return type === "Organization" ? owner : "";
+}
+
 // --- App として呼ぶ -------------------------------------------------------------
 
 /** App を入れたリポジトリ。 */
@@ -130,6 +165,11 @@ export async function repositories(app: App): Promise<Repository[]> {
     }
   }
   return found;
+}
+
+/** App を、入れた先から外す。鍵があっても、もう何もできなくなる。 */
+export async function uninstall(app: App, { installation }: Repository) {
+  await request("DELETE", `/app/installations/${installation}`, { token: await appToken(app) });
 }
 
 /** 1 つのリポジトリ。トークンは、メモリーにだけ置き、切れる前に取り直す。 */
