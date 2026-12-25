@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: A map of the repository, how settings connect to deployment, the test layers, and examples of changes
 minutes: 40
-source_hash: "251624b839b0"
+source_hash: "639a6b22426a"
 ---
 
 # Finding your way around the code
@@ -144,6 +144,7 @@ The list of commands is in [src/alzkit/__main__.py](../../src/alzkit/__main__.py
 | `ci env`, `ci client-id`, `ci backend`, `ci state-exists`, `ci platform-deployed` | Sign-in settings, the identities' client IDs, the state location, whether the platform is deployed |
 | `ci landing-zone-mode`, `ci vending-mode` | What this run does |
 | `ci landing-zones [--changed-from]` | The names of the landing zones to handle |
+| `ci new-subscription <landing zone> [--wait]` | Whether a new subscription is created first, and the wait until it can be used |
 | `ci annotate-terraform` | Turns the errors in Terraform's output into GitHub Actions annotations |
 | `ci release build` / `upload` / `evaluation`, `ci portal-url`, `ci agents-changed` | The portal's release, URL, and the evaluation of the agents |
 | `policy remediate`, `policy exemptions` | Policy remediation, exemptions that are close to or past expiry |

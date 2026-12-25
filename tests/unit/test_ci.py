@@ -1516,3 +1516,286 @@ def test_setup_retries_the_dependency_install(
     assert result.returncode == code
     assert log.read_text(encoding="utf-8").splitlines() == calls
     assert result.stdout.count("::warning::") == min(failures, 2)
+
+
+# --- 新しく作るサブスクリプション -----------------------------------------------
+
+CREATED = "99999999-9999-9999-9999-999999999999"
+OWNER = {"actions": ["*"], "notActions": [], "dataActions": [], "notDataActions": []}
+CONTRIBUTOR = {**OWNER, "notActions": ["Microsoft.Authorization/*/Write"]}
+READER = {**OWNER, "actions": ["*/read"]}
+# 権限が効いたと見るまでの、続けての確かめの間の待ち。
+CONFIRMED = [ci.READY_GAP] * (ci.READY_CHECKS - 1)
+
+
+class NewSubscription:
+    """作ったばかりのサブスクリプションのまわりの Azure。
+
+    `readable` 回目の読み取りから、別名を読める。
+    `appears` 回目の読み取りで、管理グループの階層に出る。
+    `owner` 回目の読み取りから、作った ID の所有者の権限が効く（権限の一覧に出る）。
+    `inside` 回目の読み取りから、所有者として、中を読める。
+    """
+
+    def __init__(
+        self,
+        platform: config.Platform,
+        *,
+        alias: int = 200,
+        readable: int = 1,
+        appears: int = 1,
+        owner: int = 1,
+        inside: int = 1,
+        before: httpx.Response | None = None,
+    ) -> None:
+        self._alias = f"/providers/Microsoft.Subscription/aliases/{platform.root_id}-shop"
+        top = naming.management_group_ids(platform)["root"]
+        self._placed = f"{naming.management_group_resource_id(top)}/subscriptions/{CREATED}"
+        self._status, self._appears, self._owner = alias, appears, owner
+        self._readable, self._inside = readable, inside
+        self._refused = httpx.Response(
+            403, json={"error": {"code": "AuthorizationFailed", "message": "no"}}
+        )
+        self._before = before or self._refused
+        self.paths: list[str] = []
+        self.slept: list[float] = []
+        self.connections = 0
+        self.said: list[str] = []
+
+    def connect(self) -> ArmClient:
+        self.connections += 1
+        return ArmClient(
+            FakeCredential(), transport=httpx.MockTransport(self._answer), sleep=lambda _: None
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.paths.append(path)
+        if path == self._alias:
+            status = 404 if self.paths.count(path) < self._readable else self._status
+            if status != 200:
+                return httpx.Response(status, json={"error": {"code": "x", "message": "x"}})
+            return httpx.Response(200, json={"properties": {"subscriptionId": CREATED.upper()}})
+        if path == self._placed:
+            if self.paths.count(path) >= self._appears:
+                return httpx.Response(200, json={"name": CREATED})
+            # 実環境の応答（2026-12-25）。
+            message = f"'/subscriptions/{CREATED}' not found"
+            return httpx.Response(404, json={"error": {"code": "NotFound", "message": message}})
+        if path == f"/subscriptions/{CREATED}/resourcegroups":
+            if self.paths.count(path) < self._inside:
+                return self._refused
+            return httpx.Response(200, json={"value": []})
+        assert path == f"/subscriptions/{CREATED}/providers/Microsoft.Authorization/permissions"
+        if self.paths.count(path) < self._owner:
+            return self._before
+        return httpx.Response(200, json={"value": [READER, OWNER]})
+
+    def wait(self, platform: config.Platform, *, settle: bool) -> str:
+        return ci.wait_for_new_subscription(
+            platform,
+            self.connect,
+            "shop",
+            settle=settle,
+            sleep=self.slept.append,
+            report=self.said.append,
+        )
+
+
+@pytest.mark.req("FR-VND-02")
+@pytest.mark.parametrize(
+    ("definition", "alias", "step"),
+    [
+        (None, 404, "none"),
+        ({"subscription_id": CREATED}, 404, "none"),
+        ({}, 404, "create"),
+        # ほかの ID が作った別名は、読めない。作る操作に、Azure の理由を言わせる。
+        ({}, 401, "create"),
+        ({}, 200, "created"),
+    ],
+)
+def test_pipeline_knows_whether_the_subscription_is_still_to_be_created(
+    platform: config.Platform, definition: dict | None, alias: int, step: str
+) -> None:
+    azure = NewSubscription(platform, alias=alias)
+    definitions = {} if definition is None else {"shop": definition}
+
+    with azure.connect() as client:
+        assert ci.new_subscription_step(platform, definitions, client, "shop") == step
+    # 新しく作らない払い出しでは、Azure に何も聞かない。
+    assert bool(azure.paths) == (step != "none")
+
+
+def test_an_alias_that_cannot_be_read_for_another_reason_is_a_failure(
+    platform: config.Platform,
+) -> None:
+    azure = NewSubscription(platform, alias=500)
+
+    with azure.connect() as client, pytest.raises(arm.ArmError):
+        ci.new_subscription_step(platform, {"shop": {}}, client, "shop")
+
+
+@pytest.mark.req("FR-VND-02")
+def test_a_new_subscription_is_not_touched_until_it_is_in_the_hierarchy(
+    platform: config.Platform,
+) -> None:
+    """階層に出るまでは、サブスクリプションの中を読まない。出た後も、少し置いてから読む。
+
+    作った直後に中に触ると、断られ、その実行は 30 分やり直しても通らなかった（2026-12-25、実環境）。
+    """
+    azure = NewSubscription(platform, appears=3)
+
+    assert azure.wait(platform, settle=True) == CREATED
+    inside = next(i for i, path in enumerate(azure.paths) if path.startswith("/subscriptions/"))
+    before = [path for path in azure.paths[:inside] if "/managementGroups/" in path]
+    assert len(before) == 3
+    assert azure.slept == [ci.HIERARCHY_POLL, ci.HIERARCHY_POLL, ci.SETTLE, *CONFIRMED]
+
+
+def test_a_subscription_created_by_an_earlier_run_is_checked_at_once(
+    platform: config.Platform,
+) -> None:
+    """前の実行で作ったもの（やり直し、毎日の実行、次の申請）は、待たずに確かめる。
+
+    管理グループに置いた後は、最上位の直下にはない。階層は読まない。
+    """
+    azure = NewSubscription(platform, appears=1000)
+
+    assert azure.wait(platform, settle=False) == CREATED
+    assert azure.slept == CONFIRMED
+    assert not [path for path in azure.paths if "/managementGroups/" in path]
+
+
+@pytest.mark.req("FR-VND-02")
+def test_owner_access_is_checked_with_a_new_sign_in_each_time(platform: config.Platform) -> None:
+    """断られたサインインは使い回さない。間隔は、広げていく。"""
+    azure = NewSubscription(platform, owner=4)
+
+    assert azure.wait(platform, settle=True) == CREATED
+    assert azure.slept == [ci.SETTLE, *ci.OWNER_WAITS[:3], *CONFIRMED]
+    # 階層を読む 1 回と、断られた 3 回と、続けて通った 3 回。
+    assert azure.connections == 1 + 3 + ci.READY_CHECKS
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_a_refused_read_of_the_permissions_means_not_yet(
+    platform: config.Platform, status: int
+) -> None:
+    refused = httpx.Response(status, json={"error": {"code": "x", "message": "x"}})
+    azure = NewSubscription(platform, owner=2, before=refused)
+
+    assert azure.wait(platform, settle=False) == CREATED
+    assert azure.slept == [ci.OWNER_WAITS[0], *CONFIRMED]
+
+
+@pytest.mark.req("FR-VND-02")
+def test_owner_in_the_list_is_not_enough_until_the_inside_can_be_read(
+    platform: config.Platform,
+) -> None:
+    """権限の一覧は、作った瞬間から所有者と出る。それでも、中への操作は断られた（2026-12-25）。
+
+    中を実際に読めるまで待つ。読めた後も、サインインし直して、続けて通ることを確かめる。
+    """
+    azure = NewSubscription(platform, inside=3)
+
+    assert azure.wait(platform, settle=False) == CREATED
+    assert azure.slept == [*ci.OWNER_WAITS[:2], *CONFIRMED]
+    assert azure.paths[-1] == f"/subscriptions/{CREATED}/resourcegroups"
+
+
+def test_an_alias_written_a_moment_ago_is_read_again(platform: config.Platform) -> None:
+    """作った直後は、書いた別名が、まだ読めないことがある。この実行で作ったときは、読み直す。"""
+    azure = NewSubscription(platform, readable=3)
+
+    assert azure.wait(platform, settle=True) == CREATED
+    assert azure.slept[:3] == [ci.HIERARCHY_POLL, ci.HIERARCHY_POLL, ci.SETTLE]
+
+
+def test_less_than_owner_is_not_enough(platform: config.Platform) -> None:
+    """共同作成者（ロールの割り当てを書けない）や閲覧者では、払い出しの適用は通らない。"""
+    less = httpx.Response(200, json={"value": [READER, CONTRIBUTOR]})
+    azure = NewSubscription(platform, owner=2, before=less)
+
+    assert azure.wait(platform, settle=False) == CREATED
+    assert azure.slept == [ci.OWNER_WAITS[0], *CONFIRMED]
+
+
+@pytest.mark.parametrize(("settle", "waits"), [(True, ci.OWNER_WAITS), (False, ci.OWNER_WAITS[:3])])
+def test_waiting_for_owner_access_gives_up_with_what_to_do(
+    platform: config.Platform, settle: bool, waits: tuple[float, ...]
+) -> None:
+    """前の実行で作ったものは、長くは待たない。"""
+    azure = NewSubscription(platform, owner=1000)
+
+    with pytest.raises(ci.SubscriptionNotReady, match="やり直してください"):
+        azure.wait(platform, settle=settle)
+    assert azure.slept == [*([ci.SETTLE] if settle else []), *waits]
+
+
+def test_a_subscription_that_does_not_show_in_the_hierarchy_is_still_checked(
+    platform: config.Platform,
+) -> None:
+    """階層に出なくても、止めない（出るまでの時間は、確かめられていない）。権限で決める。"""
+    azure = NewSubscription(platform, appears=1000)
+
+    assert azure.wait(platform, settle=True) == CREATED
+    assert azure.slept == [*[ci.HIERARCHY_POLL] * ci.HIERARCHY_POLLS, ci.SETTLE, *CONFIRMED]
+    assert azure.paths[-1].startswith("/subscriptions/")
+
+
+def test_waiting_needs_the_alias(platform: config.Platform) -> None:
+    azure = NewSubscription(platform, alias=404)
+
+    with pytest.raises(ci.SubscriptionNotReady, match="別名"):
+        azure.wait(platform, settle=False)
+
+
+@pytest.mark.req("FR-VND-02")
+def test_new_subscription_is_created_and_waited_for_before_the_rest_is_planned(
+    repo: RepoPaths,
+) -> None:
+    """適用は、先にサブスクリプションだけを作り、権限が効くのを待ってから、残りを plan する。
+
+    残りの plan と適用は、待った後に始まる Terraform（新しいサインイン）で動く。
+    """
+    steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
+    names = [step.get("name") for step in steps]
+    at = names.index("Create the subscription first")
+    assert names.index("Platform deployed") < at < names.index("Plan")
+    step = steps[at]
+    assert step["if"] == "inputs.stack == 'landing-zones' && inputs.mode == 'apply'"
+    assert step["working-directory"] == "stacks/${{ inputs.stack }}"
+    run = step["run"]
+    # 先に適用するのは、作るところと、作った時刻の控えだけ。どちらも、払い出しのスタックにある。
+    targets = re.findall(r"-target=(\S+)", run)
+    assert targets == ["azapi_resource_action.subscription", "terraform_data.created"]
+    stack = (repo.root / "stacks" / "landing-zones" / "main.tf").read_text(encoding="utf-8")
+    for target in targets:
+        kind, name = target.split(".")
+        assert f'resource "{kind}" "{name}" {{' in stack
+    created = run.index('uv run alzkit ci new-subscription "$INSTANCE" --wait --settle')
+    assert run.index("terraform apply") < created
+    assert 'elif [ "$step" = created ]' in run[created:]
+
+
+def test_new_subscription_command_prints_the_step(
+    scratch_repo: RepoPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    platform = config.load(scratch_repo.config)
+    azure = NewSubscription(platform, alias=404)
+    monkeypatch.setattr("alzkit.arm.ArmClient", lambda credential: azure.connect())
+    monkeypatch.setattr("alzkit.credential.default_credential", lambda tenant: FakeCredential())
+    (scratch_repo.config / "landing-zones" / "shop.yaml").write_text(
+        (scratch_repo.config / "landing-zones" / "sales-portal.yaml")
+        .read_text(encoding="utf-8")
+        .replace("subscription_id:", "# subscription_id:"),
+        encoding="utf-8",
+    )
+
+    assert main(["--root", str(scratch_repo.root), "ci", "new-subscription", "shop"]) == 0
+    assert capsys.readouterr().out.strip() == "create"
+    assert main(["--root", str(scratch_repo.root), "ci", "new-subscription", "sales-portal"]) == 0
+    assert capsys.readouterr().out.strip() == "none"
+
+    assert main(["--root", str(scratch_repo.root), "ci", "new-subscription", "shop", "--wait"]) == 1
+    assert "::error title=shop のサブスクリプション::" in capsys.readouterr().err

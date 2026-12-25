@@ -31,6 +31,7 @@ ci platform-deployed                基盤（払い出しの直前のスタッ�
 ci landing-zone-mode                基盤のパイプラインが、今回の実行で何をするか
 ci vending-mode                     払い出しのパイプラインが、今回の実行で何をするか
 ci landing-zones                    扱う払い出しの名前
+ci new-subscription <払い出し>      新しいサブスクリプションを先に作るか。作った後、使えるまで待つ
 ci annotate-terraform               Terraform の出力のエラーを、GitHub Actions の注釈にする
 ci portal-url                       ポータルの URL
 ci agents-changed --changed-from <コミット>  エージェントを評価するか
@@ -133,6 +134,24 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
 
     from alzkit.arm import ArmClient
     from alzkit.credential import default_credential
+
+    if args.ci_command == "new-subscription":
+
+        def connect() -> ArmClient:
+            # 呼ぶたびに、サインインし直す（作った直後の権限は、新しいトークンで確かめる）。
+            return ArmClient(default_credential(platform.tenant_id))
+
+        if not args.wait:
+            definitions = config.read_landing_zones(paths.config)
+            with connect() as arm:
+                print(ci.new_subscription_step(platform, definitions, arm, args.instance))
+            return 0
+        try:
+            ci.wait_for_new_subscription(platform, connect, args.instance, settle=args.settle)
+        except ci.SubscriptionNotReady as error:
+            print(f"::error title={args.instance} のサブスクリプション::{error}", file=sys.stderr)
+            return 1
+        return 0
 
     credential = default_credential(platform.tenant_id)
     if args.ci_command == "state-exists":
@@ -661,6 +680,17 @@ def _parser() -> argparse.ArgumentParser:
     ci_state.add_argument("--instance", help="払い出しの名前（払い出しのスタックだけ）")
     ci_commands.add_parser(
         "platform-deployed", help="基盤（払い出しの直前のスタックまで）がデプロイ済みなら true"
+    )
+    ci_new = ci_commands.add_parser(
+        "new-subscription",
+        help="払い出しの適用の前にすることを出す: none、create（先に作る）、created（作ってある）",
+    )
+    ci_new.add_argument("instance", help="払い出しの名前")
+    ci_new.add_argument(
+        "--wait", action="store_true", help="作ったサブスクリプションで、権限が効くまで待つ"
+    )
+    ci_new.add_argument(
+        "--settle", action="store_true", help="この実行で作った。確かめる前に、少し置く"
     )
     ci_release = ci_commands.add_parser("release", help="ポータルの配布物")
     release_commands = ci_release.add_subparsers(dest="release_command", required=True)

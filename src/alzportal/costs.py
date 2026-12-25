@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from typing import Any
 
-from alzkit.arm import ArmClient
+from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
 from alzportal.auth import Principal
 from alzportal.directory import PLATFORM_LABELS, Directory, LandingZones, Subscription
@@ -51,6 +51,12 @@ KEPT = 200
 """月ごとに、リソースの単位で覚えておく数（費用の大きい順）。残りは、サービスごとにまとめる。"""
 SHOWN = 10
 """内訳に並べる数。残りは「その他」にまとめる。"""
+NOT_COUNTED_YET = "offer type"
+"""費用の集計に、まだ出ていないサブスクリプションへの問い合わせに、Cost Management が返す文の一部。
+
+作ったばかりのサブスクリプションは、1〜2 日のあいだ、こう断られる（2026-12-25、実環境で確認）:
+404「Given subscription … doesn't have valid WebDirect/AIRS offer type.」
+費用を出せない契約のサブスクリプションも、同じ形で断られる。"""
 
 READY = "ready"
 PENDING = "pending"
@@ -155,6 +161,8 @@ class Costs:
             "tag": tag,
             "tag_keys": sorted({key for found in tags.values() for key in found}),
             "allocation": self._share(subscription, month),
+            # Azure の費用の集計に、まだ出ていない（作ったばかり）。額は 0 で、画面がそう断る。
+            "counted": record.get("counted", True),
         }
 
     def allocation(self, principal: Principal, month: str = "") -> dict[str, Any]:
@@ -325,8 +333,18 @@ class Costs:
             "from": f"{previous}-01T00:00:00Z",
             "to": f"{self._today().isoformat()}T23:59:59Z",
         }
-        daily = self._arm.cost(scope, _question(period, "Daily"))
-        monthly = self._arm.cost(scope, _question(period, "Monthly", "ResourceId", "ServiceName"))
+        counted = True
+        try:
+            daily = self._arm.cost(scope, _question(period, "Daily"))
+            monthly = self._arm.cost(
+                scope, _question(period, "Monthly", "ResourceId", "ServiceName")
+            )
+        except ArmError as error:
+            if not _not_counted_yet(error):
+                raise
+            # 読めなかったことにすると、基盤の費用と配賦が、1〜2 日のあいだ、全員に出なくなる。
+            # 費用のないものとして覚え、いつもの間隔で読み直す。
+            daily, monthly, counted = [], [], False
         days = {_day(row["UsageDate"]): float(row["Cost"]) for row in daily}
         items = _fold(
             [
@@ -352,6 +370,7 @@ class Costs:
             "days": days,
             "items": items,
             "tags": tags,
+            "counted": counted,
         }
 
     def _known_currency(self) -> str:
@@ -402,6 +421,10 @@ def allocate(total: float, costs: Mapping[str, float], decimals: int) -> dict[st
     for name in by_fraction[:left]:
         units[name] += 1
     return {name: value / unit for name, value in units.items()}
+
+
+def _not_counted_yet(error: ArmError) -> bool:
+    return error.status_code in (400, 404) and NOT_COUNTED_YET in error.message.lower()
 
 
 def _question(period: dict[str, str], granularity: str, *dimensions: str) -> dict[str, Any]:

@@ -440,3 +440,51 @@ def test_the_log_export_does_not_wait_for_other_bad_requests(repo: RepoPaths) ->
     error = EXPORT.format(message="Table 'NoSuchTable' is not supported for export.")
 
     assert not any(re.search(pattern, error) for pattern in _log_export_retry(repo))
+
+
+# 2026-12-25 に実環境で返った文面（サブスクリプションの ID は置き換えた）。
+# サブスクリプションを作った 1 秒後に、管理グループに置く要求が断られた。
+PLACEMENT = """PUT https://management.azure.com/providers/Microsoft.Management/managementGroups/alz-corp/subscriptions/0000
+--------------------------------------------------------------------------------
+RESPONSE 409: 409 Conflict
+ERROR CODE: Conflict
+--------------------------------------------------------------------------------
+{{
+  "error": {{
+    "code": "Conflict",
+    "message": "{message}"
+  }}
+}}
+--------------------------------------------------------------------------------
+"""
+STILL_SYNCHRONIZING = (
+    "Subscription 0000 is still being synchronized with Management Groups, "
+    "so permissions cannot be verified yet. Please retry later."
+)
+
+
+def _placement_retry(repo: RepoPaths) -> list[str]:
+    """管理グループに置く操作だけが待つパターン（階層との同期）。"""
+    text = (repo.root / "stacks" / "landing-zones" / "main.tf").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    statement = _statement(lines, lines.index('resource "azapi_resource" "placement" {'))
+    assert re.search(r"error_message_regex.*local\.retry_hierarchy_sync", statement)
+    found = re.search(r"^\s*retry_hierarchy_sync\s*=\s*\[(.*)\]$", text, re.MULTILINE)
+    assert found is not None, "retry_hierarchy_sync がない"
+    return re.findall(r'"((?:[^"\\]|\\.)*)"', found.group(1))
+
+
+def test_placing_a_new_subscription_waits_for_the_hierarchy(repo: RepoPaths) -> None:
+    """作ったばかりのサブスクリプションは、階層との同期が終わるまで、管理グループに置けない。
+
+    待たないと、新しく作る払い出しの最初の適用が落ちる（2026-12-25、実環境で起きた）。
+    """
+    error = PLACEMENT.format(message=STILL_SYNCHRONIZING)
+
+    assert any(re.search(pattern, error) for pattern in _placement_retry(repo))
+
+
+def test_placing_does_not_wait_for_other_conflicts(repo: RepoPaths) -> None:
+    error = PLACEMENT.format(message="The subscription is in a state that does not allow a move.")
+
+    assert not any(re.search(pattern, error) for pattern in _placement_retry(repo))

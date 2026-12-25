@@ -40,6 +40,8 @@ class Counted:
         self._inner = azure.transport()
         self.cost_requests = 0
         self.fail = False
+        self.refused: dict[str, httpx.Response] = {}
+        """サブスクリプションの ID から、費用の問い合わせに返す応答。"""
 
     def client(self) -> ArmClient:
         return ArmClient(
@@ -53,6 +55,9 @@ class Counted:
             self.cost_requests += 1
             if self.fail:
                 return httpx.Response(429, json={"error": {"code": "429"}})
+            for subscription_id, response in self.refused.items():
+                if f"/subscriptions/{subscription_id}/" in request.url.path:
+                    return response
         return self._inner.handle_request(request)
 
 
@@ -369,6 +374,64 @@ def test_cost_that_cannot_be_read_is_tried_again_later(
     counted.fail = False
     now[0] += module.RETRY + 1
     assert costs.view(management)["state"] == READY
+
+
+def _not_counted_yet() -> httpx.Response:
+    """作ったばかりのサブスクリプションに、Cost Management が返す応答（実環境のもの）。"""
+    message = f"Given subscription {SALES} doesn't have valid WebDirect/AIRS offer type."
+    return httpx.Response(404, json={"error": {"code": "NotFound", "message": message}})
+
+
+def test_new_subscription_shows_no_cost_until_azure_counts_it(
+    platform: Platform,
+    azure: demo.DemoAzure,
+    records: Records,
+    directory: Directory,
+    hub: demo.DemoGitHub,
+) -> None:
+    """作ったばかりのサブスクリプションは、費用の集計にまだ出ない。失敗にしないで、費用なしで出す。
+
+    失敗にすると、基盤の費用と配賦が、1〜2 日のあいだ、全員に出なくなる
+    （2026-12-25、実環境で起きた）。
+    """
+    counted, now = Counted(azure), [1_800_000_000.0]
+    counted.refused[SALES] = _not_counted_yet()
+    costs = _costs(platform, counted, records, directory, hub, clock=lambda: now[0])
+    sales = _subscription(directory, SALES)
+    management = _subscription(directory, platform.subscriptions["management"])
+
+    view = costs.view(sales)
+    assert (view["state"], view["counted"], view["total"]) == (READY, False, 0.0)
+    assert view["currency"] == costs.view(management)["currency"]
+    assert costs.view(management)["counted"] is True
+    # 基盤の費用と配賦は、出る。まだ費用のない分には、費用に比例する配賦は 0。
+    allocation = costs.allocation(TANAKA)
+    assert allocation["state"] == READY
+    assert next(row for row in allocation["rows"] if row["id"] == SALES)["allocated"] == 0
+
+    # 集計に出たら、いつもの間隔の読み直しで、額が出る。
+    del counted.refused[SALES]
+    now[0] += module.FRESH + 1
+    view = costs.view(sales)
+    assert view["counted"] is True
+    assert view["total"] > 0
+
+
+def test_other_refusals_of_the_cost_are_still_failures(
+    platform: Platform,
+    azure: demo.DemoAzure,
+    records: Records,
+    directory: Directory,
+    hub: demo.DemoGitHub,
+) -> None:
+    counted = Counted(azure)
+    counted.refused[SALES] = httpx.Response(
+        404, json={"error": {"code": "SubscriptionNotFound", "message": "not found"}}
+    )
+    costs = _costs(platform, counted, records, directory, hub)
+
+    assert costs.view(_subscription(directory, SALES)) == {"state": FAILED}
+    assert costs.allocation(TANAKA) == {"state": FAILED}
 
 
 def test_cost_that_was_read_is_shown_even_when_it_cannot_be_kept(

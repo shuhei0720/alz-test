@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "4eb5ffb5e905"
+source_hash: "e82ff546c8a1"
 ---
 
 # Pipelines and identities
@@ -93,7 +93,7 @@ The decision is made by `landing_zone_mode` in [src/alzkit/ci.py](../../src/alzk
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
 
-(lines 312 to 322 of [src/alzkit/ci.py](../../src/alzkit/ci.py))
+(lines 318 to 328 of [src/alzkit/ci.py](../../src/alzkit/ci.py))
 
 | Started by | Platform stacks | Always-on part (`bootstrap`) |
 |:--|:--|:--|

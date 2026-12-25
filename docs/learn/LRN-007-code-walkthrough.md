@@ -143,6 +143,7 @@ module "config" {
 | `ci env`、`ci client-id`、`ci backend`、`ci state-exists`、`ci platform-deployed` | サインインの設定、ID のクライアント ID、state の置き場所、基盤がデプロイ済みか |
 | `ci landing-zone-mode`、`ci vending-mode` | 今回の実行で何をするか |
 | `ci landing-zones [--changed-from]` | 扱う払い出しの名前 |
+| `ci new-subscription <払い出し> [--wait]` | 新しく作るサブスクリプションを、先に作るか。作った後に、使えるようになるまで待つ |
 | `ci annotate-terraform` | Terraform の出力のエラーを、GitHub Actions の注釈にする |
 | `ci release build` / `upload` / `evaluation`、`ci portal-url`、`ci agents-changed` | ポータルの配布物、URL、エージェントの評価 |
 | `policy remediate`、`policy exemptions` | ポリシーの修復、期限が近いか過ぎた適用除外 |

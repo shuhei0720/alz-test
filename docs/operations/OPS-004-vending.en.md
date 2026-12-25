@@ -3,7 +3,7 @@ id: OPS-004
 title: Vending procedures
 status: approved
 updated: 2026-12-24
-source_hash: "a84ed6aa31a0"
+source_hash: "a72cf59ab7fd"
 ---
 
 # Vending procedures
@@ -77,8 +77,12 @@ you open a PR without the portal, and when you want to check what the commands d
 
 ## Vend (create a new subscription)
 
-**This flow has not been verified in the live environment** (the account used for verification has reached its limit on the number of subscriptions;
-"Number of subscriptions" in [OPS-001](OPS-001-initial-setup.en.md)).
+The apply after the merge goes in two phases. It first creates only the subscription, waits until the role of the
+creating identity (the vending identity) has taken effect, and then applies the rest. The wait is at least two and a half
+minutes, and can be about 50 minutes. The step "Create the subscription first" of the job "<name> / Apply" shows the progress
+(the reason is in chapter 4 of [DES-006](../design/DES-006-vending.en.md)).
+The creation, and the apply after it, were verified live on 2026-12-25 (Microsoft Customer Agreement). Passing the
+two-phase flow in one run has not been verified yet.
 
 Do the following once, at the start.
 
@@ -104,6 +108,9 @@ The steps are the same as 3 to 5 above.
 A newly created subscription gets its budget, and the notifications of that budget, two to three days after it is
 created. Azure does not allow a budget on a new subscription for up to 48 hours. The daily scheduled run creates it
 after those 48 hours, so there is nothing to do.
+
+The portal also shows its costs as 0 for one to two days after it is created. That is the time until the new
+subscription appears in the Azure cost data. The cost page of that subscription says "No costs yet".
 
 ## Change
 
@@ -244,6 +251,7 @@ uv run pytest --live tests/spec/test_landing_zones.py --instance <name>    # jus
 | What happens | Cause and what to do |
 |:--|:--|
 | Placement (`placement`) keeps failing with `AuthorizationFailed` | The vending identity is not an owner of that subscription. Do step 2 above, and rerun the job |
+| The apply of a landing zone that creates a new subscription stops with "払い出し用の ID の、このサブスクリプションでの権限（所有者）が、効いていません" | Right after creation, Azure can be slow to apply the role. Wait a while and rerun the failed job (the subscription that was created is used as it is). If it happens on one created earlier, check that the Owner role of the vending identity has not been removed |
 | A newly created landing zone has no budget | Azure does not allow a budget for 48 hours after creation. The daily scheduled run (the "Landing zone" workflow) adds it after that. If it is still missing after three days, look at the result of that run |
 | Subscription creation fails with `SubscriptionCountReachedLimit` | The account's limit on the number of subscriptions. Ask Azure support to raise it, or use an existing one |
 | A plan check fails with "deletion without permission" | The cancellation does not include the permission to delete. Step 2 of "Cancel" above |

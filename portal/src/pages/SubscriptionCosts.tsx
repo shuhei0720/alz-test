@@ -56,6 +56,9 @@ const TEXT = defineText(
     today: "最後の日（今日）の分は、まだ途中の額です。",
     noTagged: "タグの付いたリソースに、費用がありません。",
     noCost: "この月の費用は、ありません。",
+    notCountedTitle: "費用は、まだ出ていません",
+    notCounted:
+      "このサブスクリプションは、Azure の費用の集計に、まだ出ていません。作ったばかりのサブスクリプションは、出るまで 1〜2 日かかります。それまでは、0 と出ます。",
     by: (dimension: string) => `${dimension}ごとの費用`,
   },
   {
@@ -103,6 +106,9 @@ const TEXT = defineText(
     today: "The last day (today) is not complete yet.",
     noTagged: "There are no costs for tagged resources.",
     noCost: "There are no costs for this month.",
+    notCountedTitle: "No costs yet",
+    notCounted:
+      "This subscription is not in the Azure cost data yet. A new subscription takes one to two days to appear. Until then, the costs show as 0.",
     by: (dimension: string) => `Costs by ${dimension.toLowerCase()}`,
   },
 );
@@ -144,6 +150,11 @@ export function SubscriptionCosts({ subscription }: { subscription: Subscription
       </p>
       {/* 月やタグを替えて読み直している間は、前の表示を薄くして残す。 */}
       <div className="entry__body" data-stale={costs.isPlaceholderData || undefined}>
+        {!view.counted && (
+          <Callout title={text.notCountedTitle}>
+            <p>{text.notCounted}</p>
+          </Callout>
+        )}
         <Months
           months={view.months}
           month={view.month}

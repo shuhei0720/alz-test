@@ -3,7 +3,7 @@ id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
 updated: 2026-12-23
-source_hash: "e589984ce83d"
+source_hash: "a47acfea9512"
 ---
 
 # Detailed design (base of the always-on part)
@@ -313,6 +313,10 @@ flowchart LR
   Client IDs are not secrets. Only the one of the plan identity is written in a settings file (`config/seed.yaml`).
 - The apply job creates the plan again. Even if the live environment changed after the plan job,
   only what passed the checks is applied. Plan files are not saved as artifacts (because the repository is public).
+- For a landing zone that creates a new subscription, the apply job first applies only the creation, before it
+  re-creates the plan, and waits until the role of the creating identity has taken effect
+  (chapter 4 of [DES-006](DES-006-vending.en.md)). This apply alone does not go through the plan checks (its targets
+  are only the operation that creates the alias and the record of the creation time; it deletes and changes nothing).
 - Only `main` is applied. Running manually from another branch produces a plan.
 - On pull requests from forks and Dependabot, jobs that connect to Azure are not run.
 - In the connectivity stack, before apply, the sides that use costly parts detach from them (`uv run alzkit detach`;

@@ -98,6 +98,10 @@ locals {
     ["SubscriptionNotFound"],
     local.create ? ["AuthorizationFailed"] : [],
   )
+  # 作ったばかりのサブスクリプションを管理グループに置こうとすると、階層との同期が終わるまで、こう断られる:
+  # 409「Subscription … is still being synchronized with Management Groups, so permissions cannot be
+  # verified yet. Please retry later.」（2026-12-25、実環境で確認）。待ってやり直す。
+  retry_hierarchy_sync = ["still being synchronized with Management Groups"]
 
   # 新しく作ったサブスクリプションには、作ってから最大 48 時間、予算を作れない（Cost Management が使えるようになるまで。
   # https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets ）。
@@ -188,7 +192,7 @@ resource "azapi_resource" "placement" {
 
   body = {}
 
-  retry = { error_message_regex = distinct(concat(module.config.retry.transport, local.retry_not_ready, ["AuthorizationFailed"])) }
+  retry = { error_message_regex = distinct(concat(module.config.retry.transport, local.retry_not_ready, local.retry_hierarchy_sync, ["AuthorizationFailed"])) }
 }
 
 # 払い出しの名前のタグ（landing_zone）。予約の購入のスタックとポータルが、新しく作ったサブスクリプションを、

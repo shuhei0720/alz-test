@@ -1524,6 +1524,7 @@ def test_costs_are_shown_by_day_and_broken_down(page: Page) -> None:
     expect(costs.get_by_text("ここまでの費用")).to_be_visible()
     expect(costs.get_by_text("前月の同じ日までは")).to_be_visible()
     expect(costs.get_by_text(re.compile("見込み .+ ／ 予算 ￥30,000"))).to_be_visible()
+    expect(costs.get_by_text("費用は、まだ出ていません")).to_have_count(0)
 
     # 日ごとの推移は、グラフでも、表でも読める。
     expect(costs.get_by_role("img", name=re.compile("日ごとの費用"))).to_be_visible()
@@ -1547,6 +1548,26 @@ def test_costs_are_shown_by_day_and_broken_down(page: Page) -> None:
     expect(costs.get_by_role("button", name=re.compile("^前月"))).to_have_attribute(
         "aria-pressed", "true"
     )
+
+
+@pytest.mark.req("FR-PRT-14")
+def test_a_subscription_that_azure_does_not_count_yet_says_so(page: Page) -> None:
+    """作ったばかりのサブスクリプションは、費用が 0 と出る。その理由を、画面が言う。"""
+
+    def not_counted(route: Any) -> None:
+        response = route.fetch()
+        body = response.json()
+        body["counted"] = False
+        route.fulfill(response=response, json=body)
+
+    page.route(f"**/api/subscriptions/{SALES}/costs*", not_counted)
+    try:
+        _open(page, SALES)
+        costs = page.get_by_role("region", name=re.compile("の費用$"))
+        expect(costs.get_by_text("費用は、まだ出ていません")).to_be_visible()
+        expect(costs.get_by_text(re.compile("出るまで 1〜2 日かかります"))).to_be_visible()
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
 
 
 @pytest.mark.req("FR-PRT-14", "FR-PRT-19")

@@ -761,6 +761,8 @@ export type CostView =
       tag_keys: string[];
       /** 払い出したサブスクリプションにだけある。 */
       allocation: Share | null;
+      /** Azure の費用の集計に、もう出ているか。作ったばかりのサブスクリプションは、1〜2 日、出ない。 */
+      counted: boolean;
     };
 
 export function useCosts(id: string, month: string, tag: string) {
