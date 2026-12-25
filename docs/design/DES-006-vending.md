@@ -230,9 +230,10 @@ purchases: # 省略できる。予約の購入（9 章）
     [Microsoft の文書](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)）。
     最初の適用では作らず、作った時刻を state に控えて、48 時間たった後の最初の適用（毎日の定期実行か、
     その払い出しの次の申請）で作る。払い出しを取り消して定義し直すか、基盤を作り直すと、そこから数え直す。
-  - **費用の集計**にも、1〜2 日は出ない（Cost Management が、404「doesn't have valid WebDirect/AIRS offer type」で
-    断る。2026-12-25、実環境）。ポータルは、その間、費用を 0 として出し、そのサブスクリプションの費用の画面に、
-    まだ出ていないことを書く（`src/alzportal/costs.py`）。
+  - **費用の集計**にも、1〜2 日は出ない（Cost Management が、404 で断る。断る文は、時間とともに変わる。
+    2026-12-25、実環境）。ポータルは、その間、費用を 0 として出し、そのサブスクリプションの費用の画面に、
+    まだ出ていないことを書く。権限が効くまでの 30 分ほどは、費用を読むこと自体が断られる。その間も、
+    ほかの人の配賦は止めない（`src/alzportal/costs.py`、[DES-007](DES-007-portal.md)）。
 
 既存のものを使うとき。
 

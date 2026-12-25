@@ -797,6 +797,8 @@ export type Allocation =
       /** 払い出したサブスクリプションの費用の合計（割合の分母）。 */
       base: number;
       rule: "proportional" | "equal" | "none";
+      /** 費用を読めていない払い出しの数。その分は、0 として計算してある。 */
+      unread: number;
       rows: AllocationRow[];
     };
 

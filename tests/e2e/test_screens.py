@@ -1592,6 +1592,7 @@ def test_allocation_shows_the_formula_and_each_share(page: Page, sign_in: Any) -
     # 自分が見られるサブスクリプションの分だけ。
     expect(shares.get_by_role("rowheader")).to_have_text(["データ分析基盤", "営業ポータル"])
     expect(page.get_by_text("あなたのサブスクリプションの負担")).to_be_visible()
+    expect(page.get_by_text("費用を読めていないサブスクリプションがあります")).to_have_count(0)
     # 基盤の費用の内訳。
     by_subscription = page.get_by_role("table", name="基盤の費用（サブスクリプションごと）")
     expect(by_subscription.get_by_role("rowheader", name="常設部分用")).to_be_visible()
@@ -1605,6 +1606,28 @@ def test_allocation_shows_the_formula_and_each_share(page: Page, sign_in: Any) -
     page.goto("/costs")
     expect(shares.get_by_role("rowheader")).to_have_count(3)
     expect(page.get_by_text("あなたのサブスクリプションの負担")).to_have_count(0)
+
+
+@pytest.mark.req("FR-PRT-15")
+def test_allocation_says_when_a_subscription_could_not_be_read(page: Page) -> None:
+    """費用を読めていない払い出しがあっても、配賦は出す。0 として計算したことを、画面が言う。"""
+
+    def unread(route: Any) -> None:
+        response = route.fetch()
+        body = response.json()
+        body["unread"] = 1
+        route.fulfill(response=response, json=body)
+
+    page.route("**/api/costs?*", unread)
+    try:
+        page.goto("/costs")
+        expect(page.get_by_text("費用を読めていないサブスクリプションがあります")).to_be_visible()
+        expect(
+            page.get_by_text(re.compile("1 件のサブスクリプションの費用を、まだ読めていません"))
+        ).to_be_visible()
+        expect(page.get_by_role("table", name="払い出しごとの負担額")).to_be_visible()
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
 
 
 @pytest.mark.req("FR-PRT-16")
