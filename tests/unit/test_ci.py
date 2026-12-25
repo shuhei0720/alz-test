@@ -1732,6 +1732,15 @@ def test_waiting_for_owner_access_gives_up_with_what_to_do(
     assert azure.slept == [*([ci.SETTLE] if settle else []), *waits]
 
 
+def test_the_longest_wait_leaves_time_for_the_rest_of_the_apply(repo: RepoPaths) -> None:
+    """待ちを延ばすときは、適用のジョブの時間の上限に、残りの適用の分（60 分）を残す。"""
+    apply = _workflow(repo, "terraform.yaml")["jobs"]["apply"]
+    polls = ci.ALIAS_POLLS + ci.HIERARCHY_POLLS
+    longest = polls * ci.HIERARCHY_POLL + ci.SETTLE + sum(ci.OWNER_WAITS)
+
+    assert longest / 60 + 60 <= apply["timeout-minutes"]
+
+
 def test_a_subscription_that_does_not_show_in_the_hierarchy_is_still_checked(
     platform: config.Platform,
 ) -> None:

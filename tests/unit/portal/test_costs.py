@@ -214,6 +214,13 @@ def test_each_person_sees_only_their_own_rows(costs: Costs) -> None:
     assert {row["id"] for row in mine["rows"]} == {SALES, DATA_LAB}
     assert mine["platform"] == everything["platform"]
     assert mine["rows"] == [row for row in everything["rows"] if row["id"] != RECRUIT]
+    # 見えている分の配賦額は、基盤の費用に、見えている割合を掛けた額（丸めの分だけ、ずれる）。
+    # 本物のポータルの検査（tests/e2e/test_deployed.py）が、これに頼る。
+    seen = sum(row["share"] for row in mine["rows"])
+    assert seen < 1
+    assert sum(row["allocated"] for row in mine["rows"]) == pytest.approx(
+        mine["platform"]["total"] * seen, abs=len(mine["rows"])
+    )
 
 
 def test_subscription_view_carries_its_share(costs: Costs, directory: Directory) -> None:
