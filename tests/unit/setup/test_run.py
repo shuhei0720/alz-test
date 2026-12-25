@@ -358,6 +358,12 @@ def test_refused_billing_scope_is_explained() -> None:
     assert "owner" in en and "Change the settings" in en
 
 
+def test_top_group_already_in_use_is_explained() -> None:
+    ja, en = run.explain(seed.TopGroupInUse([("alz", "group", "Production")]))
+    assert "管理グループ alz が" in ja and "管理グループ Production" in ja
+    assert "management group alz already exists" in en and "management group Production" in en
+
+
 def test_failure_after_azure_accepted_the_request_shows_the_reason_of_azure() -> None:
     body = {"status": "Failed", "error": {"code": "Conflict", "message": "still in use"}}
     ja, en = run.explain(ArmOperationFailed("https://management.azure.com/operations/1?t=s", body))

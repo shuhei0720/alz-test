@@ -177,6 +177,9 @@ class FakeArm:
                 for name, item in self.resources.items()
                 if name.startswith(f"{scope}/") and "/roleassignments/" in name
             ]
+        if kind in ("policyassignments", "policysetdefinitions", "policydefinitions"):
+            # その範囲に直接あるもの（atExactScope）。
+            return [item for name, item in self.resources.items() if name.startswith(f"{key}/")]
         if kind in ("userassignedidentities", "projects"):
             return [
                 item

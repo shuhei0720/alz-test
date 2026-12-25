@@ -22,6 +22,8 @@ PROVIDER_API_VERSION = "2022-12-01"
 COST_API_VERSION = "2025-03-01"
 LOGS_API_VERSION = "2017-10-01"
 RETRY_STATUS = {429, 500, 502, 503, 504}
+# 書いたばかりのリソースが、読めるようになるまで待つ秒数の上限。
+WRITTEN_TIMEOUT = 120.0
 # 通信が途中で切れたとき（接続のリセットなど）に、やり直してよい要求。
 # ARM の PUT と DELETE は、同じ要求を繰り返しても結果が変わらない。
 # POST は、読み取りの操作など、呼ぶ側が安全と分かるときだけ。
@@ -343,7 +345,24 @@ class ArmWriter(ArmClient):
         """リソースを作成または更新し、完了後の状態を返す。"""
         response = self._request("PUT", path, params={"api-version": api_version}, json=body)
         self._wait(response)
-        return self.get(path, api_version)
+        return self._read_written(path, api_version)
+
+    def _read_written(self, path: str, api_version: str) -> dict[str, Any]:
+        """書いたばかりのリソースを読む。「ない」（404）と返る間は、間隔をあけて読み直す。
+
+        Azure は、書き込みを受け付けた後も、しばらく「ない」と答えることがある（2026-12-25、実環境。
+        テナントで初めて書いた管理グループの設定が、直後の読み取りで 404 になり、種まきが止まった。
+        数十秒後には読めた）。受け付けられた書き込みの後の 404 は、反映待ち。
+        """
+        waited = 0.0
+        while True:
+            try:
+                return self.get(path, api_version)
+            except ArmError as error:
+                if error.status_code != 404 or waited >= WRITTEN_TIMEOUT:
+                    raise
+            self._sleep(self._poll_interval)
+            waited += self._poll_interval
 
     def put_when_free(
         self,

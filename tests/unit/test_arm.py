@@ -369,6 +369,57 @@ def test_put_waits_for_the_async_operation_then_returns_the_resource() -> None:
     assert sleeps == [5.0, 5.0]
 
 
+def _missing(path: str) -> httpx.Response:
+    error = {"code": "NotFound", "message": f"'{path}' not found"}
+    return httpx.Response(404, json={"error": error})
+
+
+def test_put_rereads_while_azure_says_the_written_resource_is_missing() -> None:
+    """2026-12-25、実環境。受け付けられた書き込みの直後の読み取りが、404 になった。"""
+    answers = [_missing("/x"), _missing("/x"), httpx.Response(200, json={"name": "done"})]
+    calls: list[str] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        return httpx.Response(200, json={}) if request.method == "PUT" else answers.pop(0)
+
+    result = _writer(handler, sleeps).put("/x", "2020-01-01", {"location": "japaneast"})
+
+    assert result == {"name": "done"}
+    # 書き込みは、やり直さない。
+    assert calls == ["PUT", "GET", "GET", "GET"]
+    assert sleeps == [5.0, 5.0]
+
+
+def test_put_gives_up_on_a_written_resource_that_stays_missing() -> None:
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={}) if request.method == "PUT" else _missing("/x")
+
+    with pytest.raises(ArmError) as refused:
+        _writer(handler, sleeps).put("/x", "2020-01-01", {})
+
+    assert refused.value.status_code == 404
+    assert sum(sleeps) == 120.0
+
+
+def test_put_does_not_wait_on_other_refusals_of_the_read() -> None:
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            return httpx.Response(200, json={})
+        return httpx.Response(403, json={"error": {"code": "AuthorizationFailed", "message": "no"}})
+
+    with pytest.raises(ArmError) as refused:
+        _writer(handler, sleeps).put("/x", "2020-01-01", {})
+
+    assert refused.value.status_code == 403
+    assert sleeps == []
+
+
 def test_failed_async_operation_raises_with_the_error_code() -> None:
     status_url = "https://management.azure.com/operations/1?api-version=2020-01-01"
 

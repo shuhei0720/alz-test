@@ -398,6 +398,8 @@ def explain(error: Exception) -> tuple[str, str]:
             "You cannot assign roles in the billing scope you chose (its owner can). "
             "Choose “Change the settings”, then another billing scope or “Do not use this”.",
         )
+    if isinstance(error, seed.TopGroupInUse):
+        return error.ja, error.en
     if isinstance(error, ArmError | ArmOperationFailed):
         reason = f"Azure: {error.code} {error.message}".strip()
         return (reason, reason)

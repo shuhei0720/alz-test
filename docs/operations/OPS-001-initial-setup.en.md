@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "def51bbc49d9"
+source_hash: "83cd0958e919"
 ---
 
 # Initial setup procedure
@@ -176,6 +176,11 @@ If it fails halfway, fix the cause and run it again. What is already there stays
 
 - Platform subscriptions outside the management group hierarchy are moved directly under the top management group (`root_id`).
   Those already inside the hierarchy are not moved.
+- On the first seeding, if a management group with an ID that becomes a top management group (`root_id` and
+  `root_id`-canary) already exists and has contents (child management groups, subscriptions other than the platform's,
+  policy assignments or custom definitions), seeding stops before it creates anything. The platform owns everything
+  under its top management groups: with contents left in place, the checks of the deployment would stop at a management
+  group they do not know, and the platform's policies would apply to subscriptions it does not know. An empty one is used as it is.
 - If the MCSB assignment that Defender for Cloud places automatically (`SecurityCenterBuiltIn`) is still on a platform subscription,
   it is deleted ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)).
 - What is shown as "every run" (registering resource providers on the top management group) is requested every time, because there is no way
@@ -245,6 +250,7 @@ uv run pytest --live tests/spec/test_tenant.py tests/spec/test_bootstrap.py
 | It stops at "Get the permissions for the work" | You are not a Global Administrator, or preparing management groups takes time. Check your role in Entra ID, wait a little and press "Retry" |
 | "The permissions at the top of the tenant … are still there" appears | Press "Retry", and they are removed at the end. If you do not continue, remove them by hand: in the Azure portal, set "Access management for Azure resources" under "Properties" of Entra ID to "Yes" and reopen the portal; in "Access control (IAM)" of the management group "Tenant Root Group", delete your own "Owner" (scope `/`); finally set "Access management for Azure resources" back to "No" |
 | "You cannot assign roles in the billing scope you chose" appears | You are not its owner. With "Change the settings", choose a billing scope that you own, or "Do not use this". Its owner can grant the role later with a command (`uv run alzkit seed apply --billing-scope <ID>`) |
+| "The management group … already exists and is not empty" appears | A management group with the same ID as "Prefix of resource names" is already used for something else. Choose another prefix, or, under "Management groups" in the Azure portal, move its subscriptions out and delete its child management groups and policies, then retry. An empty management group is used as it is |
 | Many jobs are "skipped" in a repository that was just copied | This is normal. While the settings are not its own yet, the jobs that connect to Azure are skipped |
 | "Administration" shows "The initial setup state cannot be checked right now" | The portal cannot reach the key vault or GitHub. Right after the portal is deployed, wait a few minutes for the roles to take effect. If it continues, check that `bootstrap` in the "Landing zone" workflow succeeded (role assignments to the portal's identity) |
 | "The GitHub App could not be created" is shown | More than one hour passed since you started, or you came back from a different screen. If the App was created in GitHub's Settings → Developer settings → GitHub Apps, delete it and start again |

@@ -112,6 +112,24 @@ def test_existing_platform_in_the_tenant_is_shown(start: Callable[..., PageSide]
     assert start().ask("options")["installed"] == []
 
 
+@pytest.mark.req("FR-GOV-01", "FR-SET-04")
+def test_name_already_used_by_a_management_group_with_contents_is_pointed_at(
+    start: Callable[..., PageSide],
+) -> None:
+    """前からある管理グループを最上位にはできない。何かを作る前に、名前の入力欄で言う。"""
+    page = start("in_use")
+    answers = _answers(page)
+
+    for command in ("check", "run"):
+        faults = page.ask(command, **answers)["faults"]
+        assert [fault["field"] for fault in faults] == ["root_id"]
+        assert "管理グループ Production" in faults[0]["message"]
+    assert page.world.runs == [] or page.world.runs[0]["status"] != "completed"
+
+    # 名前を変えれば、進める。
+    assert page.ask("check", **(answers | {"root_id": "contoso"}))["faults"] == []
+
+
 def test_person_chooses_the_tenant(start: Callable[..., PageSide], repo: RepoPaths) -> None:
     world = World(repo, case="tenants")
     page = PageSide(world)
