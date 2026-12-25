@@ -6,17 +6,20 @@ Azure でロールを外せば、ポータルでも見えなくなる。
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Any
 
 from alzkit import naming, roles
-from alzkit.arm import ArmClient
+from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
 from alzportal.i18n import t
+
+log = logging.getLogger(__name__)
 
 ROLE_ASSIGNMENT_API = "2022-04-01"
 
@@ -222,14 +225,27 @@ class Directory:
         `assignedTo` は、所属するグループへの割り当てと、上位の管理グループからの継承も返す。
         リソースグループやリソースだけへの割り当ては数えない。サブスクリプション全体の費用や
         準拠の状態を見せる根拠にならないため。
+
+        割り当てを読むのを断られたサブスクリプションは、見えないものとして扱う。作ったばかりの
+        サブスクリプションは、ポータルの ID の権限が効くまで、読めないことがある。
+        そこで失敗にすると、1 つ払い出すたびに、基盤管理者ではない全員の画面が、読めなくなる。
         """
         scope = f"/subscriptions/{subscription_id}"
         best = ""
-        for assignment in self._arm.list(
-            f"{scope}/providers/Microsoft.Authorization/roleAssignments",
-            ROLE_ASSIGNMENT_API,
-            **{"$filter": f"assignedTo('{object_id}')"},
-        ):
+        try:
+            assignments = list(
+                self._arm.list(
+                    f"{scope}/providers/Microsoft.Authorization/roleAssignments",
+                    ROLE_ASSIGNMENT_API,
+                    **{"$filter": f"assignedTo('{object_id}')"},
+                )
+            )
+        except ArmError as error:
+            if error.status_code not in (401, 403, 404):
+                raise
+            log.warning("権限を読めなかった（%s）: %s", subscription_id, error)
+            return best
+        for assignment in assignments:
             properties = assignment["properties"]
             if "/resourcegroups/" in properties["scope"].lower():
                 continue

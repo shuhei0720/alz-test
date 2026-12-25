@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-24
-source_hash: "8672bab627ea"
+source_hash: "71b998268df3"
 ---
 
 # Detailed design (portal)
@@ -123,6 +123,9 @@ Unauthenticated requests are sent to the sign-in screen before they reach the ap
 - User permissions are asked of Azure by the portal's managed identity (a query of role assignments per subscription).
   The portal has no ledger of permissions per user. If a role is removed in Azure, it can no longer be seen in the portal either.
 - The results of permission queries are kept for only 5 minutes per user.
+- A subscription whose query is refused is treated as not visible to that person, and the others are shown as usual.
+  A subscription that was just created can refuse the query until the role of the portal's identity takes effect.
+  If that were a failure, every screen of everyone who is not a platform administrator would stop working each time a subscription is vended.
 - APIs that change state accept only a form that a browser cannot send from another site (a dedicated header is required).
 - When the sign-in expires, the built-in authentication also redirects API requests to the sign-in page (another site).
   The screens do not follow the redirect and treat it as an expired sign-in. For reads, they reload the page so the person

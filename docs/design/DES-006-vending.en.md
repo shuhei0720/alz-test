@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-22
-source_hash: "e78846a1c550"
+source_hash: "0b7be57d347d"
 ---
 
 # Detailed design (vending)
@@ -240,7 +240,9 @@ When creating a new one:
     2. Wait (`uv run alzkit ci new-subscription <name> --wait --settle`). It waits for the subscription to appear
        directly under the top management group (up to 5 minutes; it goes on even if it does not appear), leaves
        2 minutes, and then checks, signing in again each time, whether the creating identity passes as owner
-       (with growing intervals, up to 43 minutes). Until then nothing touches the inside of the subscription.
+       (with growing intervals, up to 91 minutes). Until then nothing touches the inside of the subscription.
+       How long it takes is known from one run only (within 35 minutes of creation on 2026-12-25), so the wait
+       is more than twice that.
        It checks two things: that the list of permissions has the owner, and that the inside can really be read
        (the list of resource groups). The list of permissions alone is not enough: the owner assignment existed
        from the second of creation, and operations on the inside were still refused. The vending identity
