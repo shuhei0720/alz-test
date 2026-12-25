@@ -115,10 +115,16 @@ def test_costs_and_findings_are_read_from_azure(page: Page) -> None:
     assert "管理用" in counted
     if platform.control_plane_subscription_id not in platform.subscriptions.values():
         assert "常設部分用" in counted
-    # 配賦額を足すと、基盤の費用になる（この ID は、払い出したものをすべて見られる）。
+    # 配賦額を足すと、基盤の費用になる。返るのは、この ID が見られる払い出しの分だけ。
+    # 作ったばかりのサブスクリプションは、権限が効くまで、この ID には見えないので、
+    # 見えている分の割合を掛けて比べる（すべて見えていれば、割合は 1）。丸めの分だけ、ずれる。
     if allocation["rule"] != "none":
-        shared = sum(row["allocated"] for row in allocation["rows"])
-        assert shared == pytest.approx(allocation["platform"]["total"], abs=1)
+        rows = allocation["rows"]
+        seen = sum(row["share"] for row in rows)
+        shared = sum(row["allocated"] for row in rows)
+        assert shared == pytest.approx(
+            allocation["platform"]["total"] * seen, abs=max(1, len(rows))
+        )
 
     costs = page.request.get(f"/api/subscriptions/{management}/costs").json()
     assert costs["state"] == "ready"

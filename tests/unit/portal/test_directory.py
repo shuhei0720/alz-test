@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import httpx
 import pytest
 
 from alzkit import roles
-from alzkit.arm import ArmClient
+from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
 from alzportal import demo, i18n
 from alzportal.auth import Principal
@@ -106,7 +108,7 @@ class _Counting:
         return httpx.Response(200, json={"value": self.answers["assignments"]})
 
 
-def _directory(platform: Platform, handler: _Counting) -> Directory:
+def _directory(platform: Platform, handler: Callable[[httpx.Request], httpx.Response]) -> Directory:
     arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handler))
     return Directory(platform, arm, dict)
 
@@ -131,6 +133,43 @@ def test_strongest_role_wins_and_inherited_roles_count(platform: Platform) -> No
     )
 
     assert _levels(_directory(platform, handler), "sato") == {SALES: "contributor"}
+
+
+def _one_refused(status: int) -> Callable[[httpx.Request], httpx.Response]:
+    """サブスクリプションは 2 つ。DATA_LAB の割り当てを読むと、`status` で断られる。"""
+    subscriptions = [
+        {"id": SALES, "name": "sales", "state": "Enabled", "groups": []},
+        {"id": DATA_LAB, "name": "data-lab", "state": "Enabled", "groups": []},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/resources"):
+            return httpx.Response(200, json={"data": subscriptions})
+        if DATA_LAB in request.url.path:
+            return httpx.Response(status, json={"error": {"code": "x", "message": "x"}})
+        return httpx.Response(
+            200, json={"value": [_assignment(f"/subscriptions/{SALES}", roles.READER)]}
+        )
+
+    return handler
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_a_subscription_whose_roles_cannot_be_read_is_not_shown(
+    platform: Platform, status: int
+) -> None:
+    """作ったばかりのサブスクリプションは、ポータルの ID の権限が効くまで、読めないことがある。
+
+    その 1 つを見えないものとして扱い、ほかは、いつもどおり見せる。失敗にすると、
+    1 つ払い出すたびに、基盤管理者ではない全員の画面が、読めなくなる。
+    """
+    assert _levels(_directory(platform, _one_refused(status)), "sato") == {SALES: "reader"}
+
+
+def test_other_failures_to_read_roles_are_not_hidden(platform: Platform) -> None:
+    """断られた（権限がない、まだない）のとは違う失敗は、見えないことにしない。"""
+    with pytest.raises(ArmError):
+        _levels(_directory(platform, _one_refused(400)), "sato")
 
 
 def test_a_renamed_subscription_is_still_found_by_its_tag(platform: Platform) -> None:
