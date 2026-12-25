@@ -1,0 +1,16 @@
+# 払い出しの定義。書き方: docs/design/DES-006-vending.md
+# サブスクリプションを新しく作る流れを、実物で確かめるためのもの（消してよい）。
+display_name: 新規作成の確認
+owner: shuhei@testcojp596.onmicrosoft.com
+management_group: corp
+budget: 1000
+access:
+- principal_id: 0574600a-6018-4e2e-8805-7250932f9223
+  principal_type: Group
+  role: reader
+networks:
+  japaneast:
+    size: 24
+    subnets:
+    - name: snet-app
+      size: 26
