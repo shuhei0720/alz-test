@@ -2,6 +2,11 @@
 name: Set up tools
 description: Python、uv、Terraform を入れ、依存パッケージを同期する
 
+inputs:
+  group:
+    description: 追加で入れる依存の組（pyproject.toml の dependency-groups）。指定しなければ、既定の組だけ
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -23,6 +28,18 @@ runs:
         terraform_version: "1.17.3"
         terraform_wrapper: false
 
+    # パッケージを取りに行く先が一時的に応えないだけで、ジョブ（基盤のデプロイの途中かもしれない）を
+    # 落とさない。待って、2 回までやり直す。
     - name: Install dependencies
       shell: bash
-      run: uv sync --locked
+      env:
+        GROUP: ${{ inputs.group }}
+      run: |
+        for attempt in 1 2 3; do
+          uv sync --locked ${GROUP:+--group "$GROUP"} && exit 0
+          if [ "$attempt" != 3 ]; then
+            echo "::warning::依存パッケージを入れられませんでした。$((attempt * 20)) 秒待って、やり直します。"
+            sleep $((attempt * 20))
+          fi
+        done
+        exit 1
