@@ -23,6 +23,15 @@ resource "azapi_resource" "log_export" {
 
   response_export_values = []
 
+  # 作ったばかりのワークスペースでは、Azure が「テーブルへの権限が足りない」（400 InvalidParameter）と
+  # 断ることがある。書き出しのルールは、書き出すテーブルの全部を読める権限を求める（https://aka.ms/larbac）。
+  # その確認が、作ったばかりのワークスペースに追い付くまで、少し時間がかかる（2026-12-25 に実環境で、
+  # ワークスペースを作って 24 秒後の要求が断られた。43 秒後だった回と、8 分後に試した要求は通った。
+  # パイプラインの ID は、サブスクリプションの所有者で、権限は足りている）。待ってやり直す。
+  retry = {
+    error_message_regex = concat(module.config.retry.transport, ["insufficient permissions on table"])
+  }
+
   # テーブルの長期保管の設定を先に済ませる（書き出すテーブルが、ワークスペースにあることを確かめる）。
   depends_on = [azapi_update_resource.long_term_table]
 }
