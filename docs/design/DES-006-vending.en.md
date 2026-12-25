@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-22
-source_hash: "7922b50eaca0"
+source_hash: "e78846a1c550"
 ---
 
 # Detailed design (vending)
@@ -258,9 +258,11 @@ When creating a new one:
     The first apply does not create it. The stack keeps the creation time in the state, and the first apply after
     48 hours (the daily scheduled run, or the next request for that landing zone) creates it. If the landing zone
     is withdrawn and defined again, or the platform is rebuilt, the count starts over from there.
-  - **The cost data** does not include it for one to two days either (Cost Management refuses with 404 "doesn't
-    have valid WebDirect/AIRS offer type"; 2026-12-25, live). Until then the portal shows its costs as 0, and says
-    on the cost page of that subscription that they are not there yet (`src/alzportal/costs.py`).
+  - **The cost data** does not include it for one to two days either (Cost Management refuses with 404; the
+    wording of the refusal changes over time; 2026-12-25, live). Until then the portal shows its costs as 0, and
+    says on the cost page of that subscription that they are not there yet. For about 30 minutes, until the
+    permissions take effect, reading the costs is itself refused. Cost allocation for everyone else does not
+    stop during that time either (`src/alzportal/costs.py`, [DES-007](DES-007-portal.en.md)).
 
 When using an existing one:
 

@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-24
-source_hash: "6d39d8549900"
+source_hash: "8672bab627ea"
 ---
 
 # Detailed design (portal)
@@ -564,6 +564,13 @@ How costs are read:
 - Cost allocation is calculated from the kept costs each time it is shown. The result is not stored. The formula is as in ADR-0015.
   What counts as platform costs is the platform subscriptions and the always-on part's subscription.
   This month's amount is shown as "Forecast".
+- A subscription that was just created has a period when its costs cannot be read. That does not stop the whole.
+  - One that is not in the cost data yet (Cost Management refuses with 404; one to two days) is kept with costs
+    of 0. The cost page of that subscription says they are not there yet. The same goes for platform subscriptions.
+  - When the costs of a vended subscription have never been read and the read fails (about 30 minutes, until the
+    permissions take effect), cost allocation counts it as 0 and the screen shows how many could not be read.
+    The portal reads again every 10 minutes.
+  - When the platform costs cannot be read, cost allocation is not shown (the amount to split is unknown).
 - Anyone can see the cost allocation screen. The platform costs and breakdown are the same for everyone.
   Rows for each landing zone are only those the person can see (all for platform administrators).
 
