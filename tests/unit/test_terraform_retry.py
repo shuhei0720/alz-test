@@ -386,3 +386,57 @@ def test_nothing_waits_for_a_referenced_resource_in_any_state(repo: RepoPaths) -
                     bare.append(f"{repo.relative(path)}:{number}")
 
     assert bare == []
+
+
+# 2026-12-25 に実環境で返った文面（サブスクリプションの ID と、操作の ID は置き換えた）。
+# ワークスペースを作って 24 秒後に、ログの書き出しのルールを作る要求が断られた。
+LOGS = "/subscriptions/0000/resourceGroups/rg-x/providers/Microsoft.OperationalInsights"
+WORKSPACE = f"{LOGS}/workspaces/law-x"
+EXPORT = f"""PUT https://management.azure.com{WORKSPACE}/dataExports/to-log-archive
+--------------------------------------------------------------------------------
+RESPONSE 400: 400 Bad Request
+ERROR CODE: InvalidParameter
+--------------------------------------------------------------------------------
+{{{{
+  "error": {{{{
+    "code": "InvalidParameter",
+    "message": "{{message}}"
+  }}}}
+}}}}
+--------------------------------------------------------------------------------
+"""
+EXPORT_NOT_READY = (
+    "Operation failed due to insufficient permissions on table(s) AuditLogs,AzureActivity,"
+    "SigninLogs. Your effective permissions must provide full access to the corresponding "
+    "table(s). "
+    "See Log Analytics permissions management https://aka.ms/larbac. Operation Id: '0000'"
+)
+
+
+def _log_export_retry(repo: RepoPaths) -> list[str]:
+    """ログの書き出しのルールだけが待つパターン（通信のエラーのほかに、書いてあるもの）。"""
+    lines = (
+        (repo.root / "stacks" / "management" / "log-export.tf")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    start = lines.index('resource "azapi_resource" "log_export" {')
+    statement = _statement(lines, start)
+    found = re.search(r"error_message_regex\s*=\s*concat\((.*)\)$", statement, re.MULTILINE)
+    assert found is not None, "ログの書き出しのルールに、retry がない"
+    assert TRANSPORT in found.group(1)
+    return re.findall(r'"((?:[^"\\]|\\.)*)"', found.group(1))
+
+
+def test_the_log_export_waits_for_access_to_a_new_workspace(repo: RepoPaths) -> None:
+    """作ったばかりのワークスペースで断られても、待ってやり直す（待たないと、最初のデプロイが落ちる）。"""
+    error = EXPORT.format(message=EXPORT_NOT_READY)
+
+    assert any(re.search(pattern, error) for pattern in _log_export_retry(repo))
+
+
+def test_the_log_export_does_not_wait_for_other_bad_requests(repo: RepoPaths) -> None:
+    """設定の誤り（ないテーブルなど）は、待っても直らない。待つと、時間切れまで止まる。"""
+    error = EXPORT.format(message="Table 'NoSuchTable' is not supported for export.")
+
+    assert not any(re.search(pattern, error) for pattern in _log_export_retry(repo))
