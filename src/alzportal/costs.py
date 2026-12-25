@@ -51,13 +51,6 @@ KEPT = 200
 """月ごとに、リソースの単位で覚えておく数（費用の大きい順）。残りは、サービスごとにまとめる。"""
 SHOWN = 10
 """内訳に並べる数。残りは「その他」にまとめる。"""
-NOT_COUNTED_YET = "offer type"
-"""費用の集計に、まだ出ていないサブスクリプションへの問い合わせに、Cost Management が返す文の一部。
-
-作ったばかりのサブスクリプションは、1〜2 日のあいだ、こう断られる（2026-12-25、実環境で確認）:
-404「Given subscription … doesn't have valid WebDirect/AIRS offer type.」
-費用を出せない契約のサブスクリプションも、同じ形で断られる。"""
-
 READY = "ready"
 PENDING = "pending"
 FAILED = "failed"
@@ -171,7 +164,7 @@ class Costs:
         month = month if month in (current, previous) else current
         found = self._allocated(month)
         if found is None:
-            ids = [*self._platform_subscriptions().values(), *(s.id for s in self._landing())]
+            ids = self._platform_subscriptions().values()
             failed = any(self._state(subscription_id) == FAILED for subscription_id in ids)
             return {"state": FAILED if failed else PENDING}
         visible = {subscription.id for subscription in self._directory.visible_to(principal)}
@@ -206,16 +199,27 @@ class Costs:
         }
 
     def _allocated(self, month: str) -> dict[str, Any] | None:
-        """基盤の費用の内訳と、払い出しごとの配賦額。読めていない費用があれば None。"""
+        """基盤の費用の内訳と、払い出しごとの配賦額。
+
+        基盤の費用が読めていないか、まだ読んでいる途中のものがあれば None。
+        払い出したものの費用が、1 度も読めずに失敗しているときは、待たない。その分を 0 として
+        計算し、件数を `unread` で返す。作ったばかりのサブスクリプションは、権限が効くまで
+        読めない（30 分ほど）。そこで待つと、1 つ払い出すたびに、全員の配賦が出なくなる。
+        """
         platform = self._platform_subscriptions()
         landing = self._landing()
         records = {
             subscription_id: self._record(subscription_id)
             for subscription_id in [*platform.values(), *(s.id for s in landing)]
         }
-        if any(record is None for record in records.values()):
+        unread = {s.id for s in landing if records[s.id] is None and self._state(s.id) == FAILED}
+        ready = {
+            subscription_id: record
+            for subscription_id, record in records.items()
+            if record is not None
+        }
+        if len(ready) + len(unread) < len(records):
             return None
-        ready: dict[str, dict[str, Any]] = records  # type: ignore[assignment]
         currency = next(iter(ready.values()))["currency"]
         by_subscription = [
             {"name": label, "cost": _total(ready[subscription_id], month)}
@@ -227,7 +231,7 @@ class Costs:
                 if item[0] == month:
                     services[item[2] or _other()] += item[3]
         total = sum(row["cost"] for row in by_subscription)
-        costs = {s.id: _total(ready[s.id], month) for s in landing}
+        costs = {s.id: _total(ready[s.id], month) if s.id in ready else 0.0 for s in landing}
         base = sum(max(cost, 0.0) for cost in costs.values())
         amounts = allocate(total, costs, _decimals(currency))
         return {
@@ -240,6 +244,8 @@ class Costs:
             "base": base,
             # 割り振り方。費用に比例、等分（全員の費用が 0 の月）、配賦しない（払い出しが 0 件）。
             "rule": "none" if not landing else "proportional" if base > 0 else "equal",
+            # 費用を読めていない払い出しの数。その分は、0 として計算した。
+            "unread": len(unread),
             "rows": [
                 {
                     "id": s.id,
@@ -424,7 +430,19 @@ def allocate(total: float, costs: Mapping[str, float], decimals: int) -> dict[st
 
 
 def _not_counted_yet(error: ArmError) -> bool:
-    return error.status_code in (400, 404) and NOT_COUNTED_YET in error.message.lower()
+    """費用の集計（Cost Management）が、このサブスクリプションを、まだ知らないか。
+
+    作ったばかりのサブスクリプションは、1〜2 日のあいだ、404 で断られる。断る文は、時間とともに
+    変わる（2026-12-25、実環境で確認）。文には頼らず、404 で見分ける。
+
+    - 作って 1 時間後: 「Given subscription … doesn't have valid WebDirect/AIRS offer type.」
+    - 作って 3 時間後: 「GtmDimensionDataProvider.GetAzureSubscriptionsById returns null or
+      empty list …」
+
+    権限がない（403）、回数の上限（429）、Azure の側の失敗（5xx）は、ここに入れない。
+    読めなかったことにして、しばらくして読み直す。
+    """
+    return error.status_code == 404
 
 
 def _question(period: dict[str, str], granularity: str, *dimensions: str) -> dict[str, Any]:

@@ -376,26 +376,34 @@ def test_cost_that_cannot_be_read_is_tried_again_later(
     assert costs.view(management)["state"] == READY
 
 
-def _not_counted_yet() -> httpx.Response:
-    """作ったばかりのサブスクリプションに、Cost Management が返す応答（実環境のもの）。"""
-    message = f"Given subscription {SALES} doesn't have valid WebDirect/AIRS offer type."
-    return httpx.Response(404, json={"error": {"code": "NotFound", "message": message}})
+NOT_COUNTED_YET = (
+    f"Given subscription {SALES} doesn't have valid WebDirect/AIRS offer type.",
+    "GtmDimensionDataProvider.GetAzureSubscriptionsById returns null or empty list "
+    f"for id: {SALES}",
+)
+"""作ったばかりのサブスクリプションに、Cost Management が 404 で返す文（実環境のもの）。
+
+作って 1 時間後は 1 つ目、3 時間後は 2 つ目だった。"""
 
 
+@pytest.mark.parametrize("message", NOT_COUNTED_YET)
 def test_new_subscription_shows_no_cost_until_azure_counts_it(
     platform: Platform,
     azure: demo.DemoAzure,
     records: Records,
     directory: Directory,
     hub: demo.DemoGitHub,
+    message: str,
 ) -> None:
     """作ったばかりのサブスクリプションは、費用の集計にまだ出ない。失敗にしないで、費用なしで出す。
 
     失敗にすると、基盤の費用と配賦が、1〜2 日のあいだ、全員に出なくなる
-    （2026-12-25、実環境で起きた）。
+    （2026-12-25、実環境で起きた）。断る文は時間とともに変わるので、文では見分けない。
     """
     counted, now = Counted(azure), [1_800_000_000.0]
-    counted.refused[SALES] = _not_counted_yet()
+    counted.refused[SALES] = httpx.Response(
+        404, json={"error": {"code": "NotFound", "message": message}}
+    )
     costs = _costs(platform, counted, records, directory, hub, clock=lambda: now[0])
     sales = _subscription(directory, SALES)
     management = _subscription(directory, platform.subscriptions["management"])
@@ -417,20 +425,91 @@ def test_new_subscription_shows_no_cost_until_azure_counts_it(
     assert view["total"] > 0
 
 
-def test_other_refusals_of_the_cost_are_still_failures(
+def test_platform_made_today_shows_its_cost_as_zero(
     platform: Platform,
     azure: demo.DemoAzure,
     records: Records,
     directory: Directory,
     hub: demo.DemoGitHub,
 ) -> None:
+    """基盤用のサブスクリプションも、作ったばかりなら、まだ集計に出ない。全部がそうでも、失敗にしない。"""
     counted = Counted(azure)
-    counted.refused[SALES] = httpx.Response(
-        404, json={"error": {"code": "SubscriptionNotFound", "message": "not found"}}
-    )
+    for subscription in directory.all():
+        counted.refused[subscription.id] = httpx.Response(
+            404, json={"error": {"code": "NotFound", "message": NOT_COUNTED_YET[1]}}
+        )
+    counted.refused[platform.control_plane_subscription_id] = counted.refused[SALES]
     costs = _costs(platform, counted, records, directory, hub)
 
+    allocation = costs.allocation(TANAKA)
+
+    assert allocation["state"] == READY
+    assert allocation["platform"]["total"] == 0
+    assert allocation["currency"] == "JPY"
+    view = costs.view(_subscription(directory, platform.subscriptions["management"]))
+    assert (view["state"], view["counted"], view["total"]) == (READY, False, 0.0)
+
+
+REFUSALS = {
+    "403": httpx.Response(403, json={"error": {"code": "AuthorizationFailed", "message": "no"}}),
+    "400": httpx.Response(400, json={"error": {"code": "BadRequest", "message": "Invalid query"}}),
+    "500": httpx.Response(500, json={"error": {"code": "InternalServerError", "message": "x"}}),
+}
+"""費用なしにしない断り。権限がない、問い合わせがおかしい、Azure の側の失敗。"""
+
+
+@pytest.mark.parametrize("response", REFUSALS.values(), ids=REFUSALS)
+def test_landing_zone_that_cannot_be_read_does_not_stop_the_allocation(
+    platform: Platform,
+    azure: demo.DemoAzure,
+    records: Records,
+    directory: Directory,
+    hub: demo.DemoGitHub,
+    response: httpx.Response,
+) -> None:
+    """払い出したものの費用が読めなくても、全員の配賦は出す。その分は 0 として計算し、件数を返す。
+
+    作ったばかりのサブスクリプションは、権限が効くまで読めない。そこで全体を失敗にすると、
+    1 つ払い出すたびに、全員の配賦が出なくなる。そのサブスクリプションの費用の画面は、
+    読めなかったと出す。
+    """
+    counted, now = Counted(azure), [1_800_000_000.0]
+    counted.refused[SALES] = response
+    costs = _costs(platform, counted, records, directory, hub, clock=lambda: now[0])
+
     assert costs.view(_subscription(directory, SALES)) == {"state": FAILED}
+    allocation = costs.allocation(TANAKA)
+    assert (allocation["state"], allocation["unread"]) == (READY, 1)
+    sales = next(row for row in allocation["rows"] if row["id"] == SALES)
+    assert (sales["cost"], sales["allocated"]) == (0, 0)
+    # 負担額は、通貨の最小の単位に丸めてある。足すと、基盤の費用になる。
+    shared = sum(row["allocated"] for row in allocation["rows"])
+    assert shared == pytest.approx(allocation["platform"]["total"], abs=1)
+
+    # 読めるようになったら、読み直しで、額が入る。
+    del counted.refused[SALES]
+    now[0] += module.RETRY + 1
+    allocation = costs.allocation(TANAKA)
+    assert (allocation["state"], allocation["unread"]) == (READY, 0)
+    assert next(row for row in allocation["rows"] if row["id"] == SALES)["cost"] > 0
+
+
+@pytest.mark.parametrize("response", REFUSALS.values(), ids=REFUSALS)
+def test_platform_cost_that_cannot_be_read_is_still_a_failure(
+    platform: Platform,
+    azure: demo.DemoAzure,
+    records: Records,
+    directory: Directory,
+    hub: demo.DemoGitHub,
+    response: httpx.Response,
+) -> None:
+    """基盤の費用が読めないときは、配賦を出さない（分ける額が、分からない）。"""
+    counted = Counted(azure)
+    management = platform.subscriptions["management"]
+    counted.refused[management] = response
+    costs = _costs(platform, counted, records, directory, hub)
+
+    assert costs.view(_subscription(directory, management)) == {"state": FAILED}
     assert costs.allocation(TANAKA) == {"state": FAILED}
 
 

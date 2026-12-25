@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-24
-source_hash: "effbdf3b19cf"
+source_hash: "55b61e2b0f25"
 ---
 
 # Using the portal
@@ -158,6 +158,8 @@ Share = platform costs × (costs of that subscription ÷ costs of all vended sub
 - This month's amount is a forecast calculated from the actual costs so far. When the month changes, it is fixed as the previous month's amount.
 - The more you use, the larger your share. While there are few users, your share can be larger than your own costs.
 - The share is only shown in the portal. It does not appear on the Azure invoice.
+- A new subscription takes one to two days before its costs appear. Until then it is counted as 0.
+  When the costs of some subscriptions could not be read, the screen shows how many at the top.
 
 ## Submit requests
 

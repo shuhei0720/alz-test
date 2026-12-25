@@ -26,6 +26,9 @@ const TEXT = defineText(
     shares: (month: string) => `${month}の配賦`,
     provisional:
       "今月の分は、ここまでの実費で計算した見込みです。月が替わると、前月の分として固まります。",
+    unreadTitle: "費用を読めていないサブスクリプションがあります",
+    unread: (count: number) =>
+      `${count} 件のサブスクリプションの費用を、まだ読めていません。その分は、費用を 0 として計算しています。作ったばかりのサブスクリプションは、読めるまで 30 分ほどかかります。読めたら、計算し直します。`,
     platform: "基盤の費用",
     platformNote: "基盤用と、常設部分用のサブスクリプションの合計",
     base: "払い出し全体の費用",
@@ -64,6 +67,9 @@ const TEXT = defineText(
     shares: (month: string) => `Cost allocation for ${month}`,
     provisional:
       "This month is an estimate from the actual costs so far. It becomes final when the month ends.",
+    unreadTitle: "Some subscriptions could not be read",
+    unread: (count: number) =>
+      `The costs of ${count} subscription(s) could not be read yet. They are counted as 0 for now. A new subscription takes about 30 minutes to become readable. The allocation is recalculated once they can be read.`,
     platform: "Platform costs",
     platformNote: "Total of the platform and always-on part subscriptions",
     base: "Costs of all vended subscriptions",
@@ -142,6 +148,11 @@ function Shares({ view, admin }: { view: Ready; admin: boolean }) {
         </h2>
         {view.provisional && <p className="entry__note">{text.provisional}</p>}
         <div className="entry__body">
+          {view.unread > 0 && (
+            <Callout tone="warn" title={text.unreadTitle}>
+              <p>{text.unread(view.unread)}</p>
+            </Callout>
+          )}
           <ul className="tiles">
             <li>
               <Tile label={text.platform} value={format(platform.total)}>
