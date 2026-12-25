@@ -77,10 +77,3 @@ firewall_rules:
   - time.windows.com
   ports:
   - '123'
-toggles:
-  firewall: false
-  bastion: false
-  expressroute_gateway: false
-  vpn_gateway: false
-  dns_private_resolver: false
-  ddos_protection: none
