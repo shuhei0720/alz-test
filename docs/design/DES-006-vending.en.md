@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-22
-source_hash: "b54dec5bce5c"
+source_hash: "7922b50eaca0"
 ---
 
 # Detailed design (vending)
@@ -229,15 +229,38 @@ When creating a new one:
 - vending needs the "subscription creator" role on the billing scope. Billing roles are separate from Azure roles,
   so seeding assigns it with the billing API (the person who runs it must be an owner of the billing scope;
   [OPS-004](../operations/OPS-004-vending.en.md)).
-- Right after it is created, Azure has not finished preparing the subscription. The vending stack waits for two
-  things.
-  - Until the owner role of the creator (vending) takes effect, operations are refused with 403
-    (`AuthorizationFailed`). The stack waits and retries.
-  - A budget cannot be created for up to 48 hours after creation (until Cost Management becomes available;
+- Right after it is created, Azure has not finished preparing the subscription. Three things are waited for.
+  - **The owner role of the creator (vending), and the synchronization with the management group hierarchy.**
+    Operations inside the subscription right after creation are refused (403 `AuthorizationFailed`; placing it in a
+    management group gets 409 "still being synchronized with Management Groups"). The Terraform run that created
+    the subscription kept being refused for 30 minutes of retries, and rerunning the failed job passed at once
+    (2026-12-25, live). So the apply job goes in two phases ("Create the subscription first" in
+    `.github/workflows/terraform.yaml`).
+    1. Apply only the creation (the alias, and the record of the creation time).
+    2. Wait (`uv run alzkit ci new-subscription <name> --wait --settle`). It waits for the subscription to appear
+       directly under the top management group (up to 5 minutes; it goes on even if it does not appear), leaves
+       2 minutes, and then checks, signing in again each time, whether the creating identity passes as owner
+       (with growing intervals, up to 43 minutes). Until then nothing touches the inside of the subscription.
+       It checks two things: that the list of permissions has the owner, and that the inside can really be read
+       (the list of resource groups). The list of permissions alone is not enough: the owner assignment existed
+       from the second of creation, and operations on the inside were still refused. The vending identity
+       inherits no role from the management groups that reads the inside, so a read that passes has passed
+       through the owner assignment. One pass is not enough: it signs in again and waits for three passes in a
+       row.
+    3. Plan the rest, check it, and apply it. From here Terraform runs with a sign-in made after the wait.
+
+    When the subscription already exists (a rerun, the daily scheduled run, the next request), step 1 is skipped
+    and step 2 only checks, without waiting. If the role still has not taken effect when the time runs out, the
+    job stops with the reason. A rerun uses the subscription that was created and continues from there. The stack
+    itself also waits and retries on 403, and on the 409 of the placement.
+  - **A budget** cannot be created for up to 48 hours after creation (until Cost Management becomes available;
     [Microsoft's documentation](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
     The first apply does not create it. The stack keeps the creation time in the state, and the first apply after
     48 hours (the daily scheduled run, or the next request for that landing zone) creates it. If the landing zone
     is withdrawn and defined again, or the platform is rebuilt, the count starts over from there.
+  - **The cost data** does not include it for one to two days either (Cost Management refuses with 404 "doesn't
+    have valid WebDirect/AIRS offer type"; 2026-12-25, live). Until then the portal shows its costs as 0, and says
+    on the cost page of that subscription that they are not there yet (`src/alzportal/costs.py`).
 
 When using an existing one:
 
@@ -245,11 +268,11 @@ When using an existing one:
   The platform identities have no permissions outside the hierarchy or on subscriptions that have not been vended
   yet.
 
-**The flow that creates a new subscription has not been verified live.** The account used for verification has
-reached its limit on the number of subscriptions
-(5), and creation is refused with `SubscriptionCountReachedLimit`
-([OPS-001](../operations/OPS-001-initial-setup.en.md)). The flow that uses an existing one was verified from
-creation through change, decommissioning and cancellation.
+The flow that creates a new subscription was verified live on 2026-12-25 (Microsoft Customer Agreement). Creating
+the subscription took 12 seconds. At that time the apply was a single phase: the operations right after creation
+were refused as described above and the apply failed, and rerunning the failed job 36 minutes later went through
+to the end. **Passing the two-phase flow from scratch in one run has not been verified yet.**
+The flow that uses an existing one was verified from creation through change, decommissioning and cancellation.
 
 ## 5. People who use it, budget, resource providers, per-subscription settings
 
@@ -705,11 +728,11 @@ What was verified live with a service principal that has the same permissions as
 | Decommissioning, and undoing it (moving between management groups) | OK |
 | Changing from `corp` to `online` (switching membership, removing links, removing peering) and adding a subnet | OK |
 | Deleting the definition and applying (removing what was created, going back to the top-level management group) | OK |
-| Creating a new subscription | Not done (not verified because of the limit) |
+| Creating a new subscription (Microsoft Customer Agreement; 2026-12-25, with the pipeline) | Partly (creation, and the apply after a rerun, are OK. Passing the two-phase flow in one run is still to be verified) |
 
 ## 13. Still to be decided
 
 | Item | When |
 |:--|:--|
-| Verifying the creation of new subscriptions (MCA). The limit needs to be raised | As soon as the limit is raised |
+| Verifying that creating a new subscription passes in one run, from scratch, with the two-phase flow (MCA) | The next time one is created |
 | Verifying with an Enterprise Agreement (assigning the billing role, and creating) | When an environment to verify it in is available |

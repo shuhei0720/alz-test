@@ -345,6 +345,33 @@ jobs:
           fi
           echo "TF_VAR_platform_deployed=$PLATFORM_DEPLOYED" >> "$GITHUB_ENV"
 
+      # サブスクリプションを新しく作る払い出しは、作るところまでを先に適用し、作った ID の権限が効くのを
+      # 待ってから、残りを plan して適用する。作った直後に、同じ Terraform の実行で中に触ると、断られ（403）、
+      # 30 分やり直しても通らなかった（2026-12-25、実環境で確認。docs/design/DES-006-vending.md）。
+      - name: Create the subscription first
+        if: inputs.stack == 'landing-zones' && inputs.mode == 'apply'
+        working-directory: stacks/${{ inputs.stack }}
+        run: |
+          # none（新しく作らない）、create（これから作る）、created（もう作ってある）
+          step=$(uv run alzkit ci new-subscription "$INSTANCE")
+          if [ "$step" = create ]; then
+            set +e
+            terraform apply -auto-approve -lock-timeout=30m \
+              -target=azapi_resource_action.subscription -target=terraform_data.created \
+              2> "$RUNNER_TEMP/create.err"
+            code=$?
+            set -e
+            cat "$RUNNER_TEMP/create.err" >&2
+            if [ "$code" != 0 ]; then
+              uv run alzkit ci annotate-terraform "$RUNNER_TEMP/create.err" \
+                --title "${STACK} ${INSTANCE} のサブスクリプションの作成" || true
+              exit "$code"
+            fi
+            uv run alzkit ci new-subscription "$INSTANCE" --wait --settle
+          elif [ "$step" = created ]; then
+            uv run alzkit ci new-subscription "$INSTANCE" --wait
+          fi
+
       # plan のジョブの後に実環境が変わっているかもしれない。ここで作り直した plan を検査し、それを適用する。
       - name: Plan
         working-directory: stacks/${{ inputs.stack }}
