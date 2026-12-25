@@ -30,13 +30,11 @@ alzportal = "alzportal.__main__:main"
 
 [dependency-groups]
 dev = [
-  "actionlint-py>=1.7",
   "alzkit[portal]",
   # FastAPI のテスト用クライアントが使う。
   "httpx2>=2.18",
   "pytest>=8.3",
   "ruff>=0.9",
-  "zizmor>=1.5",
 ]
 # 画面を通したテスト（tests/e2e）だけが使う。ブラウザーの操作の部品が大きいので、
 # ほかのジョブには入れない。`uv run --group e2e pytest tests/e2e` で使う。
@@ -44,6 +42,14 @@ e2e = [
   # 紹介ページと学習ページの GIF を作る（tests/e2e/record.py）。
   "pillow>=11",
   "pytest-playwright>=0.6",
+]
+# ワークフローの検査（CI の Workflow lint と Workflow security audit）だけが使う。
+# actionlint-py は、入れるときに actionlint の本体を GitHub から取る。それが断られることがある
+# （2026-12-25 に、基盤のデプロイの途中のジョブが、これで落ちた）。Azure を変えるジョブには要らないので、
+# ほかのジョブには入れない。`uv run --group workflows actionlint` で使う。
+workflows = [
+  "actionlint-py>=1.7",
+  "zizmor>=1.5",
 ]
 
 [build-system]

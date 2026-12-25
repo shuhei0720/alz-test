@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -1393,3 +1394,125 @@ def test_every_command_is_listed_at_the_top_of_the_module() -> None:
     listed = cli.__doc__
     missing = [command for command in leaves(cli._parser(), ()) if command not in listed]
     assert not missing, f"先頭の一覧にないコマンド: {missing}"
+
+
+# --- ジョブの準備（.github/actions/setup）---------------------------------------
+#
+# 2026-12-25 に、基盤のデプロイの途中のジョブが、準備の `uv sync` で落ちた。Azure の失敗ではない。
+# 既定の組に入っていた actionlint-py が、入れるときに actionlint の本体を GitHub から取り、
+# それが HTTP 403 で断られた。途中で落ちると、基盤は半分だけできた状態で止まる。
+
+
+def _installed_by_every_job(lock: dict) -> set[str]:
+    """準備の `uv sync --locked`（既定の組）が入れるパッケージ。"""
+    packages = {package["name"]: package for package in lock["package"]}
+    (project,) = [package for package in lock["package"] if "editable" in package["source"]]
+    extras = project.get("optional-dependencies", {})
+    pending = [
+        *project.get("dependencies", []),
+        *(item for extra in extras.values() for item in extra),
+        *project["dev-dependencies"]["dev"],
+    ]
+    found: set[str] = set()
+    while pending:
+        name = pending.pop()["name"]
+        if name in found:
+            continue
+        found.add(name)
+        pending += packages[name].get("dependencies", [])
+        pending += [
+            item
+            for extra in packages[name].get("optional-dependencies", {}).values()
+            for item in extra
+        ]
+    return found - {project["name"]}
+
+
+def test_jobs_install_nothing_that_has_to_be_built(repo: RepoPaths) -> None:
+    """どのジョブも入れるパッケージは、できあがった形（wheel）で取れるものだけにする。
+
+    wheel のないパッケージは、入れるときにビルドが走る。そのビルドは、外から何かを取ることがある
+    （actionlint-py は、actionlint の本体を GitHub から取る）。取れなければ、Azure を変える
+    ジョブが、関係のない理由で落ちる。
+    """
+    lock = tomllib.loads((repo.root / "uv.lock").read_text(encoding="utf-8"))
+    packages = {package["name"]: package for package in lock["package"]}
+
+    built = sorted(
+        name for name in _installed_by_every_job(lock) if not packages[name].get("wheels")
+    )
+
+    assert built == []
+
+
+def test_only_the_workflow_checks_install_the_workflow_linters(repo: RepoPaths) -> None:
+    groups = tomllib.loads((repo.root / "pyproject.toml").read_text(encoding="utf-8"))[
+        "dependency-groups"
+    ]
+    assert sorted(item.split(">=")[0] for item in groups["workflows"]) == [
+        "actionlint-py",
+        "zizmor",
+    ]
+
+    # 組を足して準備するジョブと、その道具を呼ぶステップは、CI の Static checks だけにある。
+    users = {
+        path.name
+        for path in (repo.root / ".github").rglob("*.yaml")
+        if re.search(r"group:? workflows", path.read_text(encoding="utf-8"))
+    }
+    assert users == {"ci.yaml"}
+    steps = _workflow(repo, "ci.yaml")["jobs"]["static"]["steps"]
+    (setup,) = [step for step in steps if step.get("uses", "").endswith("/.github/actions/setup")]
+    assert setup["with"] == {"group": "workflows"}
+    linters = [step["run"] for step in steps if step["name"].startswith("Workflow ")]
+    assert len(linters) == 2
+    assert all(run.startswith("uv run --locked --group workflows ") for run in linters)
+
+
+@pytest.mark.parametrize(
+    ("failures", "group", "calls", "code"),
+    [
+        # 1 回で入れば、やり直さない。
+        (0, "", ["sync --locked"], 0),
+        # 一時的な失敗は、待ってやり直す。
+        (2, "", ["sync --locked"] * 3, 0),
+        # 3 回とも失敗したら、ジョブを落とす。
+        (3, "", ["sync --locked"] * 3, 1),
+        # 組を足したジョブ（Static checks）も、同じようにやり直す。
+        (1, "workflows", ["sync --locked --group workflows"] * 2, 0),
+    ],
+)
+def test_setup_retries_the_dependency_install(
+    repo: RepoPaths, tmp_path: Path, failures: int, group: str, calls: list[str], code: int
+) -> None:
+    action = yaml.safe_load(
+        (repo.root / ".github/actions/setup/action.yaml").read_text(encoding="utf-8")
+    )
+    (install,) = [
+        step for step in action["runs"]["steps"] if step["name"] == "Install dependencies"
+    ]
+    assert install["env"] == {"GROUP": "${{ inputs.group }}"}
+    # 偽の uv は、呼ばれた引数を控えて、はじめの `failures` 回だけ失敗する。sleep は、待たない。
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    log = tmp_path / "calls"
+    (tools / "uv").write_text(
+        f'#!/bin/bash\necho "$*" >> "{log}"\n[ "$(wc -l < "{log}")" -gt {failures} ]\n',
+        encoding="utf-8",
+    )
+    (tools / "sleep").write_text("#!/bin/bash\n", encoding="utf-8")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+
+    # 複合アクションの `shell: bash` と同じ起動のしかた。
+    result = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", install["run"]],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "GROUP": group},
+    )
+
+    assert result.returncode == code
+    assert log.read_text(encoding="utf-8").splitlines() == calls
+    assert result.stdout.count("::warning::") == min(failures, 2)

@@ -62,6 +62,9 @@ jobs:
 
       - name: Set up tools
         uses: $/.github/actions/setup
+        with:
+          # ワークフローの検査の道具（actionlint、zizmor）は、このジョブだけが入れる。
+          group: workflows
 
       - name: Set up TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
@@ -137,9 +140,9 @@ jobs:
           done
 
       - name: Workflow lint
-        run: uv run actionlint
+        run: uv run --locked --group workflows actionlint
 
       - name: Workflow security audit
-        run: uv run zizmor --pedantic .
+        run: uv run --locked --group workflows zizmor --pedantic .
         env:
           GH_TOKEN: ${{ github.token }} # 固定したコミットが本物かを GitHub に問い合わせる
