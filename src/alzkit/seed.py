@@ -1028,6 +1028,94 @@ class BillingRoleRefused(Exception):
     """選んだ請求先で、ロールを割り当てられない人が、種まきをした。"""
 
 
+# 最上位の管理グループの中身の種類。日本語と英語での呼び方。
+CONTENT_KINDS = {
+    "group": ("管理グループ", "management group"),
+    "subscription": ("サブスクリプション", "subscription"),
+    "policy": ("ポリシー", "policy"),
+}
+# 最上位の管理グループに直接あるポリシー。削除の後の検査（tests/spec/test_destroyed.py）と同じもの。
+TOP_GROUP_POLICIES = ("policyAssignments", "policySetDefinitions", "policyDefinitions")
+# ポリシーの定義の一覧。絞り込み（atExactScope）を実環境で確かめた版。
+POLICY_LIST_API = "2023-04-01"
+# 理由の文に名前を出す数。残りは、件数だけ。
+SHOWN_CONTENTS = 5
+
+
+class TopGroupInUse(Exception):
+    """初めての種まきで、最上位の管理グループにする ID の管理グループが、もうあって、中身がある。"""
+
+    def __init__(self, found: Sequence[tuple[str, str, str]]) -> None:
+        self.found = tuple(found)
+        """管理グループの ID、種類（`CONTENT_KINDS` のキー）、名前。"""
+        super().__init__(self.ja)
+
+    @property
+    def ja(self) -> str:
+        groups, contents = self._named(0, "、", "ほか {} 件")
+        return (
+            f"管理グループ {groups} が、もうあって、中身があります（{contents}）。"
+            "基盤は、最上位の管理グループの下を全部自分で持つので、中身のある管理グループは使えません。"
+            "リソースの名前の先頭を別のものにするか、Azure で中身を外へ出してから"
+            "（空の管理グループとポリシーは消してから）、やり直してください。"
+        )
+
+    @property
+    def en(self) -> str:
+        groups, contents = self._named(1, ", ", "{} more")
+        return (
+            f"The management group {groups} already exists and is not empty ({contents}). "
+            "The platform owns everything under its top management groups, so it cannot use one "
+            "that has contents. Choose another prefix of resource names, or empty it in Azure "
+            "(move its subscriptions out, delete its child management groups and policies), "
+            "then retry."
+        )
+
+    def _named(self, language: int, comma: str, more: str) -> tuple[str, str]:
+        groups = comma.join(dict.fromkeys(group for group, _, _ in self.found))
+        contents = [f"{CONTENT_KINDS[kind][language]} {name}" for _, kind, name in self.found]
+        shown = contents[:SHOWN_CONTENTS]
+        if len(contents) > SHOWN_CONTENTS:
+            shown.append(more.format(len(contents) - SHOWN_CONTENTS))
+        return groups, comma.join(shown)
+
+
+def top_group_contents(platform: Platform, arm: ArmClient) -> list[tuple[str, str, str]]:
+    """最上位の管理グループにする ID の管理グループが、もうあるときの、その中身。
+
+    子孫の管理グループ、基盤用ではないサブスクリプション、直接あるポリシー（割り当てと、独自の定義）。
+    基盤は、最上位の管理グループの下を、設定どおりに過不足なく持つ（FR-GOV-01）。前からある中身を
+    残して使うと、デプロイの検査が知らない管理グループで止まり、知らないサブスクリプションには
+    基盤のポリシーが掛かる。初めての種まきの前に確かめる。その後の中身は、基盤のもの。
+    """
+    own = {value.lower() for value in platform.subscriptions.values()}
+    found: list[tuple[str, str, str]] = []
+    for group_id in naming.management_group_ids(platform).values():
+        top = naming.management_group_resource_id(group_id)
+        if arm.get_or_none(top, MANAGEMENT_GROUP_API) is None:
+            continue
+        for item in arm.list(f"{top}/descendants", MANAGEMENT_GROUP_API):
+            name = item.get("properties", {}).get("displayName") or item["name"]
+            if not item["type"].lower().endswith("/subscriptions"):
+                found.append((group_id, "group", name))
+            elif item["name"].lower() not in own:
+                found.append((group_id, "subscription", name))
+        for kind in TOP_GROUP_POLICIES:
+            api_version = POLICY_ASSIGNMENT_API if kind == "policyAssignments" else POLICY_LIST_API
+            listed = arm.list(
+                f"{top}/providers/Microsoft.Authorization/{kind}",
+                api_version,
+                **{"$filter": "atExactScope()"},
+            )
+            # 組み込みの定義は、どのスコープの一覧にも出てくる。
+            found += [
+                (group_id, "policy", item["name"])
+                for item in listed
+                if item["id"].lower().startswith(f"{top.lower()}/")
+            ]
+    return found
+
+
 class Seeder:
     def __init__(
         self,
@@ -1451,6 +1539,11 @@ def run(
     seeder = Seeder(arm, graph, apply=apply, sleep=sleep)
     seeder.result.report = report
     control = naming.control_plane(platform)
+    # 初めての種まき（常設部分がまだない）なら、何かを作る前に確かめる。
+    if arm.get_or_none(control.resource_group_id, RESOURCE_GROUP_API) is None and (
+        found := top_group_contents(platform, arm)
+    ):
+        raise TopGroupInUse(found)
     known_scope = billing_scope_of(platform, arm)
     billing_scope = billing_scope or known_scope
 

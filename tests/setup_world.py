@@ -116,6 +116,7 @@ class World:
         """`pace` は進む速さ（1 なら、全部で 30 秒ほど）。`case` は、特別な場面。
 
         - installed: テナントに、もう基盤がある
+        - in_use: 最上位の管理グループにする ID（alz）の管理グループが、もうあって、中身がある
         - protected: リポジトリの `main` が、保護されている
         - refused: 選んだ請求先で、ロールを割り当てられない
         - tenants: アカウントで、2 つのテナントに入れる
@@ -249,6 +250,12 @@ class World:
                     for key, name in list(found.items())[:count]
                 ]
             )
+        if path.endswith("/managementGroups/alz/descendants") and self.case == "in_use":
+            kind, properties = (
+                "Microsoft.Management/managementGroups",
+                {"displayName": "Production"},
+            )
+            return _list([{"name": "Producrion", "type": kind, "properties": properties}])
         if path.endswith("/Microsoft.ResourceGraph/resources"):
             return httpx.Response(200, json={"data": self._groups()})
         if path == "/subscriptions":

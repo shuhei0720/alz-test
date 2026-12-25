@@ -9,13 +9,14 @@
 
 root_id: alz
 root_display_name: Azure Landing Zones
-tenant_id: d6dbddb8-cd0c-4335-baa7-12ad416687d9
+tenant_id: 8917ed35-ff3e-44ac-b72e-fdbd3ed3a7ff
 subscriptions:
-  management: 5f1b809c-f59f-4489-8211-4bef16a0463a
-  connectivity: bfda36ec-1aed-4b0c-a907-4d4809c63888
-  security: 0ed31f59-fa75-43d3-abe7-6a78d4bb2e84
+  management: 141debad-49d2-4d91-9ab9-49fe544212ba
+  connectivity: c0a9ada8-0940-4ebd-8521-781ee70a9840
+  security: bec80a1b-7f04-462d-9299-149138ee0e8a
 control_plane:
-  subscription_id: 16f2437f-af14-436d-837d-a927ad1b43e9
+  subscription_id: 43a23cfe-c0f5-48f1-aaa7-07026b99f846
+new_subscriptions: true
 github:
   owner: shuhei0720
   owner_id: 155175491

@@ -208,6 +208,9 @@ def _seed(paths: RepoPaths, *, apply: bool, billing_scope: str | None) -> int:
                 f"請求先のロールを割り当てられません（所有者が要ります）: {error}", file=sys.stderr
             )
             return 1
+        except seed.TopGroupInUse as error:
+            print(error.ja, file=sys.stderr)
+            return 1
     for change in result.changes:
         print(change)
     if not apply:

@@ -300,7 +300,19 @@ class Session:
         )
         with tempfile.TemporaryDirectory(dir=self._work) as directory:
             paths, _ = settings.write(services.paths, edited, Path(directory))
-            return edited, settings.check(paths, answers)
+            faults = settings.check(paths, answers)
+            if not faults and not seeded:
+                faults = self._in_use(config.load(paths.config))
+            return edited, faults
+
+    def _in_use(self, platform: config.Platform) -> list[settings.Fault]:
+        """初めての種まきの前に、最上位の管理グループにする ID が、空いているかを確かめる。"""
+        with self._connect() as arm:
+            found = seed.top_group_contents(platform, arm)
+        if not found:
+            return []
+        error = seed.TopGroupInUse(found)
+        return [settings.Fault("root_id", t(error.ja, error.en))]
 
 
 def serve(

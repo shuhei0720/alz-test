@@ -360,6 +360,94 @@ def test_platform_subscriptions_already_inside_the_hierarchy_are_left_alone(
     assert all(request.url.path.endswith("/register") for request in fake_arm.writes[writes:])
 
 
+GROUPS = "/providers/Microsoft.Management/managementGroups"
+
+
+def _group(fake_arm, group_id: str, parent: str) -> str:
+    """種まきの前からある管理グループ。"""
+    path = f"{GROUPS}/{group_id}"
+    properties = {"displayName": group_id, "details": {"parent": {"id": parent}}}
+    fake_arm.resources[path.lower()] = {"id": path, "name": group_id, "properties": properties}
+    return path
+
+
+def _inside(fake_arm, path: str) -> None:
+    fake_arm.resources[path.lower()] = {"id": path, "name": path.rsplit("/", 1)[-1]}
+
+
+@pytest.mark.req("FR-GOV-01", "FR-SET-04")
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("top", ["alz", "alz-canary"])
+@pytest.mark.parametrize(
+    ("content", "named"),
+    [
+        ("group", "管理グループ Producrion"),
+        ("/subscriptions/99999999-9999-4999-8999-999999999999", "サブスクリプション 99999999-"),
+        ("/providers/Microsoft.Authorization/policyAssignments/Allowed", "ポリシー Allowed"),
+        ("/providers/Microsoft.Authorization/policySetDefinitions/Old", "ポリシー Old"),
+        ("/providers/Microsoft.Authorization/policyDefinitions/Older", "ポリシー Older"),
+    ],
+)
+def test_first_seeding_refuses_a_top_group_that_already_has_contents(
+    platform: config.Platform,
+    arm_writer: ArmWriter,
+    graph: GraphClient,
+    fake_arm,
+    apply: bool,
+    top: str,
+    content: str,
+    named: str,
+) -> None:
+    """前からある管理グループを最上位にすると、デプロイの検査が、知らない中身で止まる。
+
+    知らないサブスクリプションには、基盤のポリシーが掛かる。何かを作る前に止めて、理由を言う。
+    """
+    path = _group(fake_arm, top, f"{GROUPS}/{platform.tenant_id}")
+    if content == "group":
+        _group(fake_arm, "Producrion", path)
+    else:
+        _inside(fake_arm, f"{path}{content}")
+
+    with pytest.raises(seed.TopGroupInUse) as refused:
+        seed.run(platform, arm_writer, graph, apply=apply)
+
+    assert f"管理グループ {top} が" in refused.value.ja and named in refused.value.ja
+    assert fake_arm.writes == []
+
+
+@pytest.mark.req("FR-GOV-05")
+def test_first_seeding_uses_a_top_group_that_holds_only_platform_subscriptions(
+    platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, fake_arm
+) -> None:
+    """空の管理グループと、基盤用サブスクリプションだけが入った管理グループは、そのまま使う。"""
+    path = _group(fake_arm, "alz", f"{GROUPS}/{platform.tenant_id}")
+    _inside(fake_arm, f"{path}/subscriptions/{platform.subscriptions['management']}")
+
+    seed.run(platform, arm_writer, graph, apply=True)
+
+    assert seed.run(platform, arm_writer, graph, apply=False).pending == []
+
+
+@pytest.mark.req("FR-GOV-01")
+def test_later_seedings_do_not_question_what_the_platform_put_under_the_top(
+    platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, fake_arm
+) -> None:
+    """常設部分ができた後の中身は、パイプラインが置いた基盤のもの。種まきをやり直しても、止めない。"""
+    seed.run(platform, arm_writer, graph, apply=True)
+    _group(fake_arm, "alz-platform", f"{GROUPS}/alz")
+    _inside(fake_arm, f"{GROUPS}/alz/providers/Microsoft.Authorization/policyAssignments/Deny-X")
+
+    assert seed.run(platform, arm_writer, graph, apply=True).pending == []
+
+
+def test_reason_for_a_top_group_in_use_names_a_few_and_counts_the_rest() -> None:
+    error = seed.TopGroupInUse([("alz", "group", f"Old {number}") for number in range(7)])
+
+    assert "管理グループ Old 4、ほか 2 件" in error.ja and "Old 5" not in error.ja
+    assert "management group Old 4, 2 more" in error.en
+    assert "リソースの名前の先頭" in error.ja and "prefix of resource names" in error.en
+
+
 def test_anchor_management_groups_sit_directly_under_the_tenant_root(
     platform: config.Platform,
 ) -> None:
