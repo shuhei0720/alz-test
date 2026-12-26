@@ -1897,8 +1897,8 @@ def sample_repo(repo: RepoPaths, into: Path) -> RepoPaths:
     """見本が使う設定のフォルダを `into` に作り、それを設定として読むリポジトリを返す。
 
     リポジトリごとに違うファイル（基盤の決まった値、種まきの結果、基盤の設定、払い出しの定義、
-    チームの定義）を、見本のものにする。写したリポジトリでも、運用で設定を変えても、見本の画面と、
-    それを確かめるテストは変わらない。
+    チームの定義）と、ログの書き出し先のロックを、見本のものにする。写したリポジトリでも、
+    運用で設定を変えても、見本の画面と、それを確かめるテストは変わらない。
     設計で決めたもの（ポリシー、階層、プロファイルなど）は、リポジトリのまま。
     """
     target = into / "config"
@@ -1914,6 +1914,10 @@ def sample_repo(repo: RepoPaths, into: Path) -> RepoPaths:
         config.PLATFORM_FILE: _platform_file(),
         config.SETTINGS_FILE: SETTINGS,
         config.SEED_FILE: SEED,
+        "logging.yaml": {
+            **config.read_yaml(target / "logging.yaml"),
+            "immutable_export": {"retention_days": 365, "locked": True},
+        },
     }
     for name, content in files.items():
         (target / name).write_text(
