@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-22
-source_hash: "0b7be57d347d"
+source_hash: "5daf6933f4c2"
 ---
 
 # Detailed design (vending)
@@ -241,8 +241,8 @@ When creating a new one:
        directly under the top management group (up to 5 minutes; it goes on even if it does not appear), leaves
        2 minutes, and then checks, signing in again each time, whether the creating identity passes as owner
        (with growing intervals, up to 91 minutes). Until then nothing touches the inside of the subscription.
-       How long it takes is known from one run only (within 35 minutes of creation on 2026-12-25), so the wait
-       is more than twice that.
+       How long it takes differs from run to run (within 35 minutes of creation on 2026-12-25, within 3 minutes
+       on 2026-12-26). The wait is more than twice the longer one.
        It checks two things: that the list of permissions has the owner, and that the inside can really be read
        (the list of resource groups). The list of permissions alone is not enough: the owner assignment existed
        from the second of creation, and operations on the inside were still refused. The vending identity
@@ -272,10 +272,10 @@ When using an existing one:
   The platform identities have no permissions outside the hierarchy or on subscriptions that have not been vended
   yet.
 
-The flow that creates a new subscription was verified live on 2026-12-25 (Microsoft Customer Agreement). Creating
-the subscription took 12 seconds. At that time the apply was a single phase: the operations right after creation
-were refused as described above and the apply failed, and rerunning the failed job 36 minutes later went through
-to the end. **Passing the two-phase flow from scratch in one run has not been verified yet.**
+The flow that creates a new subscription was verified live (Microsoft Customer Agreement). On 2026-12-26 it went
+from the merge to the live tests in 14 minutes, with no failure and no rerun (creating the subscription took
+19 seconds). The day before (2026-12-25) the apply was a single phase, and it failed because the operations right
+after creation were refused as described above. That is why it now has two phases.
 The flow that uses an existing one was verified from creation through change, decommissioning and cancellation.
 
 ## 5. People who use it, budget, resource providers, per-subscription settings
@@ -732,7 +732,7 @@ What was verified live with a service principal that has the same permissions as
 | Decommissioning, and undoing it (moving between management groups) | OK |
 | Changing from `corp` to `online` (switching membership, removing links, removing peering) and adding a subnet | OK |
 | Deleting the definition and applying (removing what was created, going back to the top-level management group) | OK |
-| Creating a new subscription (Microsoft Customer Agreement; 2026-12-25, with the pipeline) | Partly (creation, and the apply after a rerun, are OK. Passing the two-phase flow in one run is still to be verified) |
+| Creating a new subscription (Microsoft Customer Agreement; 2026-12-26, with the pipeline) | OK (the two-phase flow, in one run) |
 
 ## 13. Still to be decided
 
