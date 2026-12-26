@@ -3,7 +3,7 @@ id: OPS-004
 title: Vending procedures
 status: approved
 updated: 2026-12-24
-source_hash: "24aa5ba624cc"
+source_hash: "23bf599bb0a3"
 ---
 
 # Vending procedures
@@ -79,10 +79,10 @@ you open a PR without the portal, and when you want to check what the commands d
 
 The apply after the merge goes in two phases. It first creates only the subscription, waits until the role of the
 creating identity (the vending identity) has taken effect, and then applies the rest. The wait is at least two and a half
-minutes, and can be about 100 minutes (on 2026-12-25 the role took effect within 35 minutes). The step "Create the subscription first" of the job "<name> / Apply" shows the progress
+minutes, and can be about 100 minutes (live, the role took effect within 35 minutes on 2026-12-25 and within 3 minutes on 2026-12-26). The step "Create the subscription first" of the job "<name> / Apply" shows the progress
 (the reason is in chapter 4 of [DES-006](../design/DES-006-vending.en.md)).
-The creation, and the apply after it, were verified live on 2026-12-25 (Microsoft Customer Agreement). Passing the
-two-phase flow in one run has not been verified yet.
+On 2026-12-26 it was verified live (Microsoft Customer Agreement) that the flow goes from the merge to the live tests in
+one run (14 minutes).
 
 Do the following once, at the start.
 
