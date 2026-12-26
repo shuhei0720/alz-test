@@ -3,7 +3,7 @@ id: OPS-002
 title: Deploying and destroying the platform
 status: approved
 updated: 2026-12-24
-source_hash: "5a43dba1b2ce"
+source_hash: "b7e686b10e5e"
 ---
 
 # Deploying and destroying the platform
@@ -25,6 +25,8 @@ To start from GitHub without the portal, instead of the portal you need permissi
 
 1. Open "Administration" in the portal.
 2. Press "Deploy the platform", check the explanation that appears, and press "Start deployment".
+   With `production`, a notice says that the log archive will be locked. **A lock cannot be undone, and the archive stays for 365 days even if you
+   destroy the whole platform.** If you are only trying it out, first disable "Log export to immutable storage" in "Change platform configuration".
 3. The stacks are applied from the top in order: the always-on part (`bootstrap`), the canary hierarchy (management groups → policies), then production
    (management groups → log platform → network → policies → vending). For each stack, plan, plan checks,
    apply, and live specs run. If any of them fails, the later stacks do not run. If you have set required reviewers on the GitHub environment, it stops for approval before apply.

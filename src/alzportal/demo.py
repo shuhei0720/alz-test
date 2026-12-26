@@ -16,6 +16,7 @@ import re
 import shutil
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -436,7 +437,10 @@ class DemoAzure:
         if path == PLATFORM_FILE:
             self.reservations = definition.get("reservations", [])
         else:
-            self.applied[path.rsplit("/", 1)[1].removesuffix(".yaml")] = definition
+            name = path.rsplit("/", 1)[1].removesuffix(".yaml")
+            # 書いていなければ、新しく作る。ID は、いつも同じになるように、名前から決める。
+            created = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{name}.example.com"))
+            self.applied[name] = {"subscription_id": created, **definition}
 
     def reset(self) -> None:
         """適用された申請を、なかったことにする。"""
@@ -1782,6 +1786,7 @@ def _platform_file() -> dict[str, Any]:
         "root_display_name": "Azure Landing Zones",
         "tenant_id": "bbbbbbbb-0000-4000-8000-000000000000",
         "user_domain": "example.com",
+        "new_subscriptions": True,
         "subscriptions": {
             "management": "bbbbbbbb-0000-4000-8000-000000000001",
             "connectivity": "bbbbbbbb-0000-4000-8000-000000000002",
@@ -1892,8 +1897,8 @@ def sample_repo(repo: RepoPaths, into: Path) -> RepoPaths:
     """見本が使う設定のフォルダを `into` に作り、それを設定として読むリポジトリを返す。
 
     リポジトリごとに違うファイル（基盤の決まった値、種まきの結果、基盤の設定、払い出しの定義、
-    チームの定義）を、見本のものにする。写したリポジトリでも、運用で設定を変えても、見本の画面と、
-    それを確かめるテストは変わらない。
+    チームの定義）と、ログの書き出し先のロックを、見本のものにする。写したリポジトリでも、
+    運用で設定を変えても、見本の画面と、それを確かめるテストは変わらない。
     設計で決めたもの（ポリシー、階層、プロファイルなど）は、リポジトリのまま。
     """
     target = into / "config"
@@ -1909,6 +1914,10 @@ def sample_repo(repo: RepoPaths, into: Path) -> RepoPaths:
         config.PLATFORM_FILE: _platform_file(),
         config.SETTINGS_FILE: SETTINGS,
         config.SEED_FILE: SEED,
+        "logging.yaml": {
+            **config.read_yaml(target / "logging.yaml"),
+            "immutable_export": {"retention_days": 365, "locked": True},
+        },
     }
     for name, content in files.items():
         (target / name).write_text(

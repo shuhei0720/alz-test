@@ -133,6 +133,11 @@ class Request:
     prepare: str = ""
     """既存のサブスクリプションを使う払い出しで、承認の前に、その所有者が実行するコマンド。
     基盤管理者にだけ、承認の前の間だけ出す。要らなければ、空。"""
+    creates: bool = False
+    """サブスクリプションを新しく作る払い出しの申請か。適用に、ふだんより長くかかる。"""
+    locks: int | None = None
+    """基盤の構成の申請で、適用すると、ログの書き出し先が消せなくなる日数。前からロックする構成か、
+    ロックしないなら、None。"""
 
 
 class Progress(NamedTuple):
@@ -1380,7 +1385,14 @@ class Requests:
             estimate=_estimate_from(row.get("Estimate")),
             joined=row.get("Joined"),
             stuck=stuck,
+            creates=kind == "subscription" and not (after or {}).get("subscription_id"),
+            locks=self._locks(before, after) if kind == "toggles" else None,
         )
+
+    def _locks(self, before: dict[str, Any] | None, after: dict[str, Any]) -> int | None:
+        if before and self._forms.lock_days(before) is not None:
+            return None
+        return self._forms.lock_days(after)
 
     # --- 進み具合 -----------------------------------------------------------
 
@@ -1872,6 +1884,15 @@ class Requests:
         申請のフォームが、はじめに入れておく値と同じもの。だれに見せてよいかは、呼ぶ側が決める。
         """
         return self._current(_kind(kind_key), landing_zone)[0]
+
+    def lock_days(self) -> int | None:
+        """デプロイすると、ログの書き出し先が消せなくなる日数。ロックしないなら None。
+
+        デプロイは `main` の設定で動く。設定を変えた後、ポータルが入れ替わる前でも合うように、
+        `main` を読む。
+        """
+        settings = self.current("toggles")
+        return self._forms.lock_days(settings) if settings else None
 
     def _existing(self, kind: Kind, name: str) -> tuple[dict[str, Any], str]:
         definition, sha = self._current(kind, name)

@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-24
-source_hash: "55b61e2b0f25"
+source_hash: "1a2e8dec03cf"
 ---
 
 # Using the portal
@@ -232,6 +232,9 @@ For a request that is not listed here, tell us through "Question".
   "Microsoft Entra ID" → "Users" (or "Groups") → the principal.
   - If the object ID is not in Entra ID, or its type (user, group, service principal) is different, you are told before it is submitted.
   - If the same role was given to the same principal outside requests (in the Azure portal and so on), you are told before it is submitted. Remove that assignment, then submit again.
+- If you do not write "Existing subscription" for a landing zone, a new one is created (only on a platform that can create them; on others the field is required).
+  Applying after the approval usually takes about 15 minutes, or about 2 hours if the permissions on the new subscription take effect slowly in Azure.
+  The budget and its notifications are added once 48 hours have passed since the creation.
 - A landing zone that uses an existing subscription is approved after a platform administrator prepares it (moving it to the management group, and the vending permission).
   Platform administrators see the commands for it, with the values filled in, on the request page.
   Even after the checks pass, the approval can take some time.

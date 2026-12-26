@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "83cd0958e919"
+source_hash: "d99b93163ac1"
 ---
 
 # Initial setup procedure
@@ -305,7 +305,8 @@ Only when you stop using it. First, destroy the platform with "Admin" → "Destr
 1. On GitHub, open "Actions" → "Setup" → "Run workflow" of the repository. Enter the ID of the top-level management group (`root_id`) in `remove`
    and press "Run workflow". Leave `key` empty.
 2. Open the run that started, and sign in as a Global Administrator with the URL and the code shown in the log of "Remove".
-3. It takes about 30 minutes. If the platform remains, nothing is deleted, and the run ends with the names of what remains.
+3. It takes about 30 minutes. If the platform remains, nothing is deleted, and the run ends with the names of what remains
+   (if only a locked log archive remains, it is left behind and the work goes on).
    If it stops partway, the top of the run page (Annotations) shows the reason and what to do next. Fix the cause and run it again with the same input:
    what is already deleted is skipped and the work continues. Even when the run is cancelled, the permissions granted only for the work are removed before it ends.
 4. On GitHub, delete the App of the portal (Settings → Developer settings → GitHub Apps → the App → Advanced → Delete).
@@ -314,7 +315,8 @@ Only when you stop using it. First, destroy the platform with "Admin" → "Destr
 ### With commands
 
 Sign in as Owner of the tenant root (`/`) and run the following. Without `--confirm` it only lists what would be deleted and deletes nothing.
-It refuses while parts of the platform (such as the log archive) are left. To leave behind what cannot be deleted, such as a locked log archive, add `--leave`.
+It refuses while parts of the platform (such as the log archive) are left. To go on and leave them behind, add `--leave`. If only a locked log archive
+is left, it does not refuse, because no one can delete it: the archive is left behind and the work goes on.
 
 ```bash
 uv run alzkit seed remove
@@ -333,3 +335,4 @@ uv run alzkit seed remove --confirm <root_id>
 | Role assignments given to the CI identities and the portal, custom roles, the billing role | The default user permissions of the tenant (the original values are unknown, so they are not put back) |
 | The app registration for signing in to the portal, the identities of the agents in Entra ID and their blueprints, the budget of the always-on part, and the team groups and app registrations left in the "deleted items" | `NetworkWatcherRG` (created by Azure automatically. It costs nothing) |
 | | The repository and the App on GitHub |
+| | A log archive whose retention is locked (`rg-<root_id>-archive-<region>`). When the retention period ends, the logs in it are deleted automatically and you can delete it in the Azure portal. To set up again in the same subscriptions before that, choose another `root_id` (the names collide) |

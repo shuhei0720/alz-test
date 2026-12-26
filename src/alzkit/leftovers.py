@@ -185,6 +185,11 @@ def tag(arm: ArmClient, subscription_id: str, name: str) -> list[Step]:
 # --- ログの書き出し先の保持の設定 --------------------------------------------------------
 
 
+def archive_locked(arm: ArmClient, platform: Platform) -> bool:
+    """ログの書き出し先があって、保持の設定をロックしてあるか。ロックしたものは、だれにも消せない。"""
+    return before(arm, platform, "log-archive")[1]
+
+
 def before(arm: ArmClient, platform: Platform, stack: str) -> tuple[list[Step], bool]:
     """ログの書き出し先を消す前に消す、保持の設定。ロックしたものがあれば、何も消さず、真を返す。"""
     if stack != "log-archive":

@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import NoReturn
 
-from alzkit import config
+from alzkit import config, unseed
 from alzkit.arm import ArmWriter
 from alzkit.config import GitHubRepository
 from alzkit.graph import GraphClient
@@ -109,8 +109,12 @@ def remove(paths: RepoPaths, confirm: str) -> int:
     if removal.progress.state != run.DONE:
         reasons = [step.error[0] for step in removal.progress.steps if step.error]
         return _refuse("\n".join([*reasons, *_next(platform.root_id, removal.progress.held)]))
+    if removal.locked:
+        kept = unseed.kept(removal.locked, platform.root_id)
+        print(f"\n{kept}")
+        _notice("warning", kept)
     print(
-        "\n全部消えました。GitHub には、リポジトリと GitHub App が残っています。"
+        "\n片付けが終わりました。GitHub には、リポジトリと GitHub App が残っています。"
         "使わないなら、GitHub の画面で消してください。"
         "リポジトリを残すときは、Actions を止めてください（毎日の実行が、失敗し続けます）。"
     )
@@ -133,11 +137,15 @@ def _next(root_id: str, held: bool) -> list[str]:
 
 def _refuse(reason: str) -> int:
     print(reason, file=sys.stderr)
-    if os.environ.get("GITHUB_ACTIONS"):
-        # 実行の画面の先頭にも出す（記録を開かなくても、理由と、次にすることが分かる）。
-        escaped = reason.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(f"::error::{escaped}", flush=True)
+    _notice("error", reason)
     return 1
+
+
+def _notice(level: str, text: str) -> None:
+    """実行の画面の先頭にも出す（記録を開かなくても、理由と、次にすることが分かる）。"""
+    if os.environ.get("GITHUB_ACTIONS"):
+        escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::{level}::{escaped}", flush=True)
 
 
 def _cancelled(*_: object) -> NoReturn:

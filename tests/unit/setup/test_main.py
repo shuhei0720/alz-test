@@ -30,6 +30,16 @@ def test_refusal_outside_github_is_plain(
     assert capsys.readouterr().out == ""
 
 
+def test_notice_is_shown_at_the_top_of_the_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    entry._notice("warning", "残しました。")
+
+    assert capsys.readouterr().out == "::warning::残しました。\n"
+
+
 def test_next_step_of_a_stopped_removal_names_the_same_input() -> None:
     (line,) = entry._next("alz", held=False)
     assert "remove に alz" in line and "もう一度実行" in line

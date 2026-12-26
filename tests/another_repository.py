@@ -10,6 +10,7 @@ CI が使う。単体テストと文書の検査は、写したリポジトリ�
 
 from __future__ import annotations
 
+import re
 import tempfile
 from pathlib import Path
 
@@ -56,6 +57,16 @@ def main() -> None:
     before = file.read_text(encoding="utf-8")
     after = before.replace("\nprofile: free\n", f"\nprofile: {other}\n")
     assert f"\nprofile: {other}\n" in after
+    file.write_text(after, encoding="utf-8")
+    # 書き出しを試す間は、ログの書き出し先をロックしない（ADR-0042）。それも、いまと逆にする。
+    file = paths.config / "logging.yaml"
+    before = file.read_text(encoding="utf-8")
+    after = re.sub(
+        r"(?<=\n  locked: )(true|false)(?=\n)",
+        lambda found: "false" if found[0] == "true" else "true",
+        before,
+    )
+    assert after != before
     file.write_text(after, encoding="utf-8")
 
 
