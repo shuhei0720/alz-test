@@ -255,9 +255,10 @@ def _unseed(paths: RepoPaths, *, confirm: str | None, leave: bool) -> int:
         return 1
     credential = default_credential(platform.tenant_id)
     with ArmWriter(credential) as arm, GraphClient(credential) as graph:
-        if left := unseed.remaining(arm, platform):
+        left = unseed.remaining(arm, platform)
+        if left.groups:
             print(
-                f"基盤のリソースグループが残っています: {', '.join(left)}\n"
+                f"基盤のリソースグループが残っています: {', '.join(left.groups)}\n"
                 "チームのグループと、アプリの登録も、残っているはずです。後からは、パイプラインで消せません。\n"
                 "先に、ポータルで「ふだんは残すものも消す」を選んで、基盤を削除してください。\n",
                 file=sys.stderr,
@@ -278,6 +279,8 @@ def _unseed(paths: RepoPaths, *, confirm: str | None, leave: bool) -> int:
         print(f"\n消すもの: {len(result.pending)} 件（読み取りだけで、何も変更していません）")
         return 0
     print(f"\n片付けが終わりました: {len(result.pending)} 件")
+    if left.locked:
+        print(unseed.kept(left.locked, platform.root_id))
     print(f"config/{config.SEED_FILE} を消してコミットすると、パイプラインも止まります。")
     return 0
 

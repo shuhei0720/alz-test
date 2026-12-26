@@ -8,15 +8,18 @@ from typing import Any
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
-from alzkit import amba, naming
+from alzkit import amba, config, naming
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
+from alzkit.paths import RepoPaths
 from alzportal import demo
 from alzportal.app import Services, create_app
 from alzportal.auth import PRINCIPAL_HEADER, encode_principal
 from alzportal.directory import Directory
+from alzportal.github import GitHubError
 
 from .conftest import sign_in
 
@@ -422,6 +425,53 @@ def test_destroy_needs_the_root_id_typed(
     _finish(hub)
     client.get("/api/platform/pipeline")
     assert client.get("/api/session").json()["platform"]["deployed"] is False
+
+
+@pytest.mark.req("FR-PRT-12", "FR-MGT-02")
+@pytest.mark.parametrize(
+    ("changes", "locked", "told"),
+    [
+        ({"profile": "free"}, True, False),
+        ({"profile": "production"}, True, True),
+        ({"profile": "production"}, False, False),
+        ({"profile": "production", "toggles": {"log_immutable_export": False}}, True, False),
+        ({"profile": "free", "toggles": {"log_immutable_export": True}}, True, True),
+    ],
+)
+def test_deploy_tells_that_the_log_archive_will_be_locked(
+    client: TestClient,
+    hub: demo.DemoGitHub,
+    repo: RepoPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    changes: dict[str, Any],
+    locked: bool,
+    told: bool,
+) -> None:
+    """ロックは取り消せない。デプロイで動く `main` の設定で決まるので、`main` を読んで知らせる。"""
+    logging = config.load_logging(repo.config)
+    export = config.ImmutableExport(retention_days=400, locked=locked)
+    monkeypatch.setattr(config, "load_logging", lambda _: replace(logging, immutable_export=export))
+    settings = yaml.safe_load(hub.files["config/settings.yaml"])
+    hub.files["config/settings.yaml"] = yaml.safe_dump({**settings, **changes})
+    sign_in(client, "tanaka")
+
+    found = client.get("/api/platform/deploy/check").json()
+
+    assert found == {"readable": True, "lock_days": 400 if told else None}
+
+
+@pytest.mark.req("FR-PRT-12")
+def test_deploy_check_says_when_the_settings_cannot_be_read(
+    client: TestClient, services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> int | None:
+        raise GitHubError(502, "/contents/config/settings.yaml")
+
+    monkeypatch.setattr(services.requests, "lock_days", broken)
+
+    assert sign_in(client, "sato").get("/api/platform/deploy/check").status_code == 403
+    sign_in(client, "tanaka")
+    assert client.get("/api/platform/deploy/check").json() == {"readable": False, "lock_days": None}
 
 
 @pytest.mark.req("FR-PRT-12", "FR-CICD-09")

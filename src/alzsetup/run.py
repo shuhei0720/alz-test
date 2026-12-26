@@ -348,11 +348,15 @@ class Removal(Work):
         self._graph = graph
         self._removing = removing
         self._sleep = sleep
+        self.locked: str | None = None
+        """だれにも消せないので、残したもの（unseed.Remaining.locked）。"""
 
     def _remove(self, step: Step) -> None:
         arm = self._connect()
-        if left := unseed.remaining(arm, self.platform):
-            names = ", ".join(left)
+        left = unseed.remaining(arm, self.platform)
+        self.locked = left.locked
+        if left.groups:
+            names = ", ".join(left.groups)
             raise Stopped(
                 f"基盤のリソースグループが残っています（{names}）。先に、ポータルで"
                 "「ふだんは残すものも消す」を選んで、基盤を削除してください。",

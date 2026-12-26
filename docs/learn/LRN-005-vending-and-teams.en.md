@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: From landing zone and team definitions to subscriptions, VNets and access
 minutes: 40
-source_hash: "1fdbc36a6b79"
+source_hash: "68165baef969"
 ---
 
 # Vending and teams
@@ -242,8 +242,9 @@ resource "azapi_resource_action" "subscription" {
 - The ID of the billing scope (`billingScope`) is not made public, so it is not in the settings files. Seeding keeps the one chosen in the initial setup
   in a tag of the state resource group, and the stack reads it from there. Seeding also gives the vending identity the role that can create subscriptions
   in that billing scope ([OPS-004](../operations/OPS-004-vending.en.md)).
-- The flow that creates new subscriptions has not yet been verified live, because the billing account used for testing has reached its limit on
-  the number of subscriptions (OPS-004 says so).
+- The flow that creates new subscriptions has been verified live (Microsoft Customer Agreement): it goes from the merge to the live tests in one
+  run (2026-12-26). The apply has two phases. It first creates only the subscription, waits until the permissions of the vending identity take
+  effect, and then creates the rest ([DES-006](../design/DES-006-vending.en.md)).
 - To use an existing subscription, a person assigns Owner of that subscription to the vending identity (`vending`) once.
 
 ### 4.2 Placement

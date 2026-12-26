@@ -31,6 +31,7 @@
     uv run alzkit seed remove --confirm <ID>         消す。ID は、最上位の管理グループ
 
 基盤のもの（ログの保管など）が残っていると、断る。残したまま進むときは、--leave も付ける。
+保持の設定をロックしたログの保管は、だれにも消せないので、断らずに残す。
 """
 
 from __future__ import annotations
@@ -38,9 +39,10 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any
 
-from alzkit import naming, seed
+from alzkit import leftovers, naming, seed
 from alzkit.api_versions import (
     IDENTITY_API,
     MANAGEMENT_GROUP_API,
@@ -91,11 +93,17 @@ def installed(arm: ArmClient) -> list[str]:
     return [match["root"] for row in rows if (match := CONTROL_GROUP.fullmatch(row["name"]))]
 
 
-def remaining(arm: ArmClient, platform: Platform) -> list[str]:
-    """基盤のリソースグループで、まだ残っているもの（ログの保管など）の名前。
+@dataclass(frozen=True)
+class Remaining:
+    """基盤のリソースグループで、まだ残っているもの。"""
 
-    常設部分を消した後は、パイプラインからは消せなくなる。
-    """
+    groups: list[str]
+    """先に消すもの（ログの保管など）の名前。常設部分を消した後は、パイプラインからは消せなくなる。"""
+    locked: str | None
+    """だれにも消せないので、残して進むもの。保持の設定をロックした、ログの書き出し先（ADR-0042）。"""
+
+
+def remaining(arm: ArmClient, platform: Platform) -> Remaining:
     own = {
         naming.control_plane(platform).resource_group_name,
         naming.portal(platform).resource_group_name,
@@ -104,7 +112,21 @@ def remaining(arm: ArmClient, platform: Platform) -> list[str]:
         "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups'"
         f" | where name startswith 'rg-{platform.root_id}-' | project name | order by name asc"
     )
-    return [row["name"] for row in rows if row["name"] not in own]
+    groups = [row["name"] for row in rows if row["name"] not in own]
+    archive = naming.platform_resources(platform)["log_archive_resource_group_name"]
+    if archive not in groups or not leftovers.archive_locked(arm, platform):
+        return Remaining(groups, None)
+    return Remaining([name for name in groups if name != archive], archive)
+
+
+def kept(archive: str, root_id: str) -> str:
+    """だれにも消せない書き出し先を残したときに、知らせること。"""
+    return (
+        f"ログの書き出し先（{archive}）は、保持の設定をロックしてあるので、残しました。"
+        "保持の期間が過ぎると、中のログは自動で消え、Azure ポータルで消せるようになります。"
+        "それまでに、同じサブスクリプションで作り直すときは、"
+        f"名前の先頭を {root_id} から変えてください（残っている書き出し先と、名前がぶつかります）。"
+    )
 
 
 class Remover:

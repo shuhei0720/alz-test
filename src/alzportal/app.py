@@ -913,6 +913,15 @@ def create_app(services: Services) -> FastAPI:
             "broken": detailed(broken) if broken else None,
         }
 
+    @app.get("/api/platform/deploy/check")
+    def deploy_check(principal: Admin) -> dict[str, Any]:
+        """デプロイの確認の画面に出す、取り消せないこと。ログの書き出し先のロック（ADR-0042）。"""
+        try:
+            return {"readable": True, "lock_days": services.requests.lock_days()}
+        except GitHubError as error:
+            log.warning("基盤の設定を読めませんでした: %s", error)
+            return {"readable": False, "lock_days": None}
+
     @app.post("/api/platform/deploy")
     def deploy(principal: Admin) -> dict[str, Any]:
         return start(principal, DEPLOY)

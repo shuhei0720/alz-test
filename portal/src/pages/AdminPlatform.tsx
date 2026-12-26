@@ -27,6 +27,7 @@ import {
   type Session,
   type ShownRun,
   type Step,
+  useDeployCheck,
   useDestroyCheck,
   usePipeline,
 } from "../api";
@@ -136,6 +137,19 @@ const TEXT = defineText(
       "基盤は、すでにデプロイ済みです。もう一度デプロイすると、設定どおりの状態に戻します。",
     deployCanary:
       "先に、検証用の階層へ適用して、実環境テストに合格してから、本番へ進みます。どこかで失敗すると、その先は変わりません。",
+    lockChecking: "取り消せない設定がないかを確かめています…",
+    lockUnreadable:
+      "基盤の設定を読めませんでした。「不変ストレージへのログ書き出し」を有効にしていると、デプロイで、書き出し先がロックされます。ロックは取り消せません。",
+    lockTitle: (days: number) => `ログの書き出し先を、${days} 日のあいだ、消せなくします`,
+    lockBody: (days: number) =>
+      `監査のログを残すために、書き出し先のストレージをロックします。ロックは取り消せません。基盤を全部削除しても、書き出し先だけは、最後のログから ${days} 日が過ぎるまで残り、保管の料金がかかります。もうロックしてあるときは、何も変わりません。`,
+    lockAvoid: (link: ReactNode) => (
+      <>
+        試すだけのときや、後で全部消すつもりのときは、デプロイの前に、{link}
+        で「不変ストレージへのログ書き出し」を無効にしてください。
+      </>
+    ),
+    lockLink: "「基盤の構成を変える」",
     destroyTitle: "基盤を削除しますか",
     destroyStart: "削除を始める",
     destroyBody:
@@ -264,6 +278,19 @@ const TEXT = defineText(
       "The platform is already deployed. Deploying again brings it back to the state in the settings.",
     deployCanary:
       "It is applied to the canary hierarchy first, and goes on to production only after the live specs pass. If a step fails, nothing after it changes.",
+    lockChecking: "Checking for settings that cannot be undone…",
+    lockUnreadable:
+      "The platform settings could not be read. If “Log export to immutable storage” is enabled, deploying locks the export destination. A lock cannot be undone.",
+    lockTitle: (days: number) => `The log archive cannot be deleted for ${days} days`,
+    lockBody: (days: number) =>
+      `To keep the audit logs, deploying locks the storage they are exported to. A lock cannot be undone. Even if you destroy the whole platform, the archive stays until ${days} days after the last log, and you keep paying for the storage. If it is already locked, nothing changes.`,
+    lockAvoid: (link: ReactNode) => (
+      <>
+        If you are only trying the platform out, or plan to delete everything later, disable “Log
+        export to immutable storage” in {link} before you deploy.
+      </>
+    ),
+    lockLink: "“Change platform configuration”",
     destroyTitle: "Destroy the platform?",
     destroyStart: "Start destroying",
     destroyBody:
@@ -767,7 +794,30 @@ function DeployDialog({ deployed, onClose, onStarted }: DialogProps & { deployed
       <p>{text.deployBody}</p>
       {deployed && <p>{text.deployAgain}</p>}
       <p>{text.deployCanary}</p>
+      <Lock />
     </Confirm>
+  );
+}
+
+/** デプロイで、ログの書き出し先をロックする構成なら、押す前に知らせる。ロックは、だれにも取り消せない。 */
+function Lock() {
+  const text = useText(TEXT);
+  const check = useDeployCheck();
+  if (check.isPending) {
+    return <p className="muted">{text.lockChecking}</p>;
+  }
+  if (!check.data?.readable) {
+    return <Callout tone="warn" title={text.lockUnreadable} />;
+  }
+  const days = check.data.lock_days;
+  if (days === null) {
+    return null;
+  }
+  return (
+    <Callout tone="danger" title={text.lockTitle(days)}>
+      <p>{text.lockBody(days)}</p>
+      <p>{text.lockAvoid(<Link to="/requests/new/toggles">{text.lockLink}</Link>)}</p>
+    </Callout>
   );
 }
 

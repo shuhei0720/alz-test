@@ -748,6 +748,7 @@ def test_new_subscription_needs_a_platform_that_can_create_one(
     """サブスクリプションを新しく作れるのは、請求先を決めた基盤だけ。既存のものを使うなら要らない。"""
     new = _zone(subscription_id=None)
 
+    edit_platform(lambda data: data.pop("new_subscriptions"))
     assert any("new_subscriptions" in message for message in landing_zones(**{"shop__yaml": new}))
 
     edit_platform(lambda data: data.update(new_subscriptions=True))

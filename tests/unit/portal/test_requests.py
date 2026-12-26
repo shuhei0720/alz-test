@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
+import yaml
 
 from alzkit import config
 from alzkit.arm import ArmError
@@ -747,6 +748,30 @@ def test_new_subscription_is_a_new_file(
     ]
 
 
+@pytest.mark.req("FR-VND-01")
+def test_request_without_a_subscription_creates_one(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    created = {key: value for key, value in NEW.items() if key != "subscription_id"}
+
+    found = requests.submit(YAMADA, "subscription", "", created, REASON)
+
+    (pull,) = hub.pulls.values()
+    written = config.parse_yaml(pull["changed"]["config/landing-zones/press-site.yaml"])
+    assert "subscription_id" not in written
+    # 適用に長くかかることを、画面が知らせる。既存のサブスクリプションの準備は、要らない。
+    assert found.creates
+    later(5)
+    seen = requests.get(TANAKA, found.id)
+    assert seen is not None and seen.creates and seen.prepare == ""
+    assert requests.approve(TANAKA, found.id).creates
+
+
+def test_only_a_new_subscription_takes_long(requests: Requests) -> None:
+    assert not requests.submit(YAMADA, "subscription", "", NEW, REASON).creates
+    assert not requests.submit(SATO, "budget", "sales-portal", {"budget": 6000}, REASON).creates
+
+
 def test_request_must_change_something_and_pass_the_checks(
     requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
 ) -> None:
@@ -1352,6 +1377,23 @@ def test_settings_are_checked_as_strictly_as_ci(requests: Requests, hub: demo.De
         "message": "仮のメールアドレスです: secops@corp.example",
     } in (caught.value.problems)
     assert hub.pulls == {}
+
+
+@pytest.mark.req("FR-PRT-27", "FR-MGT-02")
+@pytest.mark.parametrize(("before", "after"), [(False, True), (True, True), (False, False)])
+def test_composition_that_locks_the_log_archive_says_so(
+    requests: Requests, hub: demo.DemoGitHub, before: bool, after: bool
+) -> None:
+    """ロックは取り消せない。新しくロックすることになる申請にだけ、日数を付ける。"""
+    settings = yaml.safe_load(hub.files["config/settings.yaml"])
+    settings["toggles"] = {"log_immutable_export": before}
+    hub.files["config/settings.yaml"] = yaml.safe_dump(settings)
+    current = requests.form("toggles")["value"]
+    toggles = {**current["toggles"], "log_immutable_export": after, "vm_insights": True}
+
+    found = requests.submit(TANAKA, "toggles", "", {**current, "toggles": toggles}, REASON)
+
+    assert found.locks == (365 if after and not before else None)
 
 
 @pytest.mark.req("FR-PRT-27")

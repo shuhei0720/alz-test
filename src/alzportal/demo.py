@@ -16,6 +16,7 @@ import re
 import shutil
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -436,7 +437,10 @@ class DemoAzure:
         if path == PLATFORM_FILE:
             self.reservations = definition.get("reservations", [])
         else:
-            self.applied[path.rsplit("/", 1)[1].removesuffix(".yaml")] = definition
+            name = path.rsplit("/", 1)[1].removesuffix(".yaml")
+            # 書いていなければ、新しく作る。ID は、いつも同じになるように、名前から決める。
+            created = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{name}.example.com"))
+            self.applied[name] = {"subscription_id": created, **definition}
 
     def reset(self) -> None:
         """適用された申請を、なかったことにする。"""
@@ -1782,6 +1786,7 @@ def _platform_file() -> dict[str, Any]:
         "root_display_name": "Azure Landing Zones",
         "tenant_id": "bbbbbbbb-0000-4000-8000-000000000000",
         "user_domain": "example.com",
+        "new_subscriptions": True,
         "subscriptions": {
             "management": "bbbbbbbb-0000-4000-8000-000000000001",
             "connectivity": "bbbbbbbb-0000-4000-8000-000000000002",

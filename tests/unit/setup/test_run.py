@@ -320,6 +320,25 @@ def test_removal_reports_each_thing(source: RepoPaths, credential: Any) -> None:
 
 
 @pytest.mark.req("FR-SET-05")
+@pytest.mark.parametrize("groups", [[], ["rg-alz-logs-jpe"]])
+def test_removal_goes_on_when_only_the_locked_archive_stays(
+    source: RepoPaths, credential: Any, monkeypatch: pytest.MonkeyPatch, groups: list[str]
+) -> None:
+    """だれにも消せない書き出し先だけなら、残して進む。ほかのものが残っていれば、止まる。"""
+    left = unseed.Remaining(groups, "rg-alz-archive-jpe")
+    monkeypatch.setattr(unseed, "remaining", lambda *_: left)
+
+    removal = _removal(source, credential, FakeAccess(), lambda *_, **__: Result())
+    removal.work()
+
+    assert removal.progress.state == (FAILED if groups else DONE)
+    assert removal.locked == "rg-alz-archive-jpe"
+    reasons = [step.error[0] for step in removal.progress.steps if step.error]
+    assert all("rg-alz-logs-jpe" in reason for reason in reasons)
+    assert not any("rg-alz-archive-jpe" in reason for reason in reasons)
+
+
+@pytest.mark.req("FR-SET-05")
 def test_removal_explains_that_the_platform_comes_first(source: RepoPaths, credential: Any) -> None:
     access = FakeAccess()
 

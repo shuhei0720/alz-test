@@ -248,6 +248,7 @@ def test_nothing_is_released_when_the_log_archive_is_locked(platform: config.Pla
     """1 つでもロックしてあれば、書き出し先は消せないので、どの設定も外さないこと。"""
     with FakeAzure(_archive(platform, "Unlocked", "Locked")).client() as arm:
         assert leftovers.before(arm, platform, "log-archive") == ([], True)
+        assert leftovers.archive_locked(arm, platform)
 
 
 @pytest.mark.req("FR-CICD-09")
@@ -255,6 +256,7 @@ def test_log_archive_that_is_already_gone_needs_nothing(platform: config.Platfor
     with FakeAzure({}).client() as arm:
         assert leftovers.before(arm, platform, "log-archive") == ([], False)
         assert leftovers.before(arm, platform, "management") == ([], False)
+        assert not leftovers.archive_locked(arm, platform)
 
 
 def test_dry_run_only_reads() -> None:

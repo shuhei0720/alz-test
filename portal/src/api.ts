@@ -211,9 +211,12 @@ export type RequestItem = {
   stuck: "" | "approval" | "late";
   /** 既存のサブスクリプションを使う払い出しで、承認の前に実行するコマンド。基盤管理者にだけ届く。要らなければ空。 */
   prepare: string;
+  /** サブスクリプションを新しく作る払い出しの申請か。適用に、ふだんより長くかかる。 */
+  creates: boolean;
+  /** 基盤の構成の申請で、適用すると、ログの書き出し先が消せなくなる日数。ロックしないなら null。 */
+  locks: number | null;
 };
 
-/** 受け取ったアカウント。パスワードは、この応答にだけ載る。 */
 /** 受け取ったアカウント。サインインの名前とパスワードは、この応答にだけ載る。 */
 export type Received = RequestItem & { upn: string; password: string };
 
@@ -431,6 +434,19 @@ export type PlacedResource = {
 };
 
 export type DestroyCheck = { readable: boolean; placed: PlacedResource[] };
+
+/** デプロイすると、ログの書き出し先が消せなくなる日数。ロックしないなら null。 */
+export type DeployCheck = { readable: boolean; lock_days: number | null };
+
+/** デプロイの確認を開くたびに、読み直す。 */
+export function useDeployCheck() {
+  return useQuery({
+    queryKey: ["deploy-check"],
+    queryFn: () => get<DeployCheck>("/api/platform/deploy/check"),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
 
 /** 削除の確認を開くたびに、読み直す。 */
 export function useDestroyCheck() {

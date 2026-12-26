@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from alzkit import config, naming, seed, unseed
+from alzkit import config, leftovers, naming, seed, unseed
 from alzkit.arm import ArmWriter
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths
@@ -271,7 +271,30 @@ def test_remaining_groups_of_the_platform_are_named(
     names = [f"rg-{platform.root_id}-{name}-jpe" for name in ("archive", "control", "portal")]
     fake_arm.rows = [{"name": name} for name in names]
 
-    assert unseed.remaining(arm_writer, platform) == [names[0]]
+    assert unseed.remaining(arm_writer, platform) == unseed.Remaining([names[0]], None)
+
+
+@pytest.mark.req("FR-SET-05", "FR-MGT-02")
+@pytest.mark.parametrize("state", ["Locked", "Unlocked"])
+def test_locked_log_archive_does_not_stop_the_removal(
+    platform: config.Platform, monkeypatch: pytest.MonkeyPatch, fake_arm, arm_writer, state: str
+) -> None:
+    """保持の設定をロックした書き出し先は、だれにも消せない。先に消すものとは数えない。"""
+    monkeypatch.setattr(leftovers, "archive_locked", lambda *_: state == "Locked")
+    archive, logs = (f"rg-{platform.root_id}-{name}-jpe" for name in ("archive", "logs"))
+    fake_arm.rows = [{"name": archive}, {"name": logs}]
+
+    left = unseed.remaining(arm_writer, platform)
+
+    expected = ([logs], archive) if state == "Locked" else ([archive, logs], None)
+    assert (left.groups, left.locked) == expected
+
+
+def test_kept_archive_is_explained() -> None:
+    told = unseed.kept("rg-alz-archive-jpe", "alz")
+
+    assert "rg-alz-archive-jpe" in told
+    assert "名前の先頭を alz から変えて" in told
 
 
 def test_every_change_is_reported(

@@ -709,6 +709,12 @@ class Forms:
         """この設定で決まる、切り替え項目の値。"""
         return config.effective_toggles(self._profiles[settings["profile"]], settings)
 
+    def lock_days(self, settings: Mapping[str, Any]) -> int | None:
+        """この設定でデプロイすると、ログの書き出し先が消せなくなる日数。ロックしないなら None。"""
+        export = config.load_logging(self._repo.config).immutable_export
+        locks = self.effective(settings)["log_immutable_export"] and export.locked
+        return export.retention_days if locks else None
+
 
 def path(kind: Kind, name: str) -> str:
     """申請が変えるファイルの、リポジトリの中での場所。"""
