@@ -1,0 +1,10 @@
+# チームの定義。書き方: docs/design/DES-008-entra.md
+# 会社で共有する AI とデータを、チームで使い始められるか確かめるためのもの（消してよい）。
+display_name: 確認用のチーム
+admins:
+- de9e2c7d-d2d2-43eb-95da-10de80732864
+ai:
+  monthly_limit_usd: 1
+  callers:
+  - 61971bdf-0b1a-4c7e-b19e-1aefd2b673c0
+data: true
