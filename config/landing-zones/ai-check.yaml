@@ -1,0 +1,24 @@
+# 払い出しの定義。書き方: docs/design/DES-006-vending.md
+# 最後の通しで、会社で共有する AI の一式を、空の状態から作れるか確かめるためのもの（消してよい）。
+display_name: AI の確認
+owner: shuhei@testcojp596.onmicrosoft.com
+management_group: corp
+subscription_id: 29a5d329-371d-4d03-b24a-c39228ce8adb
+budget: 1000
+access:
+- principal_id: 0574600a-6018-4e2e-8805-7250932f9223
+  principal_type: Group
+  role: reader
+networks:
+  japaneast:
+    size: 21
+    ai: true
+services:
+  ai:
+    shared: true
+    models:
+    - name: gpt-5.4-mini
+      processing: data-zone
+      capacity: 50
+    tool_hosts:
+    - learn.microsoft.com
