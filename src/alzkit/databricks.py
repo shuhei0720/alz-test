@@ -12,7 +12,7 @@ Databricks のアカウントは、会社に 1 つ。Azure が、初めてのワ
 import json
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -184,6 +184,53 @@ class Databricks:
             resend=True,
             sleep=self._sleep,
         )
+
+
+def remove_gone_groups(
+    credential: TokenCredential,
+    account: str,
+    names: Iterable[str],
+    in_directory: Callable[[str], bool],
+    *,
+    transport: httpx.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[str]:
+    """チームのグループ `names` のうち、もう Entra ID にないものを、会社のアカウントから外す。
+
+    外したグループの名前を返す。`in_directory` は、オブジェクト ID が Entra ID にあるかを答える。
+
+    Entra ID のグループを消しても、会社のアカウントには残る。アカウントは、同じ名前のグループを 2 つ
+    持てないので、同じ名前で作り直したチームが、使えるようになる前に断られる（2026-12-28、実環境で確認）。
+    """
+    bearer = Bearer(credential, SCOPE)
+    groups = f"{ACCOUNT_URL}/api/2.0/accounts/{account}/scim/v2/Groups"
+    removed = []
+    with httpx.Client(transport=transport, timeout=30) as http:
+
+        def ask(method: str, url: str, **params: str) -> httpx.Response:
+            return send(
+                http,
+                method,
+                url,
+                headers=lambda: {"Authorization": bearer()},
+                resend=True,
+                sleep=sleep,
+                params=params,
+            )
+
+        for name in names:
+            listed = ask("GET", groups, filter=f'displayName eq "{name}"')
+            listed.raise_for_status()
+            for group in listed.json().get("Resources", []):
+                # externalId がないものは、だれかが Databricks の中で作ったもの。触らない。
+                object_id = group.get("externalId")
+                if group["displayName"] != name or not object_id or in_directory(object_id):
+                    continue
+                gone = ask("DELETE", f"{groups}/{group['id']}")
+                if gone.status_code != 404:
+                    gone.raise_for_status()
+                removed.append(name)
+    return removed
 
 
 def remove_policies(

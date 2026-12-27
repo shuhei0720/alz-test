@@ -428,6 +428,8 @@ jobs:
           account=$(databricks wait-account)
           echo "$account" >> "$GITHUB_ENV"
           export "${account?}"
+          # チームを消して、同じ名前で作り直したとき。前のグループが残っていると、新しいグループを使えない。
+          uv run alzkit databricks remove-gone-groups "$INSTANCE" --account "$TF_VAR_databricks_account_id"
           if [ "$step" = first ]; then first databricks_workspace_network_option.this; fi
           databricks wait-workspace
           # 前の回に、作った直後の読み取りだけを断られたもの。作り直さずに使う（alzkit.databricks.tainted）。

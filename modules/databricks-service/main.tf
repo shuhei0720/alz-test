@@ -9,6 +9,7 @@
 
 locals {
   # 世界で 1 つの名前に付ける番号。Key Vault は、消しても、しばらく名前が残る（論理的な削除）。
+  # Databricks が自動で作るカタログは、ワークスペースの名前になり、ワークスペースを消しても残ることがある。
   # 作った時刻を混ぜて、消した後に作り直しても、同じ名前にならないようにする。
   suffix = substr(sha256("${var.subscription}/${terraform_data.created.input}"), 0, 8)
   names = {
@@ -37,7 +38,7 @@ resource "terraform_data" "created" {
 resource "azapi_resource" "workspace" {
   type      = "Microsoft.Databricks/workspaces@2026-01-01"
   parent_id = var.resource_group_id
-  name      = "dbw-${var.name}"
+  name      = "dbw-${var.name}-${local.suffix}"
   location  = var.location
   tags      = var.tags
 
@@ -48,6 +49,9 @@ resource "azapi_resource" "workspace" {
       publicNetworkAccess = "Enabled"
     }
   }
+
+  # 自動で作られたカタログも、一緒に消す。使えないようにしてあり、チームのデータは入っていない（teams.tf）。
+  delete_query_parameters = { forceDeletion = ["true"] }
 
   # アカウントの ID は、ここには出ない。パイプラインが、ワークスペースの入口から読む（alzkit.databricks）。
   response_export_values = ["properties.workspaceId", "properties.workspaceUrl"]

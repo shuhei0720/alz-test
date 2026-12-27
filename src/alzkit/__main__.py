@@ -19,6 +19,7 @@ uv run alzkit capacity wake <払い出し>  適用に要るなら、止まって
 uv run alzkit capacity sleep <容量>  適用のために動かしたデータの容量を止める
 uv run alzkit databricks step|account <払い出し>  Databricks の、設定の段階と、会社のアカウント
 uv run alzkit databricks wait-account|wait-workspace <払い出し>  Databricks を使えるまで待つ
+uv run alzkit databricks remove-gone-groups <払い出し>  作り直したチームの、前のグループを外す
 uv run alzkit databricks tainted <払い出し>  作った直後の読み取りだけを断られたもの
 uv run alzkit databricks remove-policies <払い出し>  消した一式の、通信の決まりを消す
 uv run alzkit detach <対象>         費用のかかる部品を外す前に、使っている側から手放す
@@ -359,11 +360,35 @@ def _capacity(paths: RepoPaths, args: argparse.Namespace) -> int:
     return 0
 
 
+def _remove_gone_groups(paths: RepoPaths, instance: str, account: str) -> int:
+    """払い出し `instance` の Databricks を使うチームの、消したグループを、アカウントから外す。"""
+    from alzkit import databricks, naming, services
+    from alzkit.credential import default_credential
+    from alzkit.graph import GraphClient
+
+    platform = config.load(paths.config)
+    definition = config.read_landing_zones(paths.config).get(instance, {})
+    teams = services.team_users("databricks", definition, config.read_teams(paths.config))
+    credential = default_credential(platform.tenant_id)
+    with GraphClient(credential) as graph:
+        select = {"$select": "id"}
+        for name in databricks.remove_gone_groups(
+            credential,
+            account,
+            [naming.team_group_name(platform, team) for team in teams],
+            lambda object_id: graph.get_or_none(f"groups/{object_id}", **select) is not None,
+        ):
+            print(f"前に消したチームのグループを、会社の Databricks のアカウントから外した: {name}")
+    return 0
+
+
 def _databricks(paths: RepoPaths, args: argparse.Namespace) -> int:
     """Databricks の一式を作る適用で、会社のアカウントを使えるようになるのを待つ。"""
     from alzkit import databricks
     from alzkit.credential import default_credential
 
+    if args.databricks_command == "remove-gone-groups":
+        return _remove_gone_groups(paths, args.instance, args.account)
     # まだ何も適用していない払い出しの state は、空。
     state = json.loads(sys.stdin.read() or "{}")
     if args.databricks_command == "remove-policies":
@@ -718,7 +743,7 @@ def _parser() -> argparse.ArgumentParser:
     databricks_parser = commands.add_parser(
         "databricks",
         help="Databricks の一式を作る適用で、会社のアカウントを使えるまで待つ。"
-        "標準入力から、払い出しの state（terraform state pull）を読む",
+        "標準入力から、払い出しの state（terraform state pull）を読む（remove-gone-groups のほか）",
     )
     databricks_parser.add_argument(
         "databricks_command",
@@ -727,6 +752,7 @@ def _parser() -> argparse.ArgumentParser:
             "account",
             "wait-account",
             "wait-workspace",
+            "remove-gone-groups",
             "tainted",
             "remove-policies",
         ),
@@ -734,11 +760,15 @@ def _parser() -> argparse.ArgumentParser:
         "wait-account: パイプラインの ID が、アカウントの管理者になるまで待つ。"
         "wait-workspace: 通信の決まりが、ワークスペースに行き渡るまで待つ。"
         "tainted: 作りかけの印が付いたもの（作った直後の読み取りを断られたもの）のアドレス。"
+        "remove-gone-groups: 使うチームのグループのうち、もう Entra ID にないものを、"
+        "会社のアカウントから外す（同じ名前で作り直したチームのため）。"
         "remove-policies: 一式を消した後に、残った通信の決まりを消す",
     )
     databricks_parser.add_argument("instance", help="払い出しの名前")
     databricks_parser.add_argument(
-        "--account", default="", help="会社のアカウントの ID（remove-policies だけ）"
+        "--account",
+        default="",
+        help="会社のアカウントの ID（remove-gone-groups と remove-policies だけ）",
     )
 
     leftovers_parser = commands.add_parser(

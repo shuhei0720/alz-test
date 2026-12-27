@@ -1823,6 +1823,7 @@ def test_databricks_account_is_waited_for_before_the_rest_is_planned(repo: RepoP
     order = [
         "first azapi_resource.workspace",
         "databricks wait-account",
+        "alzkit databricks remove-gone-groups",
         "first databricks_workspace_network_option.this",
         "databricks wait-workspace",
     ]
