@@ -98,6 +98,28 @@ def test_landing_zone_allowance_applies_to_that_landing_zone_only() -> None:
     ]
 
 
+@pytest.mark.req("FR-VND-07", "FR-VND-11")
+def test_an_allowance_for_a_module_covers_everything_in_it() -> None:
+    """AI の一式は、モジュールのアドレス 1 つで、やめることを許せること。"""
+    inside = "module.ai[0].azapi_resource.cosmos"
+    outside = "module.ai[0]_other.azapi_resource.cosmos"
+    changes = plan.read_changes(
+        {
+            "resource_changes": [
+                _change(address, ["delete"], "Microsoft.DocumentDB/databaseAccounts")
+                for address in (inside, outside)
+            ]
+        }
+    )
+    allowed = [plan.Allowance("module.ai[0]", TODAY, "やめる", landing_zone="ai-shared")]
+
+    assert _addresses(plan.unexpected_destroys(changes, [], TODAY, "ai-shared")) == [
+        inside,
+        outside,
+    ]
+    assert _addresses(plan.unexpected_destroys(changes, allowed, TODAY, "ai-shared")) == [outside]
+
+
 @pytest.mark.req("NFR-OPS-03")
 def test_turning_a_part_off_may_delete_it_but_not_recreate_it() -> None:
     """切り替え項目を無効にした部品は、消してよい。作り直しと、有効なままの削除は止める。"""

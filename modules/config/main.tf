@@ -287,6 +287,18 @@ locals {
     snet-dns-out                  = { newbits = 6, index = 17, delegation = "Microsoft.Network/dnsResolvers" }
   }
 
+  # AI の一式（払い出しの定義の services.ai。docs/adr/ADR-0053）の、AI の入口（API Management）に要る適用除外。
+  # Standard v2 は、VNet への統合もプライベートエンドポイントも使えるが、組み込みポリシーが認める SKU の一覧
+  # （パラメーターでも足せない）にまだない。AI のリソースグループだけ、このポリシー 1 本だけを外す。
+  # Python の alzkit.naming.AI_GATEWAY_EXEMPTION と同じ内容（tests/unit/test_terraform_parity.py が確かめる）。
+  ai_gateway_exemption = {
+    name       = "ai-gateway-standard-v2"
+    assignment = "landingzones/Enforce-GR-APIM0"
+    policies   = ["Deny-Apim-Sku-Vnet"]
+    category   = "mitigated"
+    reason     = "AI の入口に使う API Management の Standard v2 は、VNet への統合とプライベートエンドポイントを使えますが、このポリシーが認める SKU の一覧に、まだ入っていません。"
+  }
+
   # AI ワークロード用の VNet（払い出しの定義の networks.<リージョン>.ai。docs/adr/ADR-0045）。基盤が、利用者のサブネットより
   # 前に、この順で作る。Python の alzkit.naming.AI_NETWORK と同じ内容（tests/unit/test_terraform_parity.py が確かめる）。
   ai_network = {
@@ -297,8 +309,10 @@ locals {
       { name = "snet-agents", size = 24, delegation = "Microsoft.App/environments" },
       # MCP サーバー（Container Apps の環境。ワークロードプロファイルは /27 以上）。
       { name = "snet-mcp", size = 26, delegation = "Microsoft.App/environments" },
-      # Foundry、AI Search、Cosmos DB、ストレージのプライベートエンドポイント。
+      # AI の部品（Foundry、AI Search、Cosmos DB、ストレージなど）のプライベートエンドポイント。
       { name = "snet-pe", size = 26, delegation = null },
+      # AI の入口（API Management）から、閉域の Foundry への出口。/27 以上（Microsoft の文書）。
+      { name = "snet-gateway", size = 27, delegation = "Microsoft.Web/serverFarms" },
     ]
     # ファイアウォールがあるとき、払い出しのルールに足すもの。エージェントのサブネットから通す必要のある宛先
     # （Microsoft の文書）。{region} は、VNet のリージョンに置き換える。

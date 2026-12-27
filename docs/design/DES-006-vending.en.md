@@ -2,8 +2,8 @@
 id: DES-006
 title: Detailed design (vending)
 status: approved
-updated: 2026-12-22
-source_hash: "5daf6933f4c2"
+updated: 2026-12-27
+source_hash: "be162997025a"
 ---
 
 # Detailed design (vending)
@@ -488,8 +488,8 @@ a firewall.
 A container for placing the Microsoft Foundry Agent Service in the user's VNet
 ([ADR-0045](../adr/ADR-0045-ai-workload-network.en.md)).
 It is chosen with `networks.<region>.ai: true`. It can be placed only in `corp`, and its size is /21 or larger.
-Users create the Foundry resources, AI Search, Cosmos DB,
-storage and private endpoints.
+The Foundry resources, AI Search, Cosmos DB, storage and private endpoints
+inside are created by the users, or by the platform on request (7.3).
 
 In addition to the user's subnets (`subnets`), the platform creates the following subnets
 (`alzkit.naming.AI_NETWORK`; the same values as Terraform's
@@ -500,7 +500,8 @@ route table.
 |:--|:--|:--|:--|
 | `snet-agents` | /24 | `Microsoft.App/environments` | Agent Service agents. Dedicated to one Foundry resource (a Microsoft rule) |
 | `snet-mcp` | /26 | `Microsoft.App/environments` | The Container Apps environment that hosts MCP servers (workload profiles) |
-| `snet-pe` | /26 | None | Private endpoints of Foundry, AI Search, Cosmos DB and storage |
+| `snet-pe` | /26 | None | Private endpoints of Foundry, AI Search, Cosmos DB, storage and so on |
+| `snet-gateway` | /27 | `Microsoft.Web/serverFarms` | The way out from the AI gateway (API Management) to the private Foundry |
 
 Differences from other `corp` VNets:
 
@@ -519,6 +520,64 @@ Differences from other `corp` VNets:
 - In the portal's firewall ledger, the rules the platform added are shown as rows of that vending (they cannot be
   changed by request).
 
+### 7.3 AI services (FR-VND-11, FR-VND-12)
+
+When `services.ai` is written, the platform creates a ready-to-use set of AI services in the VNet of 7.2
+([ADR-0053](../adr/ADR-0053-ai-service.en.md)). The resource group is `rg-<name>-ai` and the implementation is `modules/ai-service`.
+Unlike other resources of the users, the platform keeps its configuration after creation.
+
+| Part | Use | How it is closed |
+|:--|:--|:--|
+| Microsoft Foundry | Models, and the place where agents run. Agents run in `snet-agents` | Private endpoints only. It can go out only to the names that are allowed |
+| Cosmos DB, Storage, AI Search | Conversations, files and search indexes of the agents | Same. Access with keys is off. The storage account is surrounded by a network security perimeter that lets only the writes from Foundry through |
+| Key Vault | The key that encrypts the stored data of this set. Renewed automatically 120 days before it expires | Same. Only trusted services use it |
+| API Management (`gateway`) | The entry point for apps that call models. It decides the team from the Entra ID identity of the caller | Same. No keys are handed out |
+| Container Registry (`registry`) | Containers of agents and apps. Each team has its own name prefix. Images built on GitHub are imported (`az acr import`) | Same |
+| Log Analytics, Application Insights | Records of what agents do. They contain the conversations, so each team has its own, and only that team can see it | No keys are used |
+
+- The teams that use it are written in `ai` of the team definition for the shared set, and in `services.ai.users` for a dedicated set.
+  In both cases, each team gets one Foundry project with the roles of the members, a monthly cost limit (US dollars) and the
+  permissions of the apps.
+- The company has only one shared set (`shared: true`), and it can be placed only in a configuration with a firewall. Other landing zones
+  reach it through the firewall (the platform adds a rule that allows HTTPS to the AI endpoints). It can be used from landing zones in the
+  same region that are connected to the hub, and from on-premises.
+- The cost limit counts calls from apps and agents built on the Foundry screens together, per project.
+- API Management is Standard v2. One policy of the assignment `Enforce-GR-APIM0` allows only the SKUs that can join a VNet and does not
+  know this SKU, so that one policy is exempted, only for `rg-<name>-ai`.
+- A request can neither remove the set nor switch it between shared and dedicated, because conversations and files would be lost. To remove
+  it, a platform administrator writes it in `config/destroy-allowlist.yaml`.
+- Azure decides the quota of the models (tokens per minute) for each subscription. In a new subscription, the quota of many models can be 0.
+  When it is not enough, the run stops before creating anything and lists the models that have quota now.
+- Agents can connect only to the external tools (MCP servers and so on) whose names are written in `services.ai.tool_hosts`.
+
+### 7.4 Data services (FR-VND-14, FR-VND-15)
+
+When `services.data` is written, the platform creates a ready-to-use set of data services (Microsoft Fabric)
+([ADR-0054](../adr/ADR-0054-data-service.en.md)). The resource group is `rg-<name>-data` and the implementation is `modules/data-service`.
+It needs no VNet, so it can go into both `corp` and `online`.
+
+```yaml
+services:
+  data:
+    shared: true # Shared by the company (only one). Dedicated to this landing zone when omitted
+    capacity: F2 # Amount of compute, from F2 to F128
+    hours: { start: 9, stop: 18 } # Optional. Runs only in these hours on weekdays (Japan time)
+```
+
+- The teams that use it are written as `data: true` in the team definition for the shared set, and in `services.data.users` for a dedicated
+  set. In both cases, each team gets one workspace, "`<display name of the team> (<name of the landing zone>)`", with the group of the team
+  as its administrator. What is made inside belongs to the team.
+- When hours are written, Logic Apps start the capacity at the start time on weekdays and stop it at the stop time every day. The capacity
+  is not charged while it is stopped.
+- While the capacity is stopped, creating workspaces and changing the size are refused. The vending pipeline reads the plan it is going to
+  apply, starts the capacity only when it is needed, and puts it back afterwards, even after a failure (`src/alzkit/capacity.py`).
+- The identity used for the plan of a pull request cannot read inside Fabric. For landing zones that already have the data services, the plan
+  compares the state with the definition. Differences from the real resources are checked before applying and by the daily run.
+- Fabric workspaces are created with the `microsoft/fabric` provider. In a new tenant, a Fabric administrator allows service principals to
+  create workspaces once (the page of the first request shows the command).
+- A request can neither remove the set, switch it between shared and dedicated, nor stop a team from using it, because the data inside would
+  be lost.
+
 ## 8. Cancellation
 
 When `removed: true` is written in the definition and merged into `main`, what was created for that vending is
@@ -528,7 +587,7 @@ one.
 
 | Removed | Remains |
 |:--|:--|
-| Role assignments, budget, Defender for Cloud contacts, the setting that sends the activity log, service health notifications, the agent project | The subscription itself (it goes back directly under the top-level management group) |
+| Role assignments, budget, Defender for Cloud contacts, the setting that sends the activity log, service health notifications, the agent project, the AI and data services (with the data inside) | The subscription itself (it goes back directly under the top-level management group) |
 | The network resource group (VNet, subnets, NSG, route table, and what users placed in it) | Resources that users created in other resource groups |
 | Network group membership, DNS links | Resource provider registrations |
 | Defender for Cloud plans that the platform turned on (they go back to the free tier) | Defender for Cloud plans that users turned on themselves |

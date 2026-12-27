@@ -2,7 +2,7 @@
 id: DES-006
 title: 詳細設計書（払い出し）
 status: approved
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 # 詳細設計書（払い出し）
@@ -401,8 +401,8 @@ VNet ごとに、VNet フローログ（`fl-vnet-<払い出し>-<短縮名>`）�
 ### 7.2 AI ワークロード用の VNet（FR-VND-06）
 
 Microsoft Foundry の Agent Service を、利用者の VNet に入れて使うための器（[ADR-0045](../adr/ADR-0045-ai-workload-network.md)）。
-`networks.<リージョン>.ai: true` で選ぶ。`corp` にだけ置け、大きさは /21 以上。Foundry のリソース、AI Search、Cosmos DB、
-ストレージ、プライベートエンドポイントは、利用者が作る。
+`networks.<リージョン>.ai: true` で選ぶ。`corp` にだけ置け、大きさは /21 以上。中に置く Foundry のリソース、AI Search、Cosmos DB、
+ストレージ、プライベートエンドポイントは、利用者が作るか、基盤に作らせる（7.3）。
 
 基盤が、利用者のサブネット（`subnets`）に加えて、次のサブネットを作る（`alzkit.naming.AI_NETWORK`。Terraform の
 `modules/config` と同じ値で、単体テストが一致を確かめる）。どれにも、ほかのサブネットと同じく NSG と（`production` では）経路表を付ける。
@@ -411,7 +411,8 @@ Microsoft Foundry の Agent Service を、利用者の VNet に入れて使う�
 |:--|:--|:--|:--|
 | `snet-agents` | /24 | `Microsoft.App/environments` | Agent Service のエージェント。Foundry のリソースごとに専用（Microsoft の決まり） |
 | `snet-mcp` | /26 | `Microsoft.App/environments` | MCP サーバーを置く Container Apps の環境（ワークロードプロファイル） |
-| `snet-pe` | /26 | なし | Foundry、AI Search、Cosmos DB、ストレージのプライベートエンドポイント |
+| `snet-pe` | /26 | なし | Foundry、AI Search、Cosmos DB、ストレージなどのプライベートエンドポイント |
+| `snet-gateway` | /27 | `Microsoft.Web/serverFarms` | AI の入口（API Management）から、閉域の Foundry への出口 |
 
 ほかの `corp` の VNet との違い。
 
@@ -427,6 +428,58 @@ Microsoft Foundry の Agent Service を、利用者の VNet に入れて使う�
 - 払い出し用の ID は、ルールセットへのリンクの作成と削除の権限を持つ（`alz-vending-network`。[DES-002](DES-002-control-plane.md)）。
 - ポータルのファイアウォールの台帳では、基盤が足したルールを、その払い出しの行として出す（申請では変えられない）。
 
+### 7.3 AI の一式（FR-VND-11、FR-VND-12）
+
+`services.ai` を書くと、7.2 の VNet の中に、すぐ使える AI の一式を基盤が作る（[ADR-0053](../adr/ADR-0053-ai-service.md)）。
+リソースグループは `rg-<名前>-ai`、実装は `modules/ai-service`。ほかの利用者のリソースと違い、作った後も基盤が設定を保つ。
+
+| 部品 | 使い道 | 閉じ方 |
+|:--|:--|:--|
+| Microsoft Foundry | モデルと、エージェントを動かす場所。エージェントは `snet-agents` で動く | プライベートエンドポイントだけ。外へは、許した名前にだけ出る |
+| Cosmos DB、ストレージ、AI Search | エージェントの会話、ファイル、検索の索引 | 同上。鍵での接続は止める。ストレージは、Foundry からの書き込みだけを通すネットワーク セキュリティ境界で囲む |
+| Key Vault | この一式の保存データを暗号化する鍵。期限の 120 日前に、自動で新しくする | 同上。信頼されたサービスだけが使う |
+| API Management（`gateway`） | アプリがモデルを呼ぶ入口。呼び出し元の Entra ID からチームを決める | 同上。鍵は配らない |
+| Container Registry（`registry`） | エージェントやアプリのコンテナー。チームごとに名前の頭で分ける。GitHub で作ったイメージを取り込む（`az acr import`） | 同上 |
+| Log Analytics、Application Insights | エージェントの動きの記録。会話の中身が入るので、チームごとに分け、そのチームだけが見られる | 鍵は使わない |
+
+- 使うチームは、共有の一式ならチームの定義の `ai`、専用なら `services.ai.users` に書く。どちらも、チームごとに Foundry の
+  プロジェクトを 1 つ作り、メンバーのロール、月の費用の上限（米ドル）、アプリの権限を付ける。
+- 共有の一式（`shared: true`）は会社に 1 つで、ファイアウォールのある構成でだけ置ける。ほかの払い出しからは、ファイアウォールを
+  通って届く（基盤が、AI の接続先への HTTPS を許すルールを足す）。ハブにつながる、同じリージョンの払い出しとオンプレミスから使える。
+- 費用の上限は、アプリからの呼び出しと、Foundry の画面で作ったエージェントの両方を、プロジェクトごとに合わせて数える。
+- API Management は Standard v2。割り当て `Enforce-GR-APIM0` のうち、VNet に入れられる SKU だけを許す 1 本が、この SKU を知らないので、
+  `rg-<名前>-ai` だけ、その 1 本を適用除外にする。
+- 申請では、一式を外すことと、共有と専用の入れ替えはできない（会話やファイルが消えるため）。外すときは、基盤管理者が
+  `config/destroy-allowlist.yaml` に書く。
+- モデルの枠（1 分あたりのトークン数）は、サブスクリプションごとに Azure が決める。作ったばかりのサブスクリプションでは、多くの
+  モデルの枠が 0 のことがある。足りないときは、作り始める前に、いま枠のあるモデルの一覧を添えて止める。
+- エージェントが使う外のツール（MCP サーバーなど）は、`services.ai.tool_hosts` に名前を書いたものだけにつながる。
+
+### 7.4 データの一式（FR-VND-14、FR-VND-15）
+
+`services.data` を書くと、すぐ使えるデータの一式（Microsoft Fabric）を基盤が作る（[ADR-0054](../adr/ADR-0054-data-service.md)）。
+リソースグループは `rg-<名前>-data`、実装は `modules/data-service`。VNet は要らないので、`corp` にも `online` にも置ける。
+
+```yaml
+services:
+  data:
+    shared: true # 会社で共有する（1 つだけ）。省略すると、この払い出しに専用
+    capacity: F2 # 計算の大きさ。F2 から F128
+    hours: { start: 9, stop: 18 } # 省略できる。平日のこの時間だけ動かす（日本時間）
+```
+
+- 使うチームは、共有の一式ならチームの定義の `data: true`、専用なら `services.data.users` に書く。どちらも、チームごとに
+  ワークスペース「`<チームの表示名> (<払い出しの名前>)`」を 1 つ作り、チームのグループを管理者にする。中に作るものは、チームのもの。
+- 時間を書くと、Logic Apps が、平日の始まりの時刻に容量を動かし、毎日、終わりの時刻に止める。止めている間は、容量の料金が
+  かからない。
+- 容量が止まっていると、ワークスペースの作成と、大きさの変更が断られる。払い出しのパイプラインは、これから適用する plan を見て、
+  要るときだけ容量を動かし、終わったら（失敗しても）元に戻す（`src/alzkit/capacity.py`）。
+- PR の plan に使う ID は、Fabric の中を読めない。すでにデータの一式がある払い出しでは、plan は state と定義を比べる。
+  実物との差は、適用の前と、毎日の定期実行で確かめる。
+- Fabric のワークスペースは、`microsoft/fabric` プロバイダーで作る。新しいテナントでは、はじめに 1 回だけ、Fabric の管理者が、
+  サービス プリンシパルにワークスペースの作成を許す（最初の申請の画面に、コマンドを出す）。
+- 申請では、一式を外すこと、共有と専用の入れ替え、チームが使うのをやめることはできない（中のデータが消えるため）。
+
 ## 8. 取り消し
 
 定義に `removed: true` を書いて `main` にマージすると、その払い出しのために作ったものを消す。
@@ -434,7 +487,7 @@ Microsoft Foundry の Agent Service を、利用者の VNet に入れて使う�
 
 | 消えるもの | 残るもの |
 |:--|:--|
-| ロール割り当て、予算、Defender for Cloud の通知先、アクティビティログを送る設定、サービス正常性の通知、エージェントのプロジェクト | サブスクリプションそのもの（最上位の管理グループの直下に戻る） |
+| ロール割り当て、予算、Defender for Cloud の通知先、アクティビティログを送る設定、サービス正常性の通知、エージェントのプロジェクト、AI とデータの一式（中のデータも） | サブスクリプションそのもの（最上位の管理グループの直下に戻る） |
 | ネットワークのリソースグループ（VNet、サブネット、NSG、経路表と、利用者が中に置いたもの） | 利用者がほかのリソースグループに作ったリソース |
 | ネットワークグループの所属、DNS のリンク | リソースプロバイダーの登録 |
 | 基盤が有効にした Defender for Cloud のプラン（無料の段階に戻る） | 利用者が自分で有効にした Defender for Cloud のプラン |

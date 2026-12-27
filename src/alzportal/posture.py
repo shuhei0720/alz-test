@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from typing import Any
 
-from alzkit import exemptions, naming
+from alzkit import exemptions, naming, services
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzportal import i18n
@@ -332,7 +332,9 @@ class Posture:
     def compliance(self, subscription: Subscription) -> dict[str, Any]:
         """ポリシーの非準拠と、いま効いている適用除外。ポリシーの定義の名前は、画面の言語。"""
         language = i18n.current()
-        definition = self._landing_zones().get(subscription.landing_zone, {})
+        definition = services.with_exemptions(
+            subscription.landing_zone, self._landing_zones().get(subscription.landing_zone, {})
+        )
         # 適用除外は、払い出しの定義に書いたもののうち、期限が来ていないもの。
         active = [dict(item) for item in exemptions.active(definition, exemptions.today())]
         # MCSB のポリシーを書いたものには、ポリシーの名前を添える。

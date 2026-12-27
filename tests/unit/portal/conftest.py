@@ -231,7 +231,7 @@ def notices(
 @pytest.fixture
 def forms(repo: RepoPaths, platform: Platform, hub: demo.DemoGitHub) -> Forms:
     # 作るアカウントのドメインは、見本の人と同じ（example.com）。
-    return Forms(repo, demo.demo_platform(platform), teams=hub.teams)
+    return Forms(repo, demo.demo_platform(platform), teams=hub.teams, landing_zones=hub.definitions)
 
 
 @pytest.fixture

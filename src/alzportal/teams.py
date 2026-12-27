@@ -147,6 +147,10 @@ class Teams:
     def forget(self) -> None:
         self._cache.clear()
 
+    def definitions(self) -> Mapping[str, Mapping[str, Any]]:
+        """`main` にあるチームの定義（config/teams/）。キーはチームの名前。"""
+        return self._teams()
+
     # --- 読む ---------------------------------------------------------------
 
     def visible_to(self, who: Principal) -> list[Team]:
@@ -173,10 +177,13 @@ class Teams:
         team = self._team(who, name)
         return team is not None and team.manageable
 
-    def unknown(self, upns: list[str]) -> list[str]:
-        """サインインの名前のうち、テナントにいない人。Graph を読めなければ、分からないので空。"""
+    def unknown(self, people: list[str]) -> list[str]:
+        """サインインの名前（か、オブジェクト ID）のうち、テナントにいない人。
+
+        Graph を読めなければ、分からないので空。
+        """
         try:
-            return [upn for upn in upns if not self._admin(upn).id]
+            return [name for name in people if not self._admin(name).id]
         except GraphError as error:
             log.warning("テナントの人を確かめられませんでした: %s", error)
             return []
@@ -272,12 +279,14 @@ class Teams:
                 members.pop(person_id, None)
         return sorted(members.values(), key=lambda person: (person.kind != "user", person.name))
 
-    def _admin(self, upn: str) -> Person:
-        def load() -> Person:
-            found = self._graph.get_or_none(f"users/{quote(upn)}", **{"$select": PERSON_SELECT})
-            return _person(found) if found else Person("", upn, upn)
+    def _admin(self, name: str) -> Person:
+        """チームの管理者。定義には、UPN か、オブジェクト ID で書いてある。"""
 
-        person: Person = self._cache.get(("user", upn.lower()), load)
+        def load() -> Person:
+            found = self._graph.get_or_none(f"users/{quote(name)}", **{"$select": PERSON_SELECT})
+            return _person(found) if found else Person("", name, name)
+
+        person: Person = self._cache.get(("user", name.lower()), load)
         return person
 
     def _application(self, team: str, definition: Mapping[str, Any]) -> Application:

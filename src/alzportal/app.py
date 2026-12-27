@@ -19,8 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from alzkit.arm import ArmError
 from alzkit.config import TEAM_NAME, Platform
 from alzkit.graph import GraphError
+from alzportal import ai, data, i18n
 from alzportal import demo as demo_data
-from alzportal import i18n
 from alzportal.addresses import Addresses
 from alzportal.agents.conversations import Agents, Forbidden, Limited, NotFound
 from alzportal.agents.foundry import Crowded, FoundryError, NoProject
@@ -611,6 +611,30 @@ def create_app(services: Services) -> FastAPI:
     @app.get("/api/teams/{name}")
     def get_team(principal: Signed, name: str) -> dict[str, Any]:
         return asdict(services.teams.get(principal, team_name(name)))
+
+    @app.get("/api/teams/{name}/ai")
+    def team_ai(principal: Signed, name: str) -> list[dict[str, Any]]:
+        """このチームが使える AI と、その接続先（FR-VND-12）。"""
+        services.teams.get(principal, team_name(name))
+        found = ai.places(
+            name,
+            services.teams.definitions(),
+            services.directory.definitions(),
+            services.directory.graph,
+        )
+        return [asdict(place) for place in found]
+
+    @app.get("/api/teams/{name}/data")
+    def team_data(principal: Signed, name: str) -> list[dict[str, Any]]:
+        """このチームが使えるデータの一式と、そのワークスペース（FR-VND-15）。"""
+        services.teams.get(principal, team_name(name))
+        found = data.places(
+            name,
+            services.teams.definitions(),
+            services.directory.definitions(),
+            services.directory.graph,
+        )
+        return [asdict(place) for place in found]
 
     @app.get("/api/teams/{name}/candidates")
     def team_candidates(principal: Signed, name: str, q: str = "") -> list[dict[str, Any]]:

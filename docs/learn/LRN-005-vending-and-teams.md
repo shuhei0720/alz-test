@@ -2,7 +2,7 @@
 id: LRN-005
 title: 払い出しとチーム
 status: approved
-updated: 2026-12-22
+updated: 2026-12-27
 summary: 払い出しの定義とチームの定義から、サブスクリプション、VNet、権限ができるまで
 minutes: 40
 ---
@@ -284,8 +284,8 @@ resource "azapi_resource_action" "subscription" {
 - `corp` の VNet は、AVNM（Azure Virtual Network Manager）のネットワークグループに入り、ハブにつながります。
   つながるのは、apply の 1〜2 分後です。
 - `ai: true` の VNet（/21 以上の corp だけ）には、エージェント用（`snet-agents`、/24）、MCP サーバー用（`snet-mcp`、/26）、
-  プライベートエンドポイント用（`snet-pe`、/26）のサブネットを、基盤が作ります（[ADR-0012](../adr/ADR-0012-ai-workloads.md)、
-  [ADR-0045](../adr/ADR-0045-ai-workload-network.md)）。
+  プライベートエンドポイント用（`snet-pe`、/26）、AI の入口用（`snet-gateway`、/27）のサブネットを、基盤が作ります
+  （[ADR-0012](../adr/ADR-0012-ai-workloads.md)、[ADR-0045](../adr/ADR-0045-ai-workload-network.md)）。
 - VNet の中（サブネットや NSG のルールの追加）は、利用者が変えてよい部分です。作った後の VNet 本体は差分の対象にしません。
   大きさと DNS サーバーだけは、基盤が持ち続けます（`azapi_update_resource.network`）。
 
@@ -311,7 +311,30 @@ resource "azapi_resource_action" "subscription" {
 `firewall_rules` は、ファイアウォールのポリシーの中に、払い出しごとのルールのまとまり `rcg-lz-<名前>`（優先度 20000）として入ります。
 ファイアウォールがあるのは `production` の構成だけなので、`free` では書いても効きません。
 
-### 4.8 エージェントのプロジェクト
+### 4.8 基盤が中に作るサービス（AI の一式、データの一式）
+
+ふだん、サブスクリプションの中身は利用者が作ります。`services` に書いたものだけは、基盤が作り、作った後も設定を保ちます
+（[services.tf](../../stacks/landing-zones/services.tf)、[data-service.tf](../../stacks/landing-zones/data-service.tf)）。いまあるのは `ai` と `data` です。
+
+AI の一式（`ai`。[ADR-0053](../adr/ADR-0053-ai-service.md)）:
+
+- `rg-<名前>-ai` に、Microsoft Foundry と、その裏側（データの置き場所、鍵、監視）、AI の入口（API Management）、コンテナーの置き場を
+  作ります。中身は [modules/ai-service](../../modules/ai-service/main.tf) です。
+- `shared: true` は、会社で 1 つだけの、共有の一式です。使うチームは、チームの定義の `ai` に書きます。ほかの払い出しからは、
+  ファイアウォールを通って届くので、ファイアウォールのある構成でだけ置けます。
+- `shared` を付けないと、その払い出しに専用の一式です。使うチームは、`services.ai.users` に書きます。
+- チームごとに、Foundry のプロジェクトが 1 つできます。メンバーの権限、使えるアプリ、月の費用の上限は、プロジェクトに付きます。
+- 名前は、作るときに決まります（消した後に作り直すと変わる）。ポータルのチームの画面が、いまの接続先を Azure から読んで出します。
+
+データの一式（`data`。[ADR-0054](../adr/ADR-0054-data-service.md)）:
+
+- `rg-<名前>-data` に、Microsoft Fabric の容量（計算の大きさ）を作り、チームごとにワークスペースを 1 つ作ります。中身は
+  [modules/data-service](../../modules/data-service/main.tf) です。共有と専用の分け方は、AI の一式と同じです。
+- Fabric は、Microsoft が運用する SaaS です。VNet の中には入らず、だれが使えるかは、Entra ID のサインインと権限で決まります。
+- 平日の決めた時間だけ動かすと、止めている間の料金がかかりません。止まっているときに申請が承認されると、パイプラインが、
+  要るときだけ動かして、作って、元に戻します（[capacity.py](../../src/alzkit/capacity.py)）。
+
+### 4.9 エージェントのプロジェクト
 
 構成の相談と問い合わせのエージェントが、このサブスクリプションを読むために、Foundry の中にプロジェクト `lz-<名前>` を作ります
 （[agents.tf](../../stacks/landing-zones/agents.tf)）。プロジェクトのマネージド ID には、このサブスクリプションの閲覧者だけを付けます。
@@ -352,7 +375,7 @@ state に入れるものも、3 つに分けています。
 | 項目 | 意味 |
 |:--|:--|
 | `display_name`、`description` | 表示名と説明 |
-| `admins` | チームの管理者（テナントにいる人の UPN）。ポータルで、メンバーを申請なしで足し引きできる |
+| `admins` | チームの管理者（テナントにいる人の UPN か、オブジェクト ID）。ポータルで、メンバーを申請なしで足し引きできる |
 | `applications` | アプリの登録。`web_redirect_uris` などの戻り先と、`federated_credentials`（GitHub Actions の環境か、マネージド ID） |
 
 ### 6.2 entra スタックが作るもの

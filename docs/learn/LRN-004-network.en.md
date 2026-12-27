@@ -2,10 +2,10 @@
 id: LRN-004
 title: Network
 status: approved
-updated: 2026-12-22
+updated: 2026-12-27
 summary: AVNM and IPAM, hub and spoke, DNS, production parts, VNet growth, and detaching before removing parts
 minutes: 40
-source_hash: "2f4d6df4a2d0"
+source_hash: "8b8ec70ceeda"
 ---
 
 # Network
@@ -375,7 +375,7 @@ Name resolution in `production` goes: spoke → DNS proxy of the firewall → in
 Setting `networks.<region>.ai: true` in the landing zone definition makes that VNet one for AI workloads (a setup that puts the Agent Service of Microsoft Foundry into the VNet).
 This was decided in [ADR-0045](../adr/ADR-0045-ai-workload-network.en.md). It can be placed only in `corp`, and the size must be /21 or larger. It cannot be switched after creation.
 
-- Before the user's subnets, the platform creates `snet-agents` (/24), `snet-mcp` (/26; both delegated to `Microsoft.App/environments`), and `snet-pe` (/26) (`ai_network` in `modules/config`).
+- Before the user's subnets, the platform creates `snet-agents` (/24), `snet-mcp` (/26; both delegated to `Microsoft.App/environments`), `snet-pe` (/26), and `snet-gateway` (/27; the way out of the AI gateway) (`ai_network` in `modules/config`).
 - The DNS servers stay at the Azure default even with a firewall. When the DNS servers are addresses inside `10.0.0.0/8`, agents may fail to resolve names (a limitation in the Microsoft documentation).
 - Instead, the VNet is linked directly to the zones, and also to the forwarding ruleset if there is a DNS Private Resolver (`azapi_resource.forwarding_link`).
 - With a firewall, the platform adds rules for agents to sign in to Entra ID (`ai-entra-id`, `ai-identity`) to the rules of that vending. As with other `corp` VNets, traffic leaves through the firewall.

@@ -37,6 +37,10 @@ def test_sign_in_environment_uses_oidc_and_carries_no_secret(platform: config.Pl
     assert environment["ARM_CLIENT_ID"] == environment["AZURE_CLIENT_ID"]
     assert environment["ARM_TENANT_ID"] == platform.tenant_id
     assert environment["ARM_SUBSCRIPTION_ID"] == platform.control_plane_subscription_id
+    # データの一式（Microsoft Fabric）を作るプロバイダーも、同じ ID で、同じように入る。
+    assert environment["FABRIC_USE_OIDC"] == "true"
+    assert environment["FABRIC_CLIENT_ID"] == environment["AZURE_CLIENT_ID"]
+    assert environment["FABRIC_TENANT_ID"] == platform.tenant_id
     assert not [key for key in environment if "SECRET" in key or "PASSWORD" in key]
 
 

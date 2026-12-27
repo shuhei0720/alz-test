@@ -37,6 +37,7 @@ from alzportal.requests import (
     Refused,
     Requests,
     _fixed_networks,
+    _fixed_services,
 )
 
 from .conftest import PORTAL_URL
@@ -1650,3 +1651,49 @@ def test_notes_written_by_the_portal_are_shown_in_the_language_of_the_screen(
     with i18n.using("en"):
         rejected = requests.get(SATO, other)
     assert rejected is not None and rejected.note == "理由を書き直してください。"
+
+
+@pytest.mark.req("FR-VND-11", "FR-VND-12")
+def test_ai_service_is_not_removed_or_switched_with_a_request() -> None:
+    """AI の一式を外す申請と、共有と専用を入れ替える申請は、中身が消えるので断ること。"""
+    models = [{"name": "gpt-6-luna"}]
+    shared = {"services": {"ai": {"shared": True, "models": models}}}
+    dedicated = {"services": {"ai": {"models": models}}}
+
+    assert _fixed_services(None, shared) == []
+    assert _fixed_services({}, dedicated) == []
+    more = {"services": {"ai": {"shared": True, "models": [*models, {"name": "gpt-6"}]}}}
+    assert _fixed_services(shared, more) == []
+    (gone,) = _fixed_services(shared, {})
+    assert gone["location"] == "/services/ai"
+    assert "申請では外せません" in gone["message"]
+    for before, after in ((shared, dedicated), (dedicated, shared)):
+        (switched,) = _fixed_services(before, after)
+        assert switched["location"] == "/services/ai/shared"
+
+
+@pytest.mark.req("FR-VND-14", "FR-VND-15")
+def test_data_is_not_removed_with_a_request() -> None:
+    """データの一式やチームの場所をなくす申請は断り、大きさと時間の変更は通すこと。"""
+
+    def zone(*teams: str, **changes: Any) -> dict[str, Any]:
+        users = [{"team": team} for team in teams]
+        return {"services": {"data": {"capacity": "F2", "users": users, **changes}}}
+
+    both = zone("sales", "factory")
+    assert _fixed_services(both, zone("sales", "factory", "lab", capacity="F4")) == []
+    assert _fixed_services(both, zone("sales", "factory", hours={"start": 9, "stop": 18})) == []
+    (gone,) = _fixed_services(both, zone("sales"))
+    assert gone["location"] == "/services/data/users"
+    (removed,) = _fixed_services(both, {})
+    assert removed["location"] == "/services/data"
+    (switched,) = _fixed_services(both, {"services": {"data": {"shared": True, "capacity": "F2"}}})
+    assert switched["location"] == "/services/data/shared"
+
+    # チームの定義。
+    assert _fixed_services({}, {"data": True}) == []
+    for after in ({}, {"data": False}):
+        (stopped,) = _fixed_services({"data": True}, after)
+        assert stopped["location"] == "/data"
+    # AI をやめるのは、できる。
+    assert _fixed_services({"ai": {"monthly_limit_usd": 5}}, {}) == []

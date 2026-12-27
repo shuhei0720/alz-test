@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 import yaml
 
-from alzkit import config, dns, terraform
+from alzkit import config, dns, services, terraform
 from alzkit.paths import RepoPaths
 from alzkit.validate import validate_config
 from alzportal import demo
@@ -128,6 +128,40 @@ def _write(path: Path, content: Any) -> None:
     path.write_text(yaml.safe_dump(content, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
+# 見本の払い出しに足す、基盤が作るサービス（AI とデータの一式）を持つ払い出し。
+# 見本の画面は free の構成で、共有の AI を置けないので、見本には入れず、ここで足す。
+# ファイアウォールがある構成では共有、ない構成では専用で作る。
+SERVICES_ZONE = "services"
+AI_USE = {"monthly_limit_usd": 100, "callers": ["web"], "builders": ["web"]}
+
+
+def _services(firewall: bool, region: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """払い出しの定義と、使うチーム（見本の先頭）の定義に足すもの。"""
+    team = next(iter(demo.TEAMS))
+    ai = {
+        "models": [{"name": "gpt-5.4-mini", "processing": "data-zone", "capacity": 50}],
+        "tool_hosts": ["learn.microsoft.com"],
+        **({"shared": True} if firewall else {"users": [_own_use(team)]}),
+    }
+    zone = {
+        **copy.deepcopy(demo.LANDING_ZONES["data-lab"]),
+        "display_name": "社内の共有サービス",
+        "subscription_id": "aaaaaaaa-0000-4000-8000-000000000099",
+        "networks": {region: {"size": 21, "ai": True}},
+        "services": {
+            "ai": ai,
+            "data": {"shared": True, "capacity": "F2", "hours": {"start": 9, "stop": 18}},
+        },
+    }
+    return zone, {"data": True, **({"ai": AI_USE} if firewall else {})}
+
+
+def _own_use(team: str) -> dict[str, Any]:
+    """専用の一式の使い方。アプリは、チームの名前を付けて書く。"""
+    applications = {part: [f"{team}/{app}" for app in AI_USE[part]] for part in services.AI_PARTS}
+    return {"team": team, "monthly_limit_usd": AI_USE["monthly_limit_usd"], **applications}
+
+
 def write_config(folder: Path, variant: Variant) -> None:
     """見本の設定を、この組み合わせに書き換える。"""
     codes = dns.region_codes(folder)
@@ -158,6 +192,11 @@ def write_config(folder: Path, variant: Variant) -> None:
         zone = copy.deepcopy(definition)
         zone["networks"] = {moved[region]: item for region, item in zone["networks"].items()}
         _write(folder / "landing-zones" / f"{name}.yaml", zone)
+    firewall = config.load(folder).toggles["firewall"]
+    zone, use = _services(firewall, names[0])
+    _write(folder / "landing-zones" / f"{SERVICES_ZONE}.yaml", zone)
+    team = next(iter(demo.TEAMS))
+    _write(folder / "teams" / f"{team}.yaml", {**demo.TEAMS[team], **use})
 
 
 def _properties(**values: Any) -> dict[str, Any]:
@@ -172,8 +211,11 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
     """
     identity = _properties(principalId=OBJECT_ID)
     authorization = "/providers/Microsoft.Authorization"
+    zones = {**demo.LANDING_ZONES, SERVICES_ZONE: _services(False, regions[0])[0]}
     exemptions = [
-        item for zone in demo.LANDING_ZONES.values() for item in zone.get("exemptions", [])
+        item
+        for name, zone in zones.items()
+        for item in services.with_exemptions(name, zone).get("exemptions", [])
     ]
     admins = sorted({upn for team in demo.TEAMS.values() for upn in team["admins"]})
     # 可用性ゾーンは、主リージョンにあり、副リージョンにない。両方の式を通す。
@@ -199,7 +241,7 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
             },
             "msgraph": {
                 # チームの管理者は、全員がテナントにいる。
-                "data.msgraph_resource.admins": {"output": {"upns": admins}},
+                "data.msgraph_resource.admins": {"output": {"names": admins}},
                 "data.msgraph_resource.deleted_applications": {"output": {"items": []}},
             },
         },
@@ -209,6 +251,22 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
                     "output": {"scope": "/providers/Microsoft.Billing/billingAccounts/0"}
                 },
                 "data.azapi_resource.purchasing_identity": identity,
+                "data.azapi_resource.vending_identity": identity,
+                # 枠は、足りている。
+                "data.azapi_resource_action.ai_quota": {
+                    "output": {
+                        "quotas": [
+                            {
+                                "name": "OpenAI.DataZoneStandard.gpt-5.4-mini",
+                                "limit": 100,
+                                "used": 0,
+                            }
+                        ]
+                    }
+                },
+                "data.azapi_resource_action.data_quota": {
+                    "output": {"quotas": [{"name": "CapacityQuota", "limit": 16, "used": 0}]}
+                },
                 "data.azapi_resource_list.hub_peerings": {"output": {"peerings": []}},
                 "data.azapi_resource.hub": _properties(
                     addressSpace={"addressPrefixes": ["10.10.0.0/20"]}
@@ -252,14 +310,14 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
 def mock_file(stack: str, regions: list[str]) -> dict[str, Any]:
     """スタックを、偽のプロバイダーで plan する、`terraform test` のファイル。"""
     answers = _answers(stack, regions)
-    providers = ["azapi"]
-    if "msgraph" in (REPO_ROOT / "stacks" / stack / "terraform.tf").read_text(encoding="utf-8"):
-        providers.append("msgraph")
+    used = (REPO_ROOT / "stacks" / stack / "terraform.tf").read_text(encoding="utf-8")
+    providers = ["azapi", *(name for name in ("msgraph", "fabric") if f'provider "{name}"' in used)]
     runs: dict[str, dict[str, Any]] = {"plan": {"command": "plan"}}
     if stack in ("landing-zones", "purchases"):
         # 払い出しごとに、1 回。
         runs = {
-            name: {"command": "plan", "variables": {"name": name}} for name in demo.LANDING_ZONES
+            name: {"command": "plan", "variables": {"name": name}}
+            for name in [*demo.LANDING_ZONES, SERVICES_ZONE]
         }
     if stack == "portal":
         runs["plan"]["variables"] = {"release": "0" * 40}

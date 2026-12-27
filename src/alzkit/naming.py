@@ -416,8 +416,10 @@ AI_NETWORK: Mapping[str, Any] = {
         {"name": "snet-agents", "size": 24, "delegation": "Microsoft.App/environments"},
         # MCP サーバー（Container Apps の環境。ワークロードプロファイルは /27 以上）。
         {"name": "snet-mcp", "size": 26, "delegation": "Microsoft.App/environments"},
-        # Foundry、AI Search、Cosmos DB、ストレージのプライベートエンドポイント。
+        # AI の部品（Foundry、AI Search、Cosmos DB、ストレージなど）のプライベートエンドポイント。
         {"name": "snet-pe", "size": 26, "delegation": None},
+        # AI の入口（API Management）から、閉域の Foundry への出口。/27 以上（Microsoft）。
+        {"name": "snet-gateway", "size": 27, "delegation": "Microsoft.Web/serverFarms"},
     ),
     # ファイアウォールがあるとき、払い出しのルールに足すもの。エージェントのサブネットから
     # 通す必要のある宛先（Microsoft の文書）。{region} は、VNet のリージョンに置き換える。
@@ -445,6 +447,73 @@ AI_NETWORK: Mapping[str, Any] = {
 }
 
 
+# AI の一式（定義の services.ai。docs/adr/ADR-0053）の、AI の入口（API Management）に要る適用除外。
+# Standard v2 は、VNet への統合もプライベートエンドポイントも使えるが、組み込みポリシーが認める
+# SKU の一覧（パラメーターでも足せない）にまだない。AI のリソースグループで、これだけを外す。
+# Terraform の modules/config と同じ内容。
+AI_GATEWAY_EXEMPTION: Mapping[str, Any] = {
+    "name": "ai-gateway-standard-v2",
+    "assignment": "landingzones/Enforce-GR-APIM0",
+    "policies": ("Deny-Apim-Sku-Vnet",),
+    "category": "mitigated",
+    "reason": (
+        "AI の入口に使う API Management の Standard v2 は、VNet への統合と"
+        "プライベートエンドポイントを使えますが、"
+        "このポリシーが認める SKU の一覧に、まだ入っていません。"
+    ),
+}
+
+
+# AI の一式があるとき、払い出しのルールに足すもの。社内のどこからでも、AI の入口につなげる。
+# 入口の名前の番号は、作るときに決まるので、* で書く。Terraform は、払い出しのスタックにある。
+# エージェントが使う外のツールがあれば、そのルールも足す（下の ai_service_rules）。
+AI_ENDPOINT_RULE: Mapping[str, Any] = {
+    "name": "ai-endpoints",
+    "description": "AI の一式: 社内から、AI の入口につなぐ",
+    "type": "application",
+    "protocols": ["Https"],
+    "sources": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+    "fqdns": [
+        "aif-*.services.ai.azure.com",
+        "aif-*.cognitiveservices.azure.com",
+        "aif-*.openai.azure.com",
+        "apim-ai-*.azure-api.net",
+        "crai*.azurecr.io",
+    ],
+}
+
+
+def ai_service_rules(ai: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """AI の一式（定義の services.ai）のために足すルール。"""
+    rules = [dict(AI_ENDPOINT_RULE)]
+    if hosts := ai.get("tool_hosts"):
+        rules.append(
+            {
+                "name": "ai-tools",
+                "description": "AI の一式: エージェントが、外のツールにつなぐ",
+                "type": "application",
+                "protocols": ["Https"],
+                "fqdns": list(hosts),
+            }
+        )
+    return rules
+
+
+def ai_resource_group(name: str) -> str:
+    """AI の一式を置くリソースグループ。払い出しに 1 つ。"""
+    return f"rg-{name}-ai"
+
+
+def data_resource_group(name: str) -> str:
+    """データの一式を置くリソースグループ。払い出しに 1 つ。"""
+    return f"rg-{name}-data"
+
+
+def data_workspace(name: str, team_display_name: str) -> str:
+    """チームのワークスペースの名前。Terraform の modules/data-service と同じ。"""
+    return f"{team_display_name} ({name})"
+
+
 def ai_firewall_rules(region: str) -> list[dict[str, Any]]:
     """AI ワークロード用の VNet に足すファイアウォールのルール（リージョンの名前を入れたもの）。"""
     return [
@@ -458,6 +527,14 @@ def ai_firewall_rules(region: str) -> list[dict[str, Any]]:
         }
         for rule in AI_NETWORK["firewall_rules"]
     ]
+
+
+def landing_zone_firewall_rules(definition: Mapping[str, Any], region: str) -> list[dict[str, Any]]:
+    """払い出しのルールに、基盤が足すもの（AI ワークロード用の VNet と、AI の一式）。"""
+    if not definition.get("networks", {}).get(region, {}).get("ai"):
+        return []
+    ai = definition.get("services", {}).get("ai")
+    return [*ai_firewall_rules(region), *(ai_service_rules(ai) if ai else [])]
 
 
 def pool_prefixes(address_space: str) -> dict[str, ipaddress.IPv4Network]:

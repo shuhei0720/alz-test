@@ -906,6 +906,13 @@ def test_team_file_name_is_the_name(teams, name: str) -> None:
     assert any("ファイル名" in message for message in teams(**{name: TEAM}))
 
 
+@pytest.mark.req("FR-IAM-07")
+def test_team_administrators_can_be_written_as_object_ids(teams) -> None:
+    """公開のリポジトリに、人の名前を残したくないとき。"""
+    admins = ["12345678-1234-1234-1234-123456789012"]
+    assert teams(sales__yaml={**TEAM, "admins": admins}) == []
+
+
 @pytest.mark.req("FR-IAM-07", "FR-IAM-08")
 @pytest.mark.parametrize(
     "team",
@@ -1011,7 +1018,7 @@ def test_ai_networks_are_large_corp_networks_with_room_for_the_platform_subnets(
     # 基盤が足すファイアウォールのルールと、同じ名前は使えない。
     rule = {"name": "ai-identity", "description": "重なる", "type": "application"}
     assert "基盤が足します" in found({"size": 21, "ai": True}, firewall_rules=[rule])
-    # 基盤のサブネット（/24 と /26 が 2 つ）のあとに、/21 の残りより大きいものは入らない。
+    # 基盤のサブネット（/24、/26 が 2 つ、/27）のあとに、/21 の残りより大きいものは入らない。
     assert "収まりません" in found(
         {"size": 21, "ai": True, "subnets": [{"name": "snet-app", "size": 21}]}
     )

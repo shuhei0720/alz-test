@@ -13,6 +13,8 @@ import {
   type Team,
   useCandidates,
   useTeam,
+  useTeamAi,
+  useTeamData,
   useTeams,
 } from "../api";
 import { Badge } from "../components/Badge";
@@ -103,6 +105,48 @@ const TEXT = defineText(
     noGrants: "まだありません。払い出しの「権限の付与」の申請で、チームを選ぶと付けられます。",
     landingZone: "払い出し",
     role: "ロール",
+    ai: "AI",
+    aiNote:
+      "このチームが使えるモデルと、エージェントを作る場所。つなぐのは、社内のネットワークから",
+    noAi: (link: ReactNode) => <>まだ使っていません。{link}を申請すると、使えるようになります。</>,
+    aiLink: "「AI を使う」",
+    aiShared: "会社で共有",
+    aiDedicated: "専用",
+    aiLimit: "月の費用の上限",
+    dollars: (amount: number) => `${amount.toLocaleString("ja-JP")} 米ドル`,
+    aiModels: "モデル",
+    aiPortal: "人が使う画面",
+    aiPortalNote: (link: ReactNode, project: string) => (
+      <>
+        {link} で、プロジェクト <span className="mono">{project}</span> を選ぶ
+      </>
+    ),
+    aiProject: "プロジェクトの接続先",
+    aiGateway: "アプリの接続先",
+    aiRegistry: "コンテナーの置き場",
+    aiWaiting: "作成を待っています",
+    requestAi: "AI の使い方の変更を申請する",
+    data: "データ",
+    dataNote:
+      "データをためて、加工し、レポートにする場所（Microsoft Fabric）。中に作るものは、チームのもの",
+    noData: (link: ReactNode) => (
+      <>まだ使っていません。{link}を申請すると、使えるようになります。</>
+    ),
+    dataLink: "「データを使う」",
+    dataWorkspace: "ワークスペース",
+    dataWorkspaceNote: (link: ReactNode) => (
+      <>{link} に会社のアカウントでサインインし、この名前のワークスペースを開く</>
+    ),
+    dataCapacity: "容量",
+    dataHours: "動く時間",
+    dataAlways: "いつも",
+    dataWeekdays: (start: number, stop: number) => `平日の ${start} 時から ${stop} 時まで`,
+    dataStates: {
+      active: "動いています",
+      paused: "止まっています",
+      waiting: "作成を待っています",
+      changing: "切り替えの途中です",
+    },
     applications: "アプリの登録",
     applicationsNote:
       "シークレットのないアプリの登録。足す、変えるのは申請（チームの管理者と基盤管理者）",
@@ -202,6 +246,47 @@ const TEXT = defineText(
       'None yet. They are added by choosing the team in a "Grant access" request for a landing zone.',
     landingZone: "Landing zone",
     role: "Role",
+    ai: "AI",
+    aiNote:
+      "Models this team can use, and the place to build agents. Connect from the company network",
+    noAi: (link: ReactNode) => <>Not used yet. Request {link} to start using it.</>,
+    aiLink: '"Use AI"',
+    aiShared: "Shared in the company",
+    aiDedicated: "Dedicated",
+    aiLimit: "Monthly cost limit",
+    dollars: (amount: number) => `${amount.toLocaleString("en-US")} US dollars`,
+    aiModels: "Models",
+    aiPortal: "Screen for people",
+    aiPortalNote: (link: ReactNode, project: string) => (
+      <>
+        In {link}, choose the project <span className="mono">{project}</span>
+      </>
+    ),
+    aiProject: "Project endpoint",
+    aiGateway: "Endpoint for apps",
+    aiRegistry: "Container registry",
+    aiWaiting: "Waiting to be created",
+    requestAi: "Request a change to how the team uses AI",
+    data: "Data",
+    dataNote:
+      "The place to store data, transform it and build reports (Microsoft Fabric). What you create inside belongs to the team",
+    noData: (link: ReactNode) => <>Not used yet. Request {link} to start using it.</>,
+    dataLink: '"Use data"',
+    dataWorkspace: "Workspace",
+    dataWorkspaceNote: (link: ReactNode) => (
+      <>Sign in to {link} with your company account and open the workspace with this name</>
+    ),
+    dataCapacity: "Capacity",
+    dataHours: "Running hours",
+    dataAlways: "Always",
+    dataWeekdays: (start: number, stop: number) =>
+      `Weekdays from ${start}:00 to ${stop}:00 (Japan time)`,
+    dataStates: {
+      active: "Running",
+      paused: "Paused",
+      waiting: "Waiting to be created",
+      changing: "Switching",
+    },
     applications: "App registrations",
     applicationsNote:
       "App registrations without secrets. Adding and changing them is done with requests (team administrators and platform administrators)",
@@ -374,6 +459,8 @@ export function TeamPage() {
 
       <Members team={found} />
       <Grants team={found} />
+      <Ai team={found} />
+      <Data team={found} />
       <Applications team={found} />
       <History team={found} />
     </>
@@ -590,6 +677,145 @@ function Grants({ team }: { team: Team }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** チームが使える AI と、つなぐ先。 */
+function Ai({ team }: { team: Team }) {
+  const text = useText(TEXT);
+  const ai = useTeamAi(team.name);
+  const request = `/requests/new/team_ai?team=${encodeURIComponent(team.name)}`;
+  return (
+    <section className="entry" aria-labelledby="ai-title">
+      <h2 className="entry__title" id="ai-title">
+        {text.ai}
+      </h2>
+      <p className="entry__note">{text.aiNote}</p>
+      <div className="entry__body">
+        {ai.isPending ? (
+          <Loading label={text.loading} />
+        ) : ai.isLoadingError ? (
+          <ErrorState error={ai.error} onRetry={() => ai.refetch()} />
+        ) : ai.data.length === 0 ? (
+          <p>{text.noAi(<Link to={request}>{text.aiLink}</Link>)}</p>
+        ) : (
+          ai.data.map((place) => (
+            <article key={place.landing_zone} className="card" aria-label={place.display_name}>
+              <h3 className="card__title">
+                {place.display_name}{" "}
+                <Badge tone="neutral">{place.shared ? text.aiShared : text.aiDedicated}</Badge>
+              </h3>
+              <dl className="kv">
+                <dt>{text.aiLimit}</dt>
+                <dd>{text.dollars(place.monthly_limit_usd)}</dd>
+                <dt>{text.aiModels}</dt>
+                <dd className="mono">{place.models.join(text.separator)}</dd>
+                <dt>{text.aiPortal}</dt>
+                <dd>
+                  {text.aiPortalNote(
+                    <a href="https://ai.azure.com" target="_blank" rel="noreferrer">
+                      Microsoft Foundry
+                    </a>,
+                    team.name,
+                  )}
+                </dd>
+                <dt>{text.aiProject}</dt>
+                <Address value={place.project} />
+                {place.gateway !== null && (
+                  <>
+                    <dt>{text.aiGateway}</dt>
+                    <Address value={place.gateway} />
+                  </>
+                )}
+                {place.registry !== null && (
+                  <>
+                    <dt>{text.aiRegistry}</dt>
+                    <Address value={place.registry} />
+                  </>
+                )}
+              </dl>
+            </article>
+          ))
+        )}
+      </div>
+      {team.manageable && (ai.data ?? []).some((place) => place.shared) && (
+        <p className="entry__foot">
+          <Link to={request}>
+            <PenLine size={13} aria-hidden="true" style={{ verticalAlign: "-2px" }} />{" "}
+            {text.requestAi}
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** チームが使えるデータの一式と、そのワークスペース。 */
+function Data({ team }: { team: Team }) {
+  const text = useText(TEXT);
+  const data = useTeamData(team.name);
+  return (
+    <section className="entry" aria-labelledby="data-title">
+      <h2 className="entry__title" id="data-title">
+        {text.data}
+      </h2>
+      <p className="entry__note">{text.dataNote}</p>
+      <div className="entry__body">
+        {data.isPending ? (
+          <Loading label={text.loading} />
+        ) : data.isLoadingError ? (
+          <ErrorState error={data.error} onRetry={() => data.refetch()} />
+        ) : data.data.length === 0 ? (
+          <p>
+            {text.noData(
+              <Link to={`/requests/new/team_data?team=${encodeURIComponent(team.name)}`}>
+                {text.dataLink}
+              </Link>,
+            )}
+          </p>
+        ) : (
+          data.data.map((place) => (
+            <article key={place.landing_zone} className="card" aria-label={place.display_name}>
+              <h3 className="card__title">
+                {place.display_name}{" "}
+                <Badge tone="neutral">{place.shared ? text.aiShared : text.aiDedicated}</Badge>{" "}
+                <Badge tone={place.state === "active" ? "ok" : "neutral"}>
+                  {text.dataStates[place.state]}
+                </Badge>
+              </h3>
+              <dl className="kv">
+                <dt>{text.dataWorkspace}</dt>
+                <dd>
+                  <span className="mono">{place.workspace}</span>
+                  <br />
+                  {text.dataWorkspaceNote(
+                    <a href="https://app.fabric.microsoft.com" target="_blank" rel="noreferrer">
+                      Microsoft Fabric
+                    </a>,
+                  )}
+                </dd>
+                <dt>{text.dataCapacity}</dt>
+                <dd className="mono">{place.capacity}</dd>
+                <dt>{text.dataHours}</dt>
+                <dd>{place.hours ? text.dataWeekdays(...place.hours) : text.dataAlways}</dd>
+              </dl>
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** つなぐ先。まだ作られていなければ、そう知らせる。 */
+function Address({ value }: { value: string }) {
+  const text = useText(TEXT);
+  return value ? (
+    <dd className="mono" style={{ overflowWrap: "anywhere" }}>
+      {value}
+    </dd>
+  ) : (
+    <dd className="muted">{text.aiWaiting}</dd>
   );
 }
 

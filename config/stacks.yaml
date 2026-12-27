@@ -199,46 +199,92 @@ stacks:
     # Microsoft.Capacity と Microsoft.BillingBenefits は、予約のカタログを読むのと、予約を買うのに要る。
     # Microsoft.Sql は、SQL Database の予約のカタログを読むのに要る（登録だけでは費用はかからない）。
     # Microsoft.Compute は、ホストでの暗号化の機能を登録した後に登録し直して、機能を行き渡らせる。
+    # Microsoft.Fabric と Microsoft.Logic は、データの一式（ADR-0054）に、Microsoft.ApiManagement から
+    # Microsoft.Web までの、上に書いていないものは、AI の一式（ADR-0053）に要る。
     resource_providers:
       - Microsoft.AlertsManagement
+      - Microsoft.ApiManagement
+      - Microsoft.App
       - Microsoft.BillingBenefits
       - Microsoft.Capacity
+      - Microsoft.CognitiveServices
       - Microsoft.Compute
+      - Microsoft.ContainerRegistry
+      - Microsoft.DocumentDB
+      - Microsoft.Fabric
       - Microsoft.Insights
+      - Microsoft.KeyVault
+      - Microsoft.Logic
+      - Microsoft.ManagedIdentity
       - Microsoft.Network
+      - Microsoft.OperationalInsights
       - Microsoft.PolicyInsights
+      - Microsoft.Search
       - Microsoft.Security
       - Microsoft.Sql
+      - Microsoft.Storage
+      - Microsoft.Web
     resource_types:
       - Microsoft.AlertsManagement/actionRules
+      - Microsoft.ApiManagement/service
+      - Microsoft.ApiManagement/service/apis
+      - Microsoft.ApiManagement/service/apis/operations
+      - Microsoft.ApiManagement/service/apis/operations/policies
+      - Microsoft.ApiManagement/service/apis/policies
       - Microsoft.Authorization/policyAssignments
       - Microsoft.Authorization/policyExemptions
       - Microsoft.Authorization/roleAssignments
+      - Microsoft.CognitiveServices/accounts
+      - Microsoft.CognitiveServices/accounts/costControls
+      - Microsoft.CognitiveServices/accounts/deployments
       - Microsoft.CognitiveServices/accounts/projects
+      - Microsoft.CognitiveServices/accounts/projects/capabilityHosts
       - Microsoft.CognitiveServices/accounts/projects/connections
+      - Microsoft.CognitiveServices/locations/resourceGroups/deletedAccounts
       - Microsoft.Consumption/budgets
+      - Microsoft.ContainerRegistry/registries
+      - Microsoft.DocumentDB/databaseAccounts
+      - Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments
+      - Microsoft.Fabric/capacities
+      - Microsoft.Fabric/workspaces
+      - Microsoft.Fabric/workspaces/roleAssignments
       - Microsoft.Features/featureProviders/subscriptionFeatureRegistrations
       - Microsoft.Insights/actionGroups
       - Microsoft.Insights/activityLogAlerts
+      - Microsoft.Insights/components
       - Microsoft.Insights/diagnosticSettings
+      - Microsoft.KeyVault/vaults
+      - Microsoft.KeyVault/vaults/keys
+      - Microsoft.Logic/workflows
+      - Microsoft.ManagedIdentity/userAssignedIdentities
       - Microsoft.Management/managementGroups/subscriptions
       - Microsoft.Network/dnsForwardingRulesets/virtualNetworkLinks
       - Microsoft.Network/firewallPolicies/ruleCollectionGroups
       - Microsoft.Network/ipGroups
       - Microsoft.Network/networkManagers/networkGroups/staticMembers
       - Microsoft.Network/networkSecurityGroups
+      - Microsoft.Network/networkSecurityPerimeters
+      - Microsoft.Network/networkSecurityPerimeters/profiles
+      - Microsoft.Network/networkSecurityPerimeters/profiles/accessRules
+      - Microsoft.Network/networkSecurityPerimeters/resourceAssociations
       - Microsoft.Network/networkWatchers/flowLogs
       - Microsoft.Network/privateDnsZones
       - Microsoft.Network/privateDnsZones/virtualNetworkLinks
+      - Microsoft.Network/privateEndpoints
+      - Microsoft.Network/privateEndpoints/privateDnsZoneGroups
       - Microsoft.Network/routeTables
       - Microsoft.Network/routeTables/routes
       - Microsoft.Network/virtualNetworks
       - Microsoft.Network/virtualNetworks/subnets
       - Microsoft.Network/virtualNetworks/virtualNetworkPeerings
+      - Microsoft.OperationalInsights/workspaces
       - Microsoft.Resources/resourceGroups
       - Microsoft.Resources/tags
+      - Microsoft.Search/searchServices
       - Microsoft.Security/pricings
       - Microsoft.Security/securityContacts
+      - Microsoft.Storage/storageAccounts
+      - Microsoft.Storage/storageAccounts/blobServices
       - Microsoft.Subscription/aliases
 
   # 予約の購入。払い出しのうち、定義に購入（purchases）があるものごとに 1 回ずつ実行する（state も 1 つずつ）。

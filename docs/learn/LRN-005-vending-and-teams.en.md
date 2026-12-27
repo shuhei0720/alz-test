@@ -2,10 +2,10 @@
 id: LRN-005
 title: Vending and teams
 status: approved
-updated: 2026-12-22
+updated: 2026-12-27
 summary: From landing zone and team definitions to subscriptions, VNets and access
 minutes: 40
-source_hash: "68165baef969"
+source_hash: "fb8f02ce2bc6"
 ---
 
 # Vending and teams
@@ -288,7 +288,7 @@ only the parts that concern vending are listed.
 - A `corp` VNet joins an AVNM (Azure Virtual Network Manager) network group and is connected to the hub.
   The connection comes 1 to 2 minutes after the apply.
 - In a VNet with `ai: true` (corp only, /21 or larger), the platform creates subnets for agents (`snet-agents`, /24), for MCP servers
-  (`snet-mcp`, /26) and for private endpoints (`snet-pe`, /26) ([ADR-0012](../adr/ADR-0012-ai-workloads.en.md),
+  (`snet-mcp`, /26), for private endpoints (`snet-pe`, /26) and for the AI gateway (`snet-gateway`, /27) ([ADR-0012](../adr/ADR-0012-ai-workloads.en.md),
   [ADR-0045](../adr/ADR-0045-ai-workload-network.en.md)).
 - The inside of the VNet (adding subnets or NSG rules) is the part users may change. After creation, the VNet itself is not compared for drift.
   Only the size and the DNS servers stay owned by the platform (`azapi_update_resource.network`).
@@ -315,7 +315,32 @@ a role that lets them register records.
 `firewall_rules` go into the firewall policy as a per-landing-zone rule collection group `rcg-lz-<name>` (priority 20000).
 Only the `production` configuration has a firewall, so in `free` they have no effect even if written.
 
-### 4.8 Agent project
+### 4.8 Services the platform creates inside (AI services and data services)
+
+Normally the users create what is inside a subscription. Only what is written in `services` is created by the platform, which also keeps
+its configuration afterwards ([services.tf](../../stacks/landing-zones/services.tf),
+[data-service.tf](../../stacks/landing-zones/data-service.tf)). The ones that exist now are `ai` and `data`.
+
+AI services (`ai`, [ADR-0053](../adr/ADR-0053-ai-service.en.md)):
+
+- In `rg-<name>-ai`, the platform creates Microsoft Foundry and what is behind it (data stores, keys, monitoring), the AI gateway
+  (API Management), and the container registry. The contents are in [modules/ai-service](../../modules/ai-service/main.tf).
+- `shared: true` is the shared set, of which the company has only one. The teams that use it are written in `ai` of the team definition.
+  Other landing zones reach it through the firewall, so it can be placed only in a configuration with a firewall.
+- Without `shared`, the set is dedicated to that landing zone. The teams that use it are written in `services.ai.users`.
+- Each team gets one Foundry project. The roles of the members, the apps that can use it, and the monthly cost limit belong to the project.
+- The names are decided at creation (they change if the set is deleted and created again). The team page of the portal reads the current
+  endpoints from Azure and shows them.
+
+Data services (`data`, [ADR-0054](../adr/ADR-0054-data-service.en.md)):
+
+- In `rg-<name>-data`, the platform creates a Microsoft Fabric capacity (an amount of compute) and one workspace for each team. The contents
+  are in [modules/data-service](../../modules/data-service/main.tf). Shared and dedicated work in the same way as the AI services.
+- Fabric is a SaaS operated by Microsoft. It does not go inside a VNet; who can use it is decided by Entra ID sign-in and roles.
+- When it runs only in set hours on weekdays, there is no charge while it is stopped. When a request is approved while it is stopped, the
+  pipeline starts it only when needed, creates what is needed, and puts it back ([capacity.py](../../src/alzkit/capacity.py)).
+
+### 4.9 Agent project
 
 So that the configuration advice and questions agents can read this subscription, the stack creates a project `lz-<name>` inside Foundry
 ([agents.tf](../../stacks/landing-zones/agents.tf)). The project's managed identity gets only Reader on this subscription.
@@ -358,7 +383,7 @@ The definition is `config/teams/<name>.yaml`, the schema is [schemas/team.schema
 | Item | Meaning |
 |:--|:--|
 | `display_name`, `description` | Display name and description |
-| `admins` | Team administrators (UPNs of people in the tenant). They can add and remove members in the portal without a request |
+| `admins` | Team administrators (UPNs or object IDs of people in the tenant). They can add and remove members in the portal without a request |
 | `applications` | App registrations. Redirect URIs such as `web_redirect_uris`, and `federated_credentials` (a GitHub Actions environment or a managed identity) |
 
 ### 6.2 What the entra stack creates

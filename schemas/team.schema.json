@@ -15,9 +15,9 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
     },
-    "upn": {
+    "person": {
       "type": "string",
-      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+      "pattern": "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
     },
     "https": {
       "type": "string",
@@ -131,16 +131,16 @@
     },
     "admins": {
       "title": "チームの管理者",
-      "description": "ポータルで、チームのメンバーを、申請なしで足し引きできる人。UPN（サインインの名前）で書く。管理者を変えるのは申請。",
+      "description": "ポータルで、チームのメンバーを、申請なしで足し引きできる人。UPN（サインインの名前）で書く。名前をリポジトリに残したくなければ、オブジェクト ID でも書ける。管理者を変えるのは申請。",
       "x-en": {
         "title": "Team administrators",
-        "description": "People who can add and remove team members in the portal without a request. Written as UPNs (sign-in names). Changing the administrators takes a request."
+        "description": "People who can add and remove team members in the portal without a request. Written as UPNs (sign-in names). To keep names out of the repository, write object IDs instead. Changing the administrators takes a request."
       },
       "type": "array",
       "minItems": 1,
       "maxItems": 10,
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/upn" }
+      "items": { "$ref": "#/$defs/person" }
     },
     "applications": {
       "title": "アプリの登録",
@@ -213,6 +213,71 @@
           }
         }
       }
+    },
+    "ai": {
+      "title": "AI を使う",
+      "description": "会社で共有する AI サービスを、チームで使う。チーム専用の場所（Foundry のプロジェクト）ができ、メンバーが、モデルを試し、エージェントを作れる。外すと、その場所と、中のエージェントが消える。",
+      "x-en": {
+        "title": "Use AI",
+        "description": "The team uses the shared AI service of the company. The team gets its own place (a Foundry project) where its members can try models and build agents. If you remove it, the place and the agents in it are deleted."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "monthly_limit_usd"
+      ],
+      "properties": {
+        "monthly_limit_usd": {
+          "title": "月の費用の上限（米ドル）",
+          "description": "モデルを使った費用が、この額に達したら、翌月まで、そのチームの呼び出しを止める。アプリとエージェントの合計で数える。Azure の都合で、米ドルで書く。",
+          "x-en": {
+            "title": "Monthly cost limit (US dollars)",
+            "description": "When the cost of model use reaches this amount, calls from the team are blocked until the next month. Apps and agents are counted together. Azure takes the amount in US dollars."
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "callers": {
+          "title": "モデルを呼ぶアプリ",
+          "description": "AI の入口（API Management）から、モデルを呼んでよいアプリ。チームのアプリの登録の名前か、マネージド ID のオブジェクト ID で書く。",
+          "x-en": {
+            "title": "Apps that call models",
+            "description": "Apps allowed to call the models through the AI gateway (API Management). Write the name of an app registration of the team or the object ID of a managed identity."
+          },
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^([a-z][a-z0-9-]{0,18}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          }
+        },
+        "builders": {
+          "title": "コンテナーを置くアプリ",
+          "description": "コンテナーのイメージを置いてよいアプリ。GitHub Actions から使う、チームのアプリの登録の名前を書く。",
+          "x-en": {
+            "title": "Apps that store containers",
+            "description": "Apps allowed to store container images. Write the name of the app registration of the team that GitHub Actions uses."
+          },
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^([a-z][a-z0-9-]{0,18}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          }
+        }
+      }
+    },
+    "data": {
+      "title": "データを使う",
+      "description": "会社で共有するデータの一式（Microsoft Fabric）を、チームで使う。チーム専用のワークスペースができ、メンバーが、その管理者になる。始めた後は、申請ではやめられない（中のデータが消えるため）。",
+      "x-en": {
+        "title": "Use data",
+        "description": "The team uses the shared data service (Microsoft Fabric) of the company. The team gets its own workspace, and its members become the administrators of it. After you start, you cannot stop with a request (the data inside would be deleted)."
+      },
+      "type": "boolean"
     }
   }
 }

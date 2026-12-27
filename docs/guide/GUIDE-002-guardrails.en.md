@@ -3,7 +3,7 @@ id: GUIDE-002
 title: Platform rules (guardrails) and exemptions
 status: approved
 updated: 2026-12-21
-source_hash: "6f3d8aa3cd83"
+source_hash: "214e7e855370"
 ---
 
 # Platform rules (guardrails) and exemptions
@@ -127,7 +127,8 @@ The request becomes a pull request (PR) that changes the definition.
    - Whether the expiry is a date that has passed.
 2. Automated checks verify how it is written, and that the target assignment and policies exist. If a name is wrong, the check fails and shows a list of names you can write.
 3. A platform administrator checks the reason, scope, and expiry date (if you set one), and approves it.
-4. Once approved, it is applied to Azure in a few minutes. Right after it is applied, you are no longer denied.
+4. Once approved, it is applied to Azure in a few minutes. Right after it is applied, you may still
+   be denied for a short time. If so, wait a few minutes and try again.
 
 ### When the expiry date comes
 

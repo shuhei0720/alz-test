@@ -178,6 +178,10 @@ def test_terraform_and_python_resolve_the_same_values(
         key: list(value) if isinstance(value, tuple) else value
         for key, value in naming.AI_NETWORK.items()
     }
+    assert from_terraform["ai_gateway_exemption"] == {
+        key: list(value) if isinstance(value, tuple) else value
+        for key, value in naming.AI_GATEWAY_EXEMPTION.items()
+    }
     assert from_terraform["benchmark_exemptions"] == config.benchmark_exemptions(
         from_python, scratch_repo.config
     )

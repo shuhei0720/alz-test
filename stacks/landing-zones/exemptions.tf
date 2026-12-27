@@ -1,4 +1,4 @@
-# ポリシーの適用除外。定義の exemptions。
+# ポリシーの適用除外。定義の exemptions と、基盤が作るサービスに要るもの（services.tf）。
 #
 # - 期限は任意。書いたものは、期限の日の終わり（協定世界時）まで効き、過ぎたら次の実行で消す。
 #   書いていないものは、定義から外すまで効く
@@ -18,7 +18,7 @@ locals {
 
   # 効いているもの。期限のないものは、遠い先の日付と比べる（いつも効く）。
   active = [
-    for item in try(local.definition.exemptions, []) : item
+    for item in concat(try(local.definition.exemptions, []), local.service_exemptions) : item
     if var.platform_deployed && !try(local.definition.decommissioned, false) && timecmp(plantimestamp(), try("${item.expires}T23:59:59Z", "9999-12-31T23:59:59Z")) < 0
   ]
 

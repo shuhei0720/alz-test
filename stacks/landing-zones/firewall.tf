@@ -7,7 +7,8 @@
 # - GatewaySubnet の経路: ゲートウェイがあるとき、オンプレミスから corp の VNet への通信を、ファイアウォールに通す
 # - ルール: 定義の firewall_rules を、そのリージョンのファイアウォールのポリシーに、払い出しごとのルールのまとまりとして入れる。
 #   送信元（outbound）と宛先（inbound）は、この払い出しの VNet の範囲を入れた IP グループ。
-#   AI ワークロード用の VNet には、エージェントが Entra ID にサインインする通信のルールを足す
+#   AI ワークロード用の VNet には、エージェントが Entra ID にサインインする通信のルールを足す。
+#   AI の一式があれば、社内から AI の入口へ、エージェントから外のツールへのルールも足す（services.tf）
 #
 # 接続用サブスクリプションに作るもの（GatewaySubnet の経路、IP グループ、ルールのまとまり）は、vending の ID の
 # 接続用サブスクリプションのロール（bootstrap の vending_network）で作る。
@@ -29,7 +30,11 @@ locals {
     ] if local.networks[region].ai
   }
   region_rules = {
-    for region in keys(local.firewall_networks) : region => concat(local.firewall_rules, try(local.ai_firewall_rules[region], []))
+    for region in keys(local.firewall_networks) : region => concat(
+      local.firewall_rules,
+      try(local.ai_firewall_rules[region], []),
+      [for rule in local.ai_service_rules : rule if region == local.ai_region],
+    )
   }
   ruled_networks = { for region, network in local.firewall_networks : region => network if length(local.region_rules[region]) > 0 }
 

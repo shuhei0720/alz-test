@@ -15,6 +15,8 @@ uv run alzkit policy exemptions     期限が近いか、過ぎた適用除外�
 uv run alzkit amba cleanup          AMBA のポリシーが作ったアラートを消す（無効のときと削除のとき）
 uv run alzkit vm-monitoring cleanup VM Insights と変更履歴の関連付けを消す（無効のときと削除のとき）
 uv run alzkit leftovers before|after <スタック>  基盤の削除で、Terraform では消えないものを消す
+uv run alzkit capacity wake <払い出し>  適用に要るなら、止まっているデータの容量を動かす
+uv run alzkit capacity sleep <容量>  適用のために動かしたデータの容量を止める
 uv run alzkit detach <対象>         費用のかかる部品を外す前に、使っている側から手放す
 uv run alzkit seed plan             種まきで何が変わるかを表示する（読み取りだけ）
 uv run alzkit seed apply            種まきを実行する
@@ -315,6 +317,30 @@ def _remediate(paths: RepoPaths, *, skip_evaluation: bool) -> int:
     return 1 if failed else 0
 
 
+def _capacity(paths: RepoPaths, args: argparse.Namespace) -> int:
+    """データの容量を、適用の前に動かし、後で止める。"""
+    from alzkit import capacity, plan
+    from alzkit.arm import ArmWriter
+    from alzkit.credential import default_credential
+
+    platform = config.load(paths.config)
+    with ArmWriter(default_credential(platform.tenant_id)) as arm:
+        if args.capacity_command == "sleep":
+            capacity.sleep(arm, args.capacity)
+            print("容量を止めました")
+            return 0
+        definition = config.read_landing_zones(paths.config).get(args.instance, {})
+        woken = capacity.wake(arm, plan.load_changes(args.plan_json), definition)
+    if woken is None:
+        print("適用の後に止める容量は、ありません")
+        return 0
+    print("適用のために、容量を動かしました")
+    if args.github_output:
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+            output.write(f"woken={woken}\n")
+    return 0
+
+
 def _cleanup(paths: RepoPaths, args: argparse.Namespace, module: Any, noun: str) -> int:
     """ポリシーが作ったもののうち、Terraform が持っていないものを消す。
 
@@ -598,6 +624,23 @@ def _parser() -> argparse.ArgumentParser:
         help="消すものがあるかを、GitHub Actions の出力（needed）に書く",
     )
 
+    capacity_parser = commands.add_parser(
+        "capacity", help="データの一式（Microsoft Fabric）の容量を、適用のあいだだけ動かす"
+    )
+    capacity_commands = capacity_parser.add_subparsers(dest="capacity_command", required=True)
+    capacity_wake = capacity_commands.add_parser(
+        "wake", help="適用に要るなら、止まっている容量を動かす"
+    )
+    capacity_wake.add_argument("instance", help="払い出しの名前")
+    capacity_wake.add_argument("--plan-json", type=Path, required=True, help="適用する plan")
+    capacity_wake.add_argument(
+        "--github-output",
+        action="store_true",
+        help="適用の後に止める容量の ID を、GitHub Actions の出力（woken）に書く",
+    )
+    capacity_sleep = capacity_commands.add_parser("sleep", help="適用のために動かした容量を止める")
+    capacity_sleep.add_argument("capacity", help="容量のリソース ID")
+
     leftovers_parser = commands.add_parser(
         "leftovers", help="基盤の削除で、Terraform では消えないものを消す"
     )
@@ -794,6 +837,9 @@ def _main(argv: list[str] | None) -> int:
 
     if args.command == "detach":
         return _detach(paths, args)
+
+    if args.command == "capacity":
+        return _capacity(paths, args)
 
     if args.command == "ci":
         return _ci(paths, args)

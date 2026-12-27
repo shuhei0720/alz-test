@@ -237,6 +237,21 @@ def test_administrator_gets_the_commands_that_prepare_an_existing_subscription(
     assert requests.get(TANAKA, found.id).prepare == ""
 
 
+@pytest.mark.req("FR-VND-14")
+def test_fabric_is_opened_only_for_the_first_data_services(requests: Requests) -> None:
+    """会社で初めてのデータの一式だけは、Fabric の設定が 1 回要る。止まった後も、出しておく。"""
+    row = {"Kind": "data_service", "LandingZone": "sales-portal"}
+    for state in ("checking", "waiting", "apply_failed"):
+        assert "tenantsettings" in requests._preparation(row, state)
+    assert requests._preparation(row, "applying") == ""
+
+    other = {"services": {"data": {"capacity": "F2", "users": [{"team": "recruit"}]}}}
+    requests._landing_zones = lambda: {"sales-portal": other}
+    assert "tenantsettings" in requests._preparation(row, "waiting")
+    requests._landing_zones = lambda: {"recruit-site": other}
+    assert requests._preparation(row, "waiting") == ""
+
+
 # --- ポリシーの適用除外 ---------------------------------------------------------------
 
 

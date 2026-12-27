@@ -38,7 +38,7 @@ import datetime
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from alzkit import exemptions, firewall, naming
+from alzkit import exemptions, firewall, naming, services
 from alzkit.arm import ArmError
 from alzkit.config import Platform
 from alzportal.auth import Principal
@@ -345,7 +345,10 @@ class Ledger:
                 continue
             found = mine.get(owner)
             subscription = subscriptions.get(owner, "")
-            for item in sorted(definition.get("exemptions", []), key=lambda item: item["name"]):
+            # 基盤が作るサービスのためのもの。申請では変えられない。
+            added = services.exemptions(owner, definition)
+            requested = sorted(definition.get("exemptions", []), key=lambda item: item["name"])
+            for item in [*requested, *added]:
                 last = exemptions.expires(item)
                 days = (last - today).days if last else None
                 if definition.get("decommissioned"):
@@ -381,10 +384,11 @@ class Ledger:
                         "expires": item.get("expires", ""),
                         "days_left": days,
                         "status": status,
-                        "origin": "request",
+                        "origin": "design" if item in added else "request",
                         # 変える申請は、その払い出しの、申請できる人だけ。
                         "can_request": bool(
-                            found is not None
+                            item not in added
+                            and found is not None
                             and found.can_request
                             and not definition.get("decommissioned")
                         ),
@@ -525,8 +529,7 @@ class Ledger:
             added = [
                 (rule, [region], False)
                 for region in places
-                if definition["networks"][region].get("ai")
-                for rule in naming.ai_firewall_rules(region)
+                for rule in naming.landing_zone_firewall_rules(definition, region)
             ]
             for rule, where, requestable in [
                 *((rule, places, can_request) for rule in sorted(rules, key=lambda r: r["name"])),

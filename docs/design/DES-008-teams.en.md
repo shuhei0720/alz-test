@@ -3,7 +3,7 @@ id: DES-008
 title: Detailed design (teams and app registrations)
 status: approved
 updated: 2026-12-22
-source_hash: "da06f6410a7e"
+source_hash: "e75269853d94"
 ---
 
 # Detailed design (teams and app registrations)
@@ -42,7 +42,7 @@ The schema is `schemas/team.schema.json`.
 ```yaml
 display_name: 営業ポータルの開発チーム
 description: 営業ポータルを作り、運用する。
-admins:                       # Team administrators (UPNs). 1 to 10 people
+admins:                       # Team administrators (UPNs or object IDs). 1 to 10 people
   - sato@contoso.example
 applications:                 # Optional. Up to 20
   - name: web                 # Unique within the team
@@ -166,7 +166,7 @@ access:
 | What you do | What happens |
 |:--|:--|
 | Change the display name or description of a team | The group description changes. The group name does not change |
-| Change the team administrators | The permission to change members in the portal changes. If a UPN that is not in the tenant is written, the plan fails |
+| Change the team administrators | The permission to change members in the portal changes. If someone who is not in the tenant is written, the plan fails |
 | Change the team name (file name) | It is recreated as a different team. Members and role assignments are not carried over. Deleting the old group needs the permission below |
 | Delete a team | The group is deleted. Members and the role assignments to that group are lost. Remove it from the landing zone definitions first (validation does not pass an `access` that points to a team that does not exist). The permission below is needed |
 | Add or change an app | The app registration is created, or changed to match the definition |
@@ -261,7 +261,7 @@ The reason is in [ADR-0038](../adr/ADR-0038-teams-in-entra.en.md).
 | Teams, team administrators, apps | The definitions (`config/teams/`). What is included in the portal's image |
 | Group | `groups(uniqueName='<root_id>-team-<name>')` |
 | Members | `groups/{id}/members` (display name and sign-in name. Members that are not users (such as nested groups) are shown with their kind, and are not removed from the portal) |
-| Team administrators | `users/{UPN}`. Gets the object ID and compares it with the person who signed in |
+| Team administrators | `users/{UPN or object ID}`. Gets the object ID and compares it with the person who signed in |
 | Client ID of an app | `applications(uniqueName='<root_id>-app-<team>-<app>')` |
 | Vendings that the team has roles on | `team` in `access` of the landing zone definitions (decommissioned ones are not shown) |
 | History of additions and removals | The portal's records (category `team-<name>`; the 20 newest) |
@@ -319,8 +319,13 @@ Like other definitions, team definitions are changed through request → PR → 
 | Create a team | A new file (name, display name, description, team administrators, app registrations) | Anyone who has signed in. The team administrator field starts with the person making the request (by the sign-in name in the tenant; for a person with a personal Microsoft account, it differs from the address they sign in with) |
 | Change a team | `display_name`, `description`, `admins` | The administrators of that team and platform administrators |
 | App registrations | `applications` | Same as above |
+| Use AI | `ai` (the monthly cost limit, the apps that call models, the apps that store images) | Same as above |
+| Use data | `data` | Same as above |
 
 - When started from a team screen, it opens with that team selected. The list of teams has an entry point for creating a team.
+- "Use AI" and "Use data" cannot be chosen, with the reason shown, while the company has no shared services yet. After approval, the vending
+  pipeline applies the landing zone that has the shared services and creates the place of the team ([DES-006](DES-006-vending.en.md), 7.3 and 7.4).
+  The team screen shows where to connect, the name of the place, and whether it is running now.
 - On submission, in addition to the same validation as CI, the following is checked.
   - Whether newly written team administrators are in the tenant (`users/{UPN}`). If not, the plan would fail, so it is refused first.
     If Graph cannot be read, it proceeds without checking (the plan checks it).

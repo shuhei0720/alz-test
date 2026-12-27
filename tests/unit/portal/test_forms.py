@@ -564,3 +564,119 @@ def test_api_returns_the_problems_of_the_checks_in_the_language_of_the_screen(
             "message": "Write the destinations of an application rule as names (fqdns)",
         }
     ]
+
+
+def _shared(forms: Forms, monkeypatch: pytest.MonkeyPatch, *, firewall: bool, exists: bool) -> None:
+    """ファイアウォールの有無と、会社で共有する AI の有無を決める。"""
+    toggles = {**forms._platform.toggles, "firewall": firewall}
+    monkeypatch.setattr(forms, "_platform", replace(forms._platform, toggles=toggles))
+    zone = {"services": {"ai": {"shared": True, "models": [{"name": "gpt-6-luna"}]}}}
+    monkeypatch.setattr(forms, "_landing_zones", lambda: {"ai-shared": zone} if exists else {})
+
+
+@pytest.mark.req("FR-VND-12", "FR-PRT-03")
+def test_shared_ai_is_offered_only_when_it_can_be_used(
+    forms: Forms, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """共有の AI は、届く構成で、まだないときだけ選べて、だめなら理由が出ること。"""
+
+    def reason() -> str | None:
+        ai = forms.schema(KIND["service"])["properties"]["services"]["properties"]["ai"]
+        found: str | None = ai["properties"]["shared"].get("x-unavailable")
+        return found
+
+    def using() -> str | None:
+        found: str | None = forms.schema(KIND["team_ai"])["properties"]["ai"].get("x-unavailable")
+        return found
+
+    _shared(forms, monkeypatch, firewall=False, exists=False)
+    assert "ファイアウォールのない構成" in (reason() or "")
+    assert "まだありません" in (using() or "")
+    assert forms.initial(KIND["team_ai"], {}) == {}
+
+    _shared(forms, monkeypatch, firewall=True, exists=False)
+    assert reason() is None
+
+    _shared(forms, monkeypatch, firewall=True, exists=True)
+    assert "払い出し ai-shared にあります" in (reason() or "")
+    assert using() is None
+    assert forms.initial(KIND["team_ai"], {}) == {"ai": {}}
+
+
+@pytest.mark.req("FR-VND-14", "FR-VND-15", "FR-PRT-03")
+def test_shared_data_is_offered_only_when_it_can_be_used(
+    forms: Forms, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """データの一式は、ファイアウォールがなくても共有でき、まだないときだけ選べること。"""
+
+    def reasons() -> tuple[str | None, str | None]:
+        data = forms.schema(KIND["data_service"])["properties"]["services"]["properties"]
+        assert list(data) == ["data"]
+        using = forms.schema(KIND["team_data"])["properties"]["data"]
+        return data["data"]["properties"]["shared"].get("x-unavailable"), using.get("x-unavailable")
+
+    _shared(forms, monkeypatch, firewall=False, exists=False)
+    new, use = reasons()
+    assert new is None
+    assert "まだありません" in (use or "")
+    assert forms.initial(KIND["team_data"], {}) == {}
+
+    zone = {"services": {"data": {"shared": True, "capacity": "F2"}}}
+    monkeypatch.setattr(forms, "_landing_zones", lambda: {"data-shared": zone})
+    new, use = reasons()
+    assert "払い出し data-shared にあります" in (new or "")
+    assert use is None
+    assert forms.initial(KIND["team_data"], {}) == {"data": True}
+
+
+@pytest.mark.req("FR-VND-14", "FR-PRT-03")
+def test_one_request_changes_one_service_and_keeps_the_other(forms: Forms) -> None:
+    """データの一式の申請が、もうある AI の一式を消さないこと。"""
+    kind = KIND["data_service"]
+    ai = {"models": [{"name": "gpt-6-luna"}], "users": [{"team": "sales-portal"}]}
+    current = {**SALES, "services": {"ai": ai}}
+    assert forms.initial(kind, current)["services"] == {"data": {}}
+
+    data = {"capacity": "F2", "users": [{"team": "sales-portal"}]}
+    value = forms.accepted(kind, {"services": {"data": data}})
+    assert forms.merged(kind, current, value)["services"] == {"ai": ai, "data": data}
+    definition = forms.merged(kind, dict(SALES), value)
+    assert forms.problems(kind, "sales-portal", definition, SALES) == []
+
+
+@pytest.mark.req("FR-VND-11", "FR-PRT-03")
+def test_ai_service_is_asked_with_the_network_it_needs(forms: Forms) -> None:
+    """AI の一式と、それを置く VNet を、1 つの申請で書けること。使うチームは、あるものから選ぶ。"""
+    kind = KIND["service"]
+    form = forms.schema(kind)
+    ai = form["properties"]["services"]["properties"]["ai"]
+    team = ai["properties"]["users"]["items"]["properties"]["team"]
+    assert team["enum"] == sorted(demo.TEAMS)
+    assert "11 万円" in ai["properties"]["gateway"]["x-cost"]
+    assert forms.initial(kind, SALES)["services"] == {"ai": {}}
+
+    value = forms.accepted(
+        kind,
+        {
+            "networks": {**SALES["networks"], "japanwest": {"size": 21, "ai": True}},
+            "services": {
+                "ai": {
+                    "models": [{"name": "gpt-6-luna"}],
+                    "gateway": False,
+                    "users": [{"team": "sales-portal", "monthly_limit_usd": 100}],
+                }
+            },
+        },
+    )
+    # 「作らない」は、書かないのとは違う（書かなければ、作る）。
+    assert value["services"]["ai"]["gateway"] is False
+    definition = forms.merged(kind, dict(SALES), value)
+    assert forms.problems(kind, "sales-portal", definition, SALES) == []
+    labels = [change.label for change in forms.changes(kind, SALES, definition)]
+    assert any("AI の一式" in label for label in labels)
+
+    # VNet がなければ、何が要るかを知らせる。
+    without = forms.merged(kind, dict(SALES), {**value, "networks": SALES["networks"]})
+    [problem] = forms.problems(kind, "sales-portal", without, SALES)
+    assert problem["location"] == "/services/ai"
+    assert "AI ワークロード用の VNet" in problem["message"]

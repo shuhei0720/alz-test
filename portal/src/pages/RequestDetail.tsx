@@ -108,7 +108,16 @@ const TEXT = defineText(
     prepareWhereEnd: "（Azure ポータルの上の「>_」と同じ）に、貼り付けます。",
     prepareAfter:
       "済んでいないまま「承認する」を押すと、済んでいないものを知らせて、承認を断ります。移した直後は、反映に数分かかります。もう済んでいれば、実行しなくて構いません。",
-    prepareCopy: "コマンドを 2 つともコピー",
+    fabricTitle: "承認の前に、Microsoft Fabric の設定を 1 回だけしてください",
+    fabricWhy:
+      "データの一式を、この会社で初めて作ります。基盤がチームの場所（ワークスペース）を作れるように、全体管理者か Fabric 管理者が、1 回だけ許します。次からは要りません。",
+    fabricOpen:
+      "職場のアカウントで Fabric を開き、サインインする（初めて使う会社では、これで使える状態になります）",
+    fabricLink: "Microsoft Fabric を開く",
+    fabricAllow: "基盤（サービス プリンシパル）が、ワークスペースを作れるようにする",
+    fabricAfter:
+      "済んでいないまま承認すると、ワークスペースを作るところで適用が止まります。そのときは、この設定をしてから「失敗したところをやり直す」を押すと、続きから進みます。もう済んでいれば、実行しなくて構いません。",
+    prepareCopy: "コマンドをコピー",
     prepareCopied: "コピーしました",
     prepareCopyFailed: "コピーできませんでした。上のコマンドを選んで、コピーしてください。",
     applyingEntra: "Entra ID に適用しています",
@@ -240,7 +249,16 @@ const TEXT = defineText(
     prepareWhereEnd: " (the same as “>_” at the top of the Azure portal).",
     prepareAfter:
       "If you press “Approve” before this is done, the portal tells you what is missing and refuses. Right after a move, it takes a few minutes to show. If it is already done, you do not need to run them.",
-    prepareCopy: "Copy both commands",
+    fabricTitle: "Set up Microsoft Fabric once before you approve",
+    fabricWhy:
+      "This is the first set of data services in the company. A Global Administrator or a Fabric Administrator allows the platform, only once, to create the places for the teams (workspaces). It is not needed the next time.",
+    fabricOpen:
+      "Open Fabric and sign in with a work account (in a company that uses it for the first time, this makes it ready to use)",
+    fabricLink: "Open Microsoft Fabric",
+    fabricAllow: "Allow the platform (a service principal) to create workspaces",
+    fabricAfter:
+      "If you approve before this is done, applying stops when it creates the workspaces. In that case, do this setup and press “Retry what failed”; it goes on from there. If it is already done, you do not need to run it.",
+    prepareCopy: "Copy the commands",
     prepareCopied: "Copied",
     prepareCopyFailed: "Could not copy. Select the commands above and copy them.",
     applyingEntra: "Applying to Entra ID",
@@ -602,7 +620,7 @@ export function RequestDetail({ session }: { session: Session }) {
               onChanged={changed}
             />
           )}
-          {item.prepare && <Preparation commands={item.prepare} />}
+          {item.prepare && <Preparation kind={item.kind} commands={item.prepare} />}
           {item.locks !== null && (item.state === "checking" || item.state === "waiting") && (
             <Callout tone="danger" title={text.lockTitle(item.locks)}>
               <p>{text.lockBody(item.locks)}</p>
@@ -881,12 +899,14 @@ function Guide({
 
 /** アカウントの作成の申請で、書き分ける状態。差し戻し、取り下げは、ほかの申請と同じ。 */
 /** 払い出しのパイプラインの適用が失敗した申請の、次にすること（基盤管理者に出す）。 */
-/** 既存のサブスクリプションを使う払い出しの、承認の前の準備。コマンドは、サーバーが値を入れて返す。 */
-function Preparation({ commands }: { commands: string }) {
+/** 承認の前の準備（既存のサブスクリプションを使う払い出しと、初めてのデータの一式）。コマンドは、サーバーが値を入れて返す。 */
+function Preparation({ kind, commands }: { kind: string; commands: string }) {
   const text = useText(TEXT);
   const [copied, setCopied] = useState<"" | "yes" | "failed">("");
-  // 1 行目が、管理グループへ移すコマンド。2 行目が、所有者を割り当てるコマンド。
-  const [move, owner] = commands.split("\n");
+  // 1 行が、コマンド 1 つ。
+  const lines = commands.split("\n");
+  const fabric = kind === "data_service";
+  const steps = fabric ? [text.fabricAllow] : [text.prepareMove, text.prepareOwner];
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(commands);
@@ -897,17 +917,23 @@ function Preparation({ commands }: { commands: string }) {
     }
   };
   return (
-    <Callout tone="warn" title={text.prepareTitle}>
-      <p>{text.prepareWhy}</p>
+    <Callout tone="warn" title={fabric ? text.fabricTitle : text.prepareTitle}>
+      <p>{fabric ? text.fabricWhy : text.prepareWhy}</p>
       <ol className="commands" aria-label={text.prepareCommand}>
-        <li className="commands__step">
-          {text.prepareMove}
-          <pre className="command">{move}</pre>
-        </li>
-        <li className="commands__step">
-          {text.prepareOwner}
-          <pre className="command">{owner}</pre>
-        </li>
+        {fabric && (
+          <li className="commands__step">
+            {text.fabricOpen}{" "}
+            <a href="https://app.fabric.microsoft.com" target="_blank" rel="noreferrer">
+              {text.fabricLink}
+            </a>
+          </li>
+        )}
+        {steps.map((step, index) => (
+          <li key={step} className="commands__step">
+            {step}
+            <pre className="command">{lines[index]}</pre>
+          </li>
+        ))}
       </ol>
       <p>
         <button type="button" className="button button--ghost" onClick={copy}>
@@ -923,7 +949,7 @@ function Preparation({ commands }: { commands: string }) {
         </a>
         {text.prepareWhereEnd}
       </p>
-      <p>{text.prepareAfter}</p>
+      <p>{fabric ? text.fabricAfter : text.prepareAfter}</p>
     </Callout>
   );
 }

@@ -288,8 +288,14 @@ resource "azapi_resource" "subnet" {
 
   # 同じ VNet への変更は、同時に 1 つだけ。locks が並べるのは、このスタックの操作だけなので、
   # AVNM の操作（ピアリング、経路）と重なったときは、待ってやり直す。
+  # エージェントのサブネットは、使っていたもの（Foundry など）を消した後も、しばらく「使用中」のまま残る
+  # （legionservicelink）。Azure が外すまで待つ。
   locks = [azapi_resource.network[each.value.region].id]
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy, ["legionservicelink"]) }
+
+  timeouts {
+    delete = "90m"
+  }
 
   # 作ったあとは、利用者が変えてよい（委任、サービスエンドポイントなど）。
   lifecycle {

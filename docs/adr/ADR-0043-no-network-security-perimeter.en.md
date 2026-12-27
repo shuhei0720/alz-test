@@ -3,7 +3,7 @@ id: ADR-0043
 title: Do not put the platform's PaaS inside a Network Security Perimeter
 status: approved
 updated: 2026-12-19
-source_hash: "02acefc57e56"
+source_hash: "3af6eab7125f"
 ---
 
 # ADR-0043: Do not put the platform's PaaS inside a Network Security Perimeter
@@ -37,6 +37,7 @@ but adds nothing to the current protection (it only collects access logs).
 - The mechanism that makes parts not yet built unselectable (`x-planned` in the toggle definitions) is removed, because no item uses it any more
   ([ADR-0035](ADR-0035-toggles-can-be-changed-one-by-one.en.md)). Future parts add their toggle when they are built.
 - Using NSP for PaaS in vended subscriptions is not stopped (users can create it in their own subscription).
+  The AI services created by the platform enclose only one storage account ([ADR-0053](ADR-0053-ai-service.en.md); it is not involved in logging).
 
 ## Reasons
 

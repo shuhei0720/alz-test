@@ -10,6 +10,10 @@ terraform {
       source  = "Microsoft/msgraph"
       version = "~> 0.6"
     }
+    fabric = {
+      source  = "microsoft/fabric"
+      version = "~> 1.16"
+    }
   }
 
   # 置き場所は init のときに渡す（uv run alzkit ci backend landing-zones --instance <名前>）。
@@ -24,5 +28,11 @@ provider "azapi" {
 
 # チームのグループと、チームのアプリのサービスプリンシパルを読むだけ（Microsoft Graph には何も作らない）。
 provider "msgraph" {
+  tenant_id = module.config.tenant_id
+}
+
+# データの一式（services.data）の、Fabric の中のワークスペースと権限を作る。ない払い出しでは、何もしない。
+# 認証は環境変数で渡す（FABRIC_USE_OIDC、FABRIC_CLIENT_ID）。
+provider "fabric" {
   tenant_id = module.config.tenant_id
 }

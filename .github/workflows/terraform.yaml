@@ -90,6 +90,7 @@ jobs:
       amba_cleanup: ${{ steps.amba-cleanup.outputs.needed }}
       vm_monitoring_cleanup: ${{ steps.vm-monitoring-cleanup.outputs.needed }}
       leftovers: ${{ steps.leftovers.outputs.needed }}
+      unread: ${{ steps.data.outputs.unread }}
       governance_client_id: ${{ steps.detach-identities.outputs.governance }}
       vending_client_id: ${{ steps.detach-identities.outputs.vending }}
     steps:
@@ -145,12 +146,26 @@ jobs:
           echo "TF_VAR_platform_deployed=$deployed" >> "$GITHUB_ENV"
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
 
+      # データの一式（Microsoft Fabric）の中は、この ID では読めない。設定だけを読む権限が Fabric になく、
+      # 読めるようにすると、PR のコードから、チームのデータまで読めるため（docs/adr/ADR-0054）。
+      # もうある一式は、実環境を読まず、前の適用の控え（state）と比べる。実環境との違いは、apply のジョブが見る。
+      - name: Data service
+        id: data
+        if: inputs.stack == 'landing-zones'
+        working-directory: stacks/${{ inputs.stack }}
+        run: |
+          if terraform state list 2> /dev/null | grep -q '^module\.data\['; then
+            echo "TF_VAR_fabric_readable=false" >> "$GITHUB_ENV"
+            echo "unread=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # この ID は state を読めるが書けない。ロックは取れないので取らない。
       - name: Plan
         id: plan
         working-directory: stacks/${{ inputs.stack }}
         run: |
           args=(-lock=false -out="$RUNNER_TEMP/tfplan" -detailed-exitcode)
+          if [ "${TF_VAR_fabric_readable:-}" = false ]; then args+=(-refresh=false); fi
           if [ "$MODE" = destroy ]; then args+=(-destroy); fi
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、申請の画面に出す。
@@ -289,12 +304,14 @@ jobs:
     name: Apply
     needs: [plan, detach-policy, detach-landing-zones]
     # 定期実行では、差分がなくても修復のために動かす（空の plan の apply は何もしない）。
+    # データの一式のある払い出しも、plan のジョブでは実環境との違いが分からないので、いつも動かす。
     # detach のジョブは、ふだんは動かない（飛ばされても進む。失敗したら止まる）。
     if: >-
       !cancelled() && !failure() &&
       inputs.mode != 'plan' &&
       (needs.plan.outputs.changes == 'true' || needs.plan.outputs.amba_cleanup == 'true' ||
       needs.plan.outputs.vm_monitoring_cleanup == 'true' || needs.plan.outputs.leftovers == 'true' ||
+      needs.plan.outputs.unread == 'true' ||
       (inputs.remediate && github.event_name == 'schedule'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -445,6 +462,13 @@ jobs:
         if: inputs.stack == 'log-archive' && inputs.mode == 'destroy'
         run: uv run alzkit leftovers before "$STACK" --github-output
 
+      # 平日だけ動かすデータの容量は、止まっていると、チームの追加も、大きさの変更も断る（ADR-0054）。
+      # 要るときだけ、適用の前に動かし、終わったら（失敗しても）止める。
+      - name: Wake the data capacity
+        id: capacity
+        if: inputs.stack == 'landing-zones' && inputs.mode == 'apply'
+        run: uv run alzkit capacity wake "$INSTANCE" --plan-json "$RUNNER_TEMP/tfplan.json" --github-output
+
       - name: Apply
         if: steps.archive.outputs.locked != 'true'
         working-directory: stacks/${{ inputs.stack }}
@@ -460,6 +484,12 @@ jobs:
               --title "${STACK}${INSTANCE:+ ${INSTANCE}} の適用" || true
           fi
           exit "$code"
+
+      - name: Put the data capacity back to sleep
+        if: always() && steps.capacity.outputs.woken != ''
+        env:
+          WOKEN: ${{ steps.capacity.outputs.woken }}
+        run: uv run alzkit capacity sleep "$WOKEN"
 
       # Defender for Cloud が有料のプランの間に自分で作ったものと、払い出しのタグ。スタックを消しても残る。
       - name: Clean up what the destroy leaves behind

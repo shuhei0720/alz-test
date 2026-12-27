@@ -78,7 +78,8 @@ firewall_rules:
   ports:
   - '123'
 toggles:
-  firewall: false
+  firewall: true
+  firewall_sku: Standard
   bastion: false
   expressroute_gateway: false
   vpn_gateway: false

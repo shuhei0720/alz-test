@@ -19,7 +19,7 @@
 | ADR-0009 | [ポータルは申請を PR にし、Azure を直接変更しない](adr/ADR-0009-portal-requests-become-pull-requests.md) | 承認済み | 2026-12-18 |
 | ADR-0010 | [認証はマネージド ID と OIDC で行い、シークレットを持たない](adr/ADR-0010-no-secrets.md) | 承認済み | 2026-12-17 |
 | ADR-0011 | [エージェントが読める範囲を、Azure の権限とポータルの絞り込みで強制する](adr/ADR-0011-agent-read-scope.md) | 承認済み | 2026-12-19 |
-| ADR-0012 | [AI ワークロードは既存の管理グループ階層に載せる](adr/ADR-0012-ai-workloads.md) | 承認済み | 2026-12-20 |
+| ADR-0012 | [AI ワークロードは既存の管理グループ階層に載せる](adr/ADR-0012-ai-workloads.md) | 承認済み | 2026-12-27 |
 | ADR-0013 | [文書はリポジトリで管理し、ポータルで見せる](adr/ADR-0013-documentation.md) | 承認済み | 2026-12-22 |
 | ADR-0014 | [常設部分を基盤の外に置き、基盤は作って消せるようにする](adr/ADR-0014-control-plane-outside-landing-zone.md) | 承認済み | 2026-12-17 |
 | ADR-0015 | [基盤の費用を、利用者の費用に比例して配賦する](adr/ADR-0015-platform-cost-allocation.md) | 承認済み | 2026-12-18 |
@@ -52,7 +52,7 @@
 | ADR-0042 | [監査のログの不変の書き出し先は、基盤を削除しても残すスタックが持つ。保持の設定のロックは、書き出しを有効にしたときだけ](adr/ADR-0042-log-archive.md) | 承認済み | 2026-12-24 |
 | ADR-0043 | [基盤の PaaS は、Network Security Perimeter で囲まない](adr/ADR-0043-no-network-security-perimeter.md) | 承認済み | 2026-12-19 |
 | ADR-0044 | [AMBA のアラートは、ライブラリのポリシーで作り、通知の宛先と片付けは Terraform が持つ](adr/ADR-0044-amba.md) | 承認済み | 2026-12-21 |
-| ADR-0045 | [AI ワークロード用の VNet は、DNS を Azure の既定に残し、ゾーンとルールセットに直接リンクする](adr/ADR-0045-ai-workload-network.md) | 承認済み | 2026-12-20 |
+| ADR-0045 | [AI ワークロード用の VNet は、DNS を Azure の既定に残し、ゾーンとルールセットに直接リンクする](adr/ADR-0045-ai-workload-network.md) | 承認済み | 2026-12-27 |
 | ADR-0046 | [サブネットの範囲を IPAM に選ばせ、払い出した VNet を申請で広げられるようにする](adr/ADR-0046-vnet-growth.md) | 承認済み | 2026-12-21 |
 | ADR-0047 | [費用のかかる部品を外す前に、使っている側から手放す](adr/ADR-0047-detach-before-removal.md) | 承認済み | 2026-12-20 |
 | ADR-0048 | [文書とポータルを、日本語と英語の 2 つの言語で提供する](adr/ADR-0048-bilingual-documents-and-portal.md) | 承認済み | 2026-12-20 |
@@ -60,21 +60,23 @@
 | ADR-0050 | [初期設定は、README のボタンが置く使い捨てのアプリで行う](adr/ADR-0050-setup-from-a-button.md) | 廃止 | 2026-12-24 |
 | ADR-0051 | [初期設定は、公開の紹介ページから始め、利用者のリポジトリの GitHub Actions で行う](adr/ADR-0051-setup-from-the-introduction-page.md) | 承認済み | 2026-12-24 |
 | ADR-0052 | [ひな形の直しは、使い捨ての GitHub App でブランチにし、本人がプル リクエストで入れる](adr/ADR-0052-template-updates-with-a-throwaway-app.md) | 承認済み | 2026-12-24 |
+| ADR-0053 | [AI の一式を、払い出しの定義から作る。会社で 1 つを共有し、要るところには専用に置く](adr/ADR-0053-ai-service.md) | 承認済み | 2026-12-27 |
+| ADR-0054 | [データの一式を、Microsoft Fabric で作る。会社で 1 つの容量を共有し、チームごとに場所を分ける](adr/ADR-0054-data-service.md) | 承認済み | 2026-12-27 |
 | DES-001 | [基本設計書（全体方式）](design/DES-001-architecture.md) | 承認済み | 2026-12-23 |
 | DES-002 | [詳細設計書（常設部分の土台）](design/DES-002-control-plane.md) | 承認済み | 2026-12-23 |
 | DES-003 | [詳細設計書（管理グループとポリシー）](design/DES-003-governance.md) | 承認済み | 2026-12-23 |
 | DES-004 | [詳細設計書（ログ基盤、通知、予算）](design/DES-004-management.md) | 承認済み | 2026-12-24 |
 | DES-005 | [詳細設計書（ネットワーク）](design/DES-005-network.md) | 承認済み | 2026-12-24 |
-| DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-22 |
+| DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-27 |
 | DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-24 |
 | DES-008 | [詳細設計書（チームとアプリの登録）](design/DES-008-teams.md) | 承認済み | 2026-12-22 |
-| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-24 |
+| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-27 |
 | GUIDE-002 | [基盤の決まり（ガードレール）と適用除外](guide/GUIDE-002-guardrails.md) | 承認済み | 2026-12-21 |
 | LRN-001 | [全体像と思想](learn/LRN-001-overview.md) | 承認済み | 2026-12-21 |
 | LRN-002 | [管理グループとポリシー](learn/LRN-002-management-groups-and-policy.md) | 承認済み | 2026-12-22 |
 | LRN-003 | [ログとセキュリティ](learn/LRN-003-logs-and-security.md) | 承認済み | 2026-12-22 |
-| LRN-004 | [ネットワーク](learn/LRN-004-network.md) | 承認済み | 2026-12-22 |
-| LRN-005 | [払い出しとチーム](learn/LRN-005-vending-and-teams.md) | 承認済み | 2026-12-22 |
+| LRN-004 | [ネットワーク](learn/LRN-004-network.md) | 承認済み | 2026-12-27 |
+| LRN-005 | [払い出しとチーム](learn/LRN-005-vending-and-teams.md) | 承認済み | 2026-12-27 |
 | LRN-006 | [パイプラインと ID](learn/LRN-006-pipelines-and-identities.md) | 承認済み | 2026-12-24 |
 | LRN-007 | [コードの歩き方](learn/LRN-007-code-walkthrough.md) | 承認済み | 2026-12-22 |
 | LRN-008 | [運用](learn/LRN-008-operations.md) | 承認済み | 2026-12-24 |
@@ -84,7 +86,7 @@
 | OPS-003 | [運用設計](operations/OPS-003-operations.md) | 承認済み | 2026-12-23 |
 | OPS-004 | [払い出しの手順](operations/OPS-004-vending.md) | 承認済み | 2026-12-24 |
 | OPS-005 | [通しの確認（模擬利用者とサンプルアプリ）](operations/OPS-005-end-to-end-check.md) | 承認済み | 2026-12-20 |
-| REQ-001 | [要件定義書](requirements/REQ-001-requirements.md) | 承認済み | 2026-12-24 |
+| REQ-001 | [要件定義書](requirements/REQ-001-requirements.md) | 承認済み | 2026-12-27 |
 <!-- generated:index:end -->
 
 ## 文書の種類と置き場所

@@ -13,7 +13,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from alzkit import config, dns, exemptions, firewall, library, naming, schema
+from alzkit import config, dns, exemptions, firewall, library, naming, schema, services
 from alzkit.paths import RepoPaths
 from alzkit.problems import Problem, has_errors
 
@@ -141,7 +141,8 @@ def validate_config(paths: RepoPaths, *, strict: bool = False) -> list[Problem]:
     problems += _check_hierarchy(paths, platform)
     teams, team_problems = _check_teams(paths)
     problems += team_problems
-    problems += _check_landing_zones(paths, platform, teams)
+    toggles = config.effective_toggles(profiles[settings["profile"]], settings)
+    problems += _check_landing_zones(paths, platform, teams, firewall_on=toggles["firewall"])
     problems += _check_private_dns(paths, platform, settings_source)
     return problems
 
@@ -677,11 +678,16 @@ def _grantee(item: Mapping[str, Any]) -> tuple[str, str]:
 
 
 def _check_landing_zones(
-    paths: RepoPaths, platform: Mapping[str, Any], teams: Mapping[str, set[str]]
+    paths: RepoPaths,
+    platform: Mapping[str, Any],
+    teams: Mapping[str, set[str]],
+    *,
+    firewall_on: bool,
 ) -> list[Problem]:
     """払い出しの定義（config/landing-zones/<名前>.yaml）。
 
     `teams` は、定義のあるチーム（名前から、そのチームのアプリの名前）。
+    `firewall_on` は、基盤にファイアウォールがあるか。
     """
     problems: list[Problem] = []
     parents = _group_parents(paths)
@@ -690,6 +696,7 @@ def _check_landing_zones(
     # ファイアウォールのルールを書いた払い出し。ポリシー 1 つに置ける数を、最後に確かめる。
     ruled: dict[str, Mapping[str, Any]] = {}
     sources: dict[str, str] = {}
+    checked: dict[str, Mapping[str, Any]] = {}
 
     for path in sorted((paths.config / "landing-zones").glob("*")):
         source = paths.relative(path)
@@ -756,6 +763,8 @@ def _check_landing_zones(
         problems += _check_defender_plans(definition.get("defender_plans", []), source, "")
         problems += _check_exemptions(definition, source, parents)
         problems += _check_purchases(definition, source, platform)
+        problems += services.check(path.stem, definition, teams, source)
+        checked[path.stem] = definition
 
         grants = Counter((_grantee(item), item["role"]) for item in definition["access"])
         for ((principal, english), role), count in grants.items():
@@ -836,7 +845,11 @@ def _check_landing_zones(
         ai = [region for region, network in networks.items() if network.get("ai")]
         if ai:
             # AI 用のルールは、払い出しのルールと同じまとまりに入る（名前が重なってはいけない）。
-            fixed = {rule["name"] for rule in naming.AI_NETWORK["firewall_rules"]}
+            fixed = {
+                rule["name"]
+                for region in ai
+                for rule in naming.landing_zone_firewall_rules(definition, region)
+            }
             problems += [
                 Problem(
                     source,
@@ -897,6 +910,10 @@ def _check_landing_zones(
                     )
                 )
     problems += firewall.check_rule_collection_limit(ruled, sources)
+    found_teams = config.read_teams(paths.config)
+    problems += services.check_shared(
+        checked, {name: found_teams[name] for name in teams}, firewall=firewall_on
+    )
     return problems
 
 

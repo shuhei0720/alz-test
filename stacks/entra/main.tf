@@ -83,16 +83,18 @@ data "azapi_resource" "portal_identity" {
   response_export_values = ["properties.principalId"]
 }
 
-# チームの管理者のうち、テナントにいる人（UPN）。いない人がいれば、plan が失敗する（下の precondition）。
+# チームの管理者（UPN か、オブジェクト ID）のうち、テナントにいる人。いない人がいれば、plan が失敗する（下の precondition）。
 data "msgraph_resource" "admins" {
   for_each = local.teams
 
   url = "users"
   query_parameters = {
-    "$filter" = ["userPrincipalName in (${join(", ", [for upn in each.value.admins : "'${upn}'"])})"]
-    "$select" = ["userPrincipalName"]
+    "$filter" = [join(" or ", [
+      for admin in each.value.admins : "${strcontains(admin, "@") ? "userPrincipalName" : "id"} eq '${admin}'"
+    ])]
+    "$select" = ["id,userPrincipalName"]
   }
-  response_export_values = { upns = "value[].userPrincipalName" }
+  response_export_values = { names = "value[].[id, userPrincipalName][]" }
 }
 
 # --- チーム -------------------------------------------------------------------
@@ -127,12 +129,12 @@ resource "msgraph_resource" "team" {
 
     precondition {
       condition = length(setsubtract(
-        [for upn in each.value.admins : lower(upn)],
-        [for upn in try(data.msgraph_resource.admins[each.key].output.upns, []) : lower(upn)],
+        [for admin in each.value.admins : lower(admin)],
+        [for name in try(data.msgraph_resource.admins[each.key].output.names, []) : lower(name)],
       )) == 0
       error_message = "チーム ${each.key} の管理者に、テナントにいない人がいます: ${join(", ", setsubtract(
-        [for upn in each.value.admins : lower(upn)],
-        [for upn in try(data.msgraph_resource.admins[each.key].output.upns, []) : lower(upn)],
+        [for admin in each.value.admins : lower(admin)],
+        [for name in try(data.msgraph_resource.admins[each.key].output.names, []) : lower(name)],
       ))}"
     }
   }
