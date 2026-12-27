@@ -239,6 +239,92 @@ def test_removes_only_the_network_policies_of_the_landing_zone() -> None:
     assert waits == [databricks.POLL] * 2
 
 
+@pytest.mark.req("FR-VND-16")
+def test_the_group_of_a_deleted_team_gives_way_to_the_new_one(
+    scratch_repo: RepoPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """同じ名前で作り直したチームが、会社のアカウントに残った前のグループに、ぶつからない。"""
+    root = config.load(scratch_repo.config).root_id
+    accounts = {
+        f"{root}-team-again": [{"id": "1", "externalId": "gone"}, {"id": "2", "externalId": "new"}],
+        f"{root}-team-same": [{"id": "3", "externalId": "same"}],
+        # だれかが Databricks の中で作った、同じ名前のグループ。
+        f"{root}-team-byhand": [{"id": "4"}],
+        f"{root}-team-first": [],
+        # Databricks を使わないチームは、見ない。
+        f"{root}-team-other": [{"id": "5", "externalId": "gone"}],
+    }
+    deleted: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "accounts.azuredatabricks.net"
+        assert request.url.path.startswith(f"/api/2.0/accounts/{ACCOUNT}/scim/v2/Groups")
+        if request.method == "DELETE":
+            deleted.append(request.url.path.rsplit("/", 1)[1])
+            return httpx.Response(204)
+        found = re.fullmatch(r'displayName eq "(.+)"', request.url.params["filter"])
+        assert found is not None
+        groups = [group | {"displayName": found[1]} for group in accounts[found[1]]]
+        return httpx.Response(200, json={"Resources": groups} if groups else {})
+
+    class Graph:
+        def __init__(self, credential: Credential) -> None: ...
+
+        def __enter__(self) -> Graph:
+            return self
+
+        def __exit__(self, *exc: object) -> None: ...
+
+        def get_or_none(self, path: str, **params: str) -> dict[str, str] | None:
+            object_id = path.removeprefix("groups/")
+            return None if object_id == "gone" else {"id": object_id}
+
+    remove = databricks.remove_gone_groups
+    monkeypatch.setattr(
+        databricks,
+        "remove_gone_groups",
+        lambda *args: remove(*args, transport=httpx.MockTransport(answer)),
+    )
+    monkeypatch.setattr("alzkit.credential.default_credential", lambda tenant: Credential())
+    monkeypatch.setattr("alzkit.graph.GraphClient", Graph)
+    monkeypatch.setattr(config, "read_landing_zones", lambda _: {"shop": WANTED})
+    monkeypatch.setattr(
+        config,
+        "read_teams",
+        lambda _: (
+            {team: {"databricks": True} for team in ("again", "same", "byhand", "first")}
+            | {"other": {}}
+        ),
+    )
+    command = ["databricks", "remove-gone-groups", "shop", "--account", ACCOUNT]
+
+    assert main(["--root", str(scratch_repo.root), *command]) == 0
+
+    assert deleted == ["1"]
+    assert f"{root}-team-again" in capsys.readouterr().out
+
+
+def test_a_group_that_someone_else_removed_is_fine_and_a_refusal_is_not() -> None:
+    def company(status: int) -> httpx.MockTransport:
+        group = {"id": "1", "displayName": "alz-team-a", "externalId": "gone"}
+        return httpx.MockTransport(
+            lambda request: (
+                httpx.Response(status, json={})
+                if request.method == "DELETE"
+                else httpx.Response(200, json={"Resources": [group]})
+            )
+        )
+
+    def remove(status: int) -> list[str]:
+        return databricks.remove_gone_groups(
+            Credential(), ACCOUNT, ["alz-team-a"], lambda _: False, transport=company(status)
+        )
+
+    assert remove(404) == ["alz-team-a"]
+    with pytest.raises(httpx.HTTPStatusError):
+        remove(403)
+
+
 def test_nothing_is_removed_before_the_pipeline_becomes_an_administrator() -> None:
     """会社で初めての設定の前に取り消しても、削除が失敗しない。"""
     transport = httpx.MockTransport(lambda _: httpx.Response(403, json={}))

@@ -3,7 +3,7 @@ id: ADR-0055
 title: Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone
 status: approved
 updated: 2026-12-27
-source_hash: "cc8b07bf6c34"
+source_hash: "88cc0034d01f"
 ---
 
 # ADR-0055: Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone
@@ -99,6 +99,13 @@ it in a request.
   administrator, a setting that allows its connections is also needed.
 - The network rules cannot be deleted until about 2 minutes after the workspace is deleted. Terraform leaves them, and the
   pipeline deletes them at the end of a removal (`alzkit databricks remove-policies`).
+- Deleted things stay in the account of the company. Creating them again under the same name must not collide with them.
+  - The group of a team stays after it is deleted from Entra ID. The account cannot hold two groups with the same name, so
+    before the apply, the pipeline removes the groups that are no longer in Entra ID
+    (`alzkit databricks remove-gone-groups`). An apply that failed in the real environment on 2026-12-28 showed this.
+  - The catalog that is created automatically with a workspace stays after the workspace is deleted. The deletion asks for
+    the catalog to be deleted too. In case it still stays, the name of the workspace has a number that changes with every
+    creation (the catalog gets the same name).
 - The vending identity becomes an administrator of the whole Databricks account of the company. Only the apply jobs of `main`
   can use it ([ADR-0034](ADR-0034-apply-identities-trust-only-main.en.md)).
 
