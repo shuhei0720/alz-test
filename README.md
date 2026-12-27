@@ -43,7 +43,7 @@ The details are in the [initial setup procedure](docs/operations/OPS-001-initial
 
 ## Highlights
 
-- **Terraform with Microsoft providers only**: `azapi`, `alz`, `msgraph` and `fabric`. No third-party modules.
+- **Terraform with official providers only**: `azapi`, `alz`, `msgraph` and `fabric` from Microsoft, and `databricks` from Databricks. No third-party modules.
 - **Two profiles**: `free` leaves out the costly parts but keeps every no-cost setting (policy
   enforcement included) the same as `production`. Each part can also be switched on its own.
 - **Canary first**: changes to the management group hierarchy and to policies are applied to a canary

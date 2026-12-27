@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 
 from alzkit import config
 from tests.e2e.conftest import REPO
@@ -2064,6 +2064,93 @@ def test_shared_data_services_are_requested_and_a_team_starts_to_use_them(
     expect(data).to_contain_text("(sales-portal)")
     expect(data).to_contain_text("F2")
     expect(data).to_contain_text("平日の 9 時から 18 時まで")
+
+
+@pytest.mark.req("FR-VND-16", "FR-VND-17", "FR-PRT-03")
+def test_shared_databricks_is_requested_with_its_first_setup_and_a_team_starts_to_use_it(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """Databricks の一式を作り、最初の設定の手順を見て、チームが自分の場所を見るまで。"""
+    platform_state("deployed")
+    sign_in("sato")
+    main = page.get_by_role("main")
+    page.goto("/teams/sales-portal")
+    databricks = page.get_by_role("region", name="Databricks", exact=True)
+    expect(databricks).to_contain_text("まだ使っていません")
+    page.get_by_role("link", name="「Databricks を使う」").click()
+    expect(page.get_by_role("checkbox", name="Databricks を使う")).to_be_disabled()
+    expect(page.get_by_text("会社で共有する Databricks が、まだありません。")).to_be_visible()
+
+    page.goto("/requests/new/databricks_service?landing_zone=sales-portal")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Databricks の一式")
+    services = page.get_by_role("group", name="Databricks の一式", exact=True)
+    services.get_by_label("会社で共有する").check()
+    services.get_by_label("SQL の計算の大きさ").select_option("2X-Small")
+    page.get_by_label("申請の理由").fill(REASON)
+    page.get_by_role("button", name="申請を出す").click()
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    # 最初の設定は、基盤管理者がする。申請した人には、出さない。
+    soon = main.get_by_text("会社で初めての Databricks です。")
+    expect(soon).to_have_count(0)
+
+    sign_in("tanaka")
+    page.reload()
+    expect(soon).to_be_visible()
+
+    # 適用が、人の設定を待っている。
+    def held(route: Route) -> None:
+        answer = route.fetch()
+        found = answer.json()
+        found |= {
+            "state": "applying",
+            "stuck": "databricks",
+            "databricks": {
+                "url": "https://adb-1234567890123456.7.azuredatabricks.net",
+                "name": "id-alz-cicd-vending",
+                "application_id": "d0000000-0000-4000-8000-000000000001",
+            },
+        }
+        route.fulfill(response=answer, json=found)
+
+    number = page.url.rsplit("/", 1)[1]
+    page.route(f"**/api/requests/{number}", held)
+    page.reload()
+    expect(main.get_by_text("Databricks の最初の設定を、いましてください")).to_be_visible()
+    steps = main.locator("ol.commands > li")
+    expect(steps).to_have_count(3)
+    expect(steps.nth(0).get_by_role("link")).to_have_attribute(
+        "href", "https://adb-1234567890123456.7.azuredatabricks.net"
+    )
+    expect(steps.nth(1).get_by_role("link")).to_have_attribute(
+        "href", "https://accounts.azuredatabricks.net"
+    )
+    expect(steps.nth(1)).to_contain_text("d0000000-0000-4000-8000-000000000001")
+    expect(steps.nth(2)).to_contain_text("id-alz-cicd-vending を選び")
+    page.unroute(f"**/api/requests/{number}")
+    page.reload()
+    _approve_vending(page)
+
+    # チームが、使い始める。
+    sign_in("sato")
+    page.goto("/requests/new/team_databricks?team=sales-portal")
+    page.get_by_role("checkbox", name="Databricks を使う").check()
+    page.get_by_label("申請の理由").fill(REASON)
+    page.get_by_role("button", name="申請を出す").click()
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    sign_in("tanaka")
+    page.reload()
+    _approve_vending(page)
+
+    sign_in("sato")
+    page.goto("/teams/sales-portal")
+    expect(databricks).to_contain_text("sales_portal")
+    expect(databricks.get_by_role("link", name="ワークスペースを開く")).to_have_attribute(
+        "href", "https://adb-1234567890123456.7.azuredatabricks.net"
+    )
 
 
 def _approve_vending(page: Page) -> None:

@@ -3,7 +3,7 @@ id: OPS-004
 title: Vending procedures
 status: approved
 updated: 2026-12-24
-source_hash: "4a9663efa66a"
+source_hash: "70543924d963"
 ---
 
 # Vending procedures
@@ -29,6 +29,7 @@ Normally, users request in the portal and platform administrators approve in the
 | Approval shows "Could not merge the PR" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
 | A vending request that uses an existing subscription | Before approval, run the two commands shown under "Prepare the subscription before you approve" on the request page in Azure Cloud Shell (the values are filled in; they are the same as steps 1 and 2 of "Vend (use an existing subscription)" below). If they are not done, the portal refuses the approval and tells what is not done (the management group, or the owner assignment). Do them, then press "Approve" again |
 | The first request for "Data services" in the company | Before approval, do what "Set up Microsoft Fabric once before you approve" on the request page says. A Global Administrator or a Fabric Administrator with a work account opens Fabric once, and runs the command shown there in Azure Cloud Shell. A personal Microsoft account cannot do it. If you approve before this is done, applying stops when it creates the workspaces. Do the setup, then press "Retry what failed" |
+| The first request for "Databricks service" in the company | Approve when a Global Administrator of Entra ID can work on it right away with a work account (a personal Microsoft account cannot open the Databricks account console). About 10 minutes after the approval, the request page shows "Do the first setup of Databricks now" and the steps with the values filled in. It takes about 5 minutes, and applying goes on by itself afterwards. After an hour, applying stops for now. Do the setup, then press "Retry what failed" |
 | A request for the AI services shared by the company | It can be created only in a configuration with a firewall. The fixed cost is about 160,000 yen a month (113,000 for the AI gateway, 9,000 for the registry, 37,000 for the core), so check with the requester whether some parts can be left out. It takes one to two hours until it can be used |
 
 Do not merge or close request PRs directly in GitHub. If you merge one, the portal's records do not show who approved it.

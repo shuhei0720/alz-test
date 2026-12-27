@@ -48,11 +48,12 @@ locals {
   # 使う人。チームは、チームのグループに、アプリ（<チーム>/<アプリ>）は、そのサービスプリンシパルに割り当てる。
   # キーは、割り当てる相手とロールから決める。
   access_items = try(local.definition.access, [])
-  # サービスを使うチームとアプリ（services.tf、data-service.tf）も、同じように読む。
+  # サービスを使うチームとアプリ（services.tf、data-service.tf、databricks.tf）も、同じように読む。
   access_teams = toset(concat(
     [for item in local.access_items : item.team if can(item.team)],
     keys(local.ai_users),
     local.data_users,
+    local.databricks_users,
   ))
   access_applications = toset(concat(
     [for item in local.access_items : item.application if !can(item.team) && can(item.application)],

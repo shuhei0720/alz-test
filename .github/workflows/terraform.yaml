@@ -146,26 +146,35 @@ jobs:
           echo "TF_VAR_platform_deployed=$deployed" >> "$GITHUB_ENV"
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
 
-      # データの一式（Microsoft Fabric）の中は、この ID では読めない。設定だけを読む権限が Fabric になく、
-      # 読めるようにすると、PR のコードから、チームのデータまで読めるため（docs/adr/ADR-0054）。
+      # データの一式（Microsoft Fabric）と Databricks の一式の中は、この ID では読めない。設定だけを読む権限が
+      # どちらにもなく、読めるようにすると、PR のコードから、チームのデータまで読めるため（docs/adr/ADR-0054、ADR-0055）。
       # もうある一式は、実環境を読まず、前の適用の控え（state）と比べる。実環境との違いは、apply のジョブが見る。
       - name: Data service
         id: data
         if: inputs.stack == 'landing-zones'
         working-directory: stacks/${{ inputs.stack }}
         run: |
-          if terraform state list 2> /dev/null | grep -q '^module\.data\['; then
+          list="$(terraform state list 2> /dev/null || true)"
+          if grep -q '^module\.data\[' <<< "$list"; then
             echo "TF_VAR_fabric_readable=false" >> "$GITHUB_ENV"
             echo "unread=true" >> "$GITHUB_OUTPUT"
+          fi
+          # Databricks は、一式を作る前でも読めない。
+          echo "TF_VAR_databricks_readable=false" >> "$GITHUB_ENV"
+          if grep -q '^module\.databricks\[' <<< "$list"; then
+            echo "unread=true" >> "$GITHUB_OUTPUT"
+            terraform state pull | uv run alzkit databricks account "$INSTANCE" >> "$GITHUB_ENV"
           fi
 
       # この ID は state を読めるが書けない。ロックは取れないので取らない。
       - name: Plan
         id: plan
         working-directory: stacks/${{ inputs.stack }}
+        env:
+          UNREAD: ${{ steps.data.outputs.unread }}
         run: |
           args=(-lock=false -out="$RUNNER_TEMP/tfplan" -detailed-exitcode)
-          if [ "${TF_VAR_fabric_readable:-}" = false ]; then args+=(-refresh=false); fi
+          if [ "$UNREAD" = true ]; then args+=(-refresh=false); fi
           if [ "$MODE" = destroy ]; then args+=(-destroy); fi
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、申請の画面に出す。
@@ -389,6 +398,38 @@ jobs:
             uv run alzkit ci new-subscription "$INSTANCE" --wait
           fi
 
+      # Databricks の一式。会社の Databricks のアカウントの管理者を決められるのは人だけなので、会社で初めて使うときは、
+      # ワークスペースまでを先に作り、人が画面で決めるのを待つ（最長 1 時間。docs/adr/ADR-0055-databricks-service.md）。
+      # 2 回目からは、確かめるだけで進む。一式がない払い出しでは、何もしない。
+      # ポータルは、このステップが動いているあいだ、申請の画面に手順を出す。名前を変えない。
+      - name: Set up Databricks first
+        if: inputs.stack == 'landing-zones'
+        working-directory: stacks/${{ inputs.stack }}
+        run: |
+          databricks() { terraform state pull | uv run alzkit databricks "$1" "$INSTANCE"; }
+          first() {
+            set +e
+            terraform apply -auto-approve -lock-timeout=30m -target="module.databricks[0].$1" 2> "$RUNNER_TEMP/create.err"
+            code=$?
+            set -e
+            cat "$RUNNER_TEMP/create.err" >&2
+            if [ "$code" != 0 ]; then
+              uv run alzkit ci annotate-terraform "$RUNNER_TEMP/create.err" \
+                --title "${STACK} ${INSTANCE} の Databricks の準備" || true
+              exit "$code"
+            fi
+          }
+          # none（一式がない）、first（通信の決まりを、まだ付けていない）、ready（付けてある）
+          step=$(databricks step)
+          if [ "$step" = none ]; then exit 0; fi
+          if [ "$MODE" = destroy ]; then databricks account >> "$GITHUB_ENV"; exit 0; fi
+          if [ "$step" = first ]; then first azapi_resource.workspace; fi
+          account=$(databricks wait-account)
+          echo "$account" >> "$GITHUB_ENV"
+          export "${account?}"
+          if [ "$step" = first ]; then first databricks_workspace_network_option.this; fi
+          databricks wait-workspace
+
       # plan のジョブの後に実環境が変わっているかもしれない。ここで作り直した plan を検査し、それを適用する。
       - name: Plan
         working-directory: stacks/${{ inputs.stack }}
@@ -491,10 +532,15 @@ jobs:
           WOKEN: ${{ steps.capacity.outputs.woken }}
         run: uv run alzkit capacity sleep "$WOKEN"
 
-      # Defender for Cloud が有料のプランの間に自分で作ったものと、払い出しのタグ。スタックを消しても残る。
+      # Defender for Cloud が有料のプランの間に自分で作ったもの、払い出しのタグ、Databricks のアカウントにある
+      # 通信の決まり。スタックを消しても残る。
       - name: Clean up what the destroy leaves behind
         if: inputs.mode == 'destroy'
-        run: uv run alzkit leftovers after "$STACK" --instance "$INSTANCE"
+        run: |
+          uv run alzkit leftovers after "$STACK" --instance "$INSTANCE"
+          if [ -n "${TF_VAR_databricks_account_id:-}" ]; then
+            uv run alzkit databricks remove-policies "$INSTANCE" --account "$TF_VAR_databricks_account_id"
+          fi
 
       # 割り当てより前からあるリソース（サブスクリプションそのものを含む）を、修復タスクで直す。
       - name: Remediate

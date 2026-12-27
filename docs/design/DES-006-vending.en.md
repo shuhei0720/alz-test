@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-27
-source_hash: "032bfceda820"
+source_hash: "9bcd473befda"
 ---
 
 # Detailed design (vending)
@@ -578,6 +578,44 @@ services:
 - A request can neither remove the set, switch it between shared and dedicated, nor stop a team from using it, because the data inside would
   be lost.
 
+### 7.5 Databricks (FR-VND-16, FR-VND-17)
+
+When `services.databricks` is written, the platform creates a ready-to-use set for Databricks
+([ADR-0055](../adr/ADR-0055-databricks-service.en.md)). The resource group is `rg-<name>-databricks` and the implementation is
+`modules/databricks-service`. It needs no VNet, so it can go into both `corp` and `online`.
+
+```yaml
+services:
+  databricks:
+    shared: true # Shared by the company (only one). Dedicated to this landing zone when omitted
+    sql_size: 2X-Small # Size of the SQL compute of each team, from 2X-Small to Large
+    hosts: [pypi.org, files.pythonhosted.org] # Optional. External hosts the compute may connect to
+    client_ranges: [203.0.113.0/24] # Optional. Addresses of the company's internet exit, for tools on users' computers
+```
+
+| Created | Contents |
+|:--|:--|
+| Workspace | Serverless. Neither virtual machines nor a VNet are created in the subscription |
+| Storage | One container for each team. Access with keys is turned off, the data is encrypted with the company's own key, and a network security perimeter closes it |
+| Catalog of the team | The place for data. `<team>` in the shared set, `<landing zone>_<team>` in a dedicated one (`-` becomes `_`). Only the group of the team can use it |
+| SQL compute of the team | Named after the team. One cluster only; it stops after 5 minutes without use |
+| Network rules | From the compute to the outside, only `hosts`. From tools on users' computers, only `client_ranges`. The screens open from anywhere (sign-in is needed) |
+
+- The teams that use it are written as `databricks: true` in the team definition for the shared set, and in `services.databricks.users` for a
+  dedicated set.
+- The settings inside are created by the `databricks` provider with the vending identity. This identity becomes an administrator of the
+  Databricks account of the company.
+- The first time in the company, a person makes it an administrator. In the step "Set up Databricks first", the vending pipeline creates the
+  workspace and waits up to an hour for that work (`src/alzkit/databricks.py`). When this step has been running for more than 3 minutes, the
+  portal shows the steps with the values filled in on the request page (only to platform administrators). If it is not done in time, applying
+  stops with the reason, and "Retry what failed" goes on from there.
+- The identity used for the plan of a pull request cannot read inside Databricks. For landing zones that already have the set, the plan
+  compares the state with the definition. Differences from the real resources are checked before applying and by the daily run.
+- The network rules cannot be deleted for a while after the workspace is deleted. Terraform leaves them, and the pipeline deletes them at the
+  end of a cancellation.
+- A request can neither remove the set, switch it between shared and dedicated, nor stop a team from using it, because the data inside would
+  be lost.
+
 ## 8. Cancellation
 
 When `removed: true` is written in the definition and merged into `main`, what was created for that vending is
@@ -587,7 +625,7 @@ one.
 
 | Removed | Remains |
 |:--|:--|
-| Role assignments, budget, Defender for Cloud contacts, the setting that sends the activity log, service health notifications, the agent project, the AI and data services (with the data inside) | The subscription itself (it goes back directly under the top-level management group) |
+| Role assignments, budget, Defender for Cloud contacts, the setting that sends the activity log, service health notifications, the agent project, the AI services, data services and Databricks (with the data inside) | The subscription itself (it goes back directly under the top-level management group) |
 | The network resource group (VNet, subnets, NSG, route table, and what users placed in it) | Resources that users created in other resource groups |
 | Network group membership, DNS links | Resource provider registrations |
 | Defender for Cloud plans that the platform turned on (they go back to the free tier) | Defender for Cloud plans that users turned on themselves |

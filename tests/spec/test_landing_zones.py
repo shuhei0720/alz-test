@@ -962,6 +962,21 @@ def test_data_services_follow_the_definition(
     assert not problems, "\n".join(problems)
 
 
+@pytest.mark.req("FR-VND-16")
+def test_databricks_is_serverless_and_its_files_are_closed(
+    arm: ArmClient, name: str, definition: dict, subscription_id: str
+) -> None:
+    if "databricks" not in definition.get("services", {}):
+        pytest.skip("Databricks の一式がある払い出しだけ")
+    group = naming.databricks_resource_group(name)
+    problems = service_checks.databricks_problems(
+        arm,
+        f"/subscriptions/{subscription_id}/resourceGroups/{group}",
+        services.team_users("databricks", definition, TEAMS),
+    )
+    assert not problems, "\n".join(problems)
+
+
 @pytest.mark.req("FR-NET-17")
 def test_custom_dns_zones_are_linked_and_shared_with_the_people(
     arm: ArmClient,

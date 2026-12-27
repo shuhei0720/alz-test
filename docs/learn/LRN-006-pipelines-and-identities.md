@@ -92,7 +92,7 @@ minutes: 40
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
 
-（[src/alzkit/ci.py](../../src/alzkit/ci.py) の 322〜332 行目）
+（[src/alzkit/ci.py](../../src/alzkit/ci.py) の 324〜334 行目）
 
 | きっかけ | 基盤のスタック | 常設部分（`bootstrap`） |
 |:--|:--|:--|

@@ -32,6 +32,13 @@
 #       until: 2027-01-31
 #       reason: 営業チームがデータを使うのをやめる
 #
+# Databricks の一式は module.databricks[0]。チームが使うのをやめるときは、カタログ（中の表も消える）だけを書く。
+#
+#     - address: module.databricks[0].databricks_catalog.team["sales"]
+#       landing_zone: analytics
+#       until: 2027-01-31
+#       reason: 営業チームが Databricks を使うのをやめる
+#
 # チーム（Entra のグループ）とアプリの登録をやめるときも、ここに書く。
 #
 #     - address: msgraph_resource.team["sales"]

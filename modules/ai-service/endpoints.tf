@@ -2,8 +2,8 @@
 
 locals {
   data_endpoints = {
-    key-vault = { id = azapi_resource.key_vault.id, group = "vault", zones = ["privatelink.vaultcore.azure.net"] }
-    storage   = { id = azapi_resource.storage.id, group = "blob", zones = ["privatelink.blob.core.windows.net"] }
+    key-vault = { id = module.files.key_vault.id, group = "vault", zones = ["privatelink.vaultcore.azure.net"] }
+    storage   = { id = module.files.storage_id, group = "blob", zones = ["privatelink.blob.core.windows.net"] }
     cosmos    = { id = azapi_resource.cosmos.id, group = "Sql", zones = ["privatelink.documents.azure.com"] }
     search    = { id = azapi_resource.search.id, group = "searchService", zones = ["privatelink.search.windows.net"] }
   }

@@ -8,7 +8,7 @@ locals {
   data = try(local.definition.services.data, null)
 
   # 使うチーム。会社で共有するものは、チームの定義の data。専用のものは、定義の users。
-  # Python の alzkit.services.data_users と同じ規則。
+  # Python の alzkit.services.team_users と同じ規則。
   data_users = local.data == null ? [] : try(local.data.shared, false) ? [
     for team, found in module.config.teams : team if try(found.data, false)
   ] : [for user in local.data.users : user.team]

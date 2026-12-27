@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -732,3 +733,47 @@ def test_plan_checks_pass_when_the_platform_is_destroyed(
         check=False,
     )
     assert result.returncode == 0, result.stdout[-3000:]
+
+
+# --- 作ってよい種類の一覧 -----------------------------------------------------
+
+_RESOURCE = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}', re.MULTILINE | re.DOTALL)
+_MODULE = re.compile(r'^module "\w+" \{\n(.*?)^\}', re.MULTILINE | re.DOTALL)
+_ACTIONS = ("azapi_resource_action", "msgraph_resource_action", "terraform_data")
+
+
+def _written_types(folder: Path) -> dict[str, str]:
+    """フォルダーと、そこから使う部品に書いてあるリソースの種類 => 書いてある場所。"""
+    found: dict[str, str] = {}
+    for file in sorted(folder.glob("*.tf")):
+        text = file.read_text(encoding="utf-8")
+        for terraform_type, name, body in _RESOURCE.findall(text):
+            if terraform_type in _ACTIONS:
+                continue
+            state = {}
+            for key, value in re.findall(r"^  (type|url) += (.+)$", body, re.MULTILINE):
+                if by_name := re.fullmatch(r"local\.(\w+)", value):
+                    value = re.search(rf"^  {by_name[1]} += (.+)$", text, re.MULTILINE)[1]
+                state[key] = value.strip('"')
+            kind = plan.Change("", terraform_type, ("create",), None, state).arm_type
+            found[kind or terraform_type] = f"{file.parent.name}/{file.name} の {name}"
+        for body in _MODULE.findall(text):
+            source = re.search(r'^  source += "(\.[^"]*)"', body, re.MULTILINE)
+            if source:
+                found |= _written_types((folder / source[1]).resolve())
+    return found
+
+
+@pytest.mark.req("FR-IAM-04", "NFR-SEC-04")
+def test_every_resource_type_in_the_code_is_declared(repo: RepoPaths) -> None:
+    """コードに書いた種類が、config/stacks.yaml にそろっていること。
+
+    書き漏れは、実際の plan の検査でも落ちる。使う設定がリポジトリにないと、そこでは見つからない。
+    """
+    missing = []
+    for stack in config.load_stacks(repo.config):
+        declared = {kind.lower() for kind in stack.resource_types}
+        for kind, place in _written_types(repo.root / "stacks" / stack.name).items():
+            if kind.lower() not in declared:
+                missing.append(f"{stack.name}: {kind}（{place}）")
+    assert missing == []

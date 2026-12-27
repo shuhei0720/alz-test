@@ -280,6 +280,7 @@ def _row(
 def _identity(object_id: str, name: str, resource: str) -> dict[str, Any]:
     return {
         "id": object_id,
+        "appId": object_id.replace("c", "d", 1),
         "displayName": name,
         "servicePrincipalType": "ManagedIdentity",
         "appOwnerOrganizationId": None,

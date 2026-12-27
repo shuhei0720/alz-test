@@ -117,6 +117,44 @@ const TEXT = defineText(
     fabricAllow: "基盤（サービス プリンシパル）が、ワークスペースを作れるようにする",
     fabricAfter:
       "済んでいないまま承認すると、ワークスペースを作るところで適用が止まります。そのときは、この設定をしてから「失敗したところをやり直す」を押すと、続きから進みます。もう済んでいれば、実行しなくて構いません。",
+    databricksSoonTitle: "会社で初めての Databricks です。途中で 1 回だけ、人の設定が要ります",
+    databricksSoon:
+      "承認すると、10 分ほどで、この画面に手順が出ます（5 分ほどの作業。2 回目からは要りません）。Entra ID のグローバル管理者が、仕事用のアカウントで、すぐ作業できるときに承認してください。1 時間たっても済まなければ、適用はいったん止まりますが、後から続きをやり直せます。",
+    databricksTitle: "Databricks の最初の設定を、いましてください（会社で 1 回だけ）",
+    databricksWhy:
+      "適用は、ここで待っています（最長 1 時間）。会社の Databricks の管理者を決められるのは、人（Entra ID のグローバル管理者）だけです。次の 3 つを上から順に終えると、数分で、自動で先へ進みます。",
+    databricksFailed:
+      "時間までに済まなかったので、適用は止まりました。次の 3 つを上から順に終えてから、下の「失敗したところをやり直す」を押すと、続きから進みます。",
+    databricksOpen: (link: ReactNode) => (
+      <>
+        {link}
+        を開き、グローバル管理者の、仕事用のアカウントでサインインします（個人用の Microsoft
+        アカウントでは、2 の画面に入れません）。会社の名前を聞かれたら、分かる名前を入れて進みます。
+      </>
+    ),
+    databricksOpenLink: "できたワークスペース",
+    databricksAdmin: (link: ReactNode) => (
+      <>
+        {link}
+        を開き、基盤を管理者にします。左の「User management」→「Service principals」→「Add service
+        principal」と進み、「Microsoft Entra ID managed」を選んで、下の 2
+        つを入れて足します。足したものを一覧から開き、「Roles」の「Account admin」をオンにします。
+      </>
+    ),
+    databricksAdminLink: "Databricks のアカウントの画面",
+    databricksApplicationId: "アプリケーション ID",
+    databricksName: "名前",
+    databricksAllow: (name: string) => (
+      <>
+        同じ画面で、基盤からの接続を許します。左の「Security」→「Networking」→「Context-based
+        ingress &amp; egress control」→「account-policy」と開き、「Public Network Access
+        (Ingress)」の「＋ Add Allow Rules」を押します。「Identities」を「Selected
+        identities」に変えて {name}{" "}
+        を選び、ほかは変えずに「Confirm」、最後にページの下の「Save」を押します。
+      </>
+    ),
+    databricksUnread:
+      "設定に使う値を読めませんでした。数分たってから、この画面を開き直してください。",
     prepareCopy: "コマンドをコピー",
     prepareCopied: "コピーしました",
     prepareCopyFailed: "コピーできませんでした。上のコマンドを選んで、コピーしてください。",
@@ -258,6 +296,45 @@ const TEXT = defineText(
     fabricAllow: "Allow the platform (a service principal) to create workspaces",
     fabricAfter:
       "If you approve before this is done, applying stops when it creates the workspaces. In that case, do this setup and press “Retry what failed”; it goes on from there. If it is already done, you do not need to run it.",
+    databricksSoonTitle:
+      "The first Databricks of the company. One setup by a person is needed on the way",
+    databricksSoon:
+      "About 10 minutes after you approve, this page shows the steps (about 5 minutes of work, not needed the next time). Approve when a Global Administrator of Entra ID can work on it right away with a work account. If it is not done within an hour, applying stops for now, and you can go on from there later.",
+    databricksTitle: "Do the first setup of Databricks now (once per company)",
+    databricksWhy:
+      "Applying is waiting here (up to an hour). Only a person (a Global Administrator of Entra ID) can decide who administers Databricks of the company. When you finish the three steps below in order, it goes on by itself in a few minutes.",
+    databricksFailed:
+      "It was not done in time, so applying stopped. Finish the three steps below in order, then press “Retry what failed” below; it goes on from there.",
+    databricksOpen: (link: ReactNode) => (
+      <>
+        Open {link} and sign in with the work account of a Global Administrator (a personal
+        Microsoft account cannot open the screen in step 2). If you are asked for the name of the
+        company, type a name you recognize and go on.
+      </>
+    ),
+    databricksOpenLink: "the new workspace",
+    databricksAdmin: (link: ReactNode) => (
+      <>
+        Open {link} and make the platform an administrator. On the left, go to “User management” →
+        “Service principals” → “Add service principal”, choose “Microsoft Entra ID managed”, and add
+        it with the two values below. Open it from the list and turn on “Account admin” under
+        “Roles”.
+      </>
+    ),
+    databricksAdminLink: "the Databricks account console",
+    databricksApplicationId: "Application ID",
+    databricksName: "Name",
+    databricksAllow: (name: string) => (
+      <>
+        In the same screen, allow connections from the platform. On the left, open “Security” →
+        “Networking” → “Context-based ingress &amp; egress control” → “account-policy”, and press
+        “＋ Add Allow Rules” under “Public Network Access (Ingress)”. Change “Identities” to
+        “Selected identities” and choose {name}. Leave the rest as it is, press “Confirm”, and
+        finally press “Save” at the bottom of the page.
+      </>
+    ),
+    databricksUnread:
+      "The values for the setup could not be read. Open this page again in a few minutes.",
     prepareCopy: "Copy the commands",
     prepareCopied: "Copied",
     prepareCopyFailed: "Could not copy. Select the commands above and copy them.",
@@ -621,6 +698,7 @@ export function RequestDetail({ session }: { session: Session }) {
             />
           )}
           {item.prepare && <Preparation kind={item.kind} commands={item.prepare} />}
+          {item.first_databricks && <DatabricksSetup item={item} />}
           {item.locks !== null && (item.state === "checking" || item.state === "waiting") && (
             <Callout tone="danger" title={text.lockTitle(item.locks)}>
               <p>{text.lockBody(item.locks)}</p>
@@ -950,6 +1028,54 @@ function Preparation({ kind, commands }: { kind: string; commands: string }) {
         {text.prepareWhereEnd}
       </p>
       <p>{fabric ? text.fabricAfter : text.prepareAfter}</p>
+    </Callout>
+  );
+}
+
+/** 会社で初めて Databricks を使うときの、1 回だけの設定。承認の前は予告、適用が待っているあいだは手順を出す。 */
+function DatabricksSetup({ item }: { item: RequestItem }) {
+  const text = useText(TEXT);
+  if (item.state === "checking" || item.state === "waiting") {
+    return (
+      <Callout tone="warn" title={text.databricksSoonTitle}>
+        <p>{text.databricksSoon}</p>
+      </Callout>
+    );
+  }
+  if (item.stuck !== "databricks") return null;
+  const setup = item.databricks;
+  const link = (href: string, label: string) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {label}
+      <ArrowUpRight size={13} aria-hidden="true" />
+    </a>
+  );
+  return (
+    <Callout tone="warn" title={text.databricksTitle}>
+      <p>{item.state === "apply_failed" ? text.databricksFailed : text.databricksWhy}</p>
+      {setup ? (
+        <ol className="commands">
+          <li className="commands__step">
+            {text.databricksOpen(link(setup.url, text.databricksOpenLink))}
+          </li>
+          <li className="commands__step">
+            {text.databricksAdmin(
+              link("https://accounts.azuredatabricks.net", text.databricksAdminLink),
+            )}
+            <dl className="kv">
+              <dt>{text.databricksApplicationId}</dt>
+              <dd className="mono" style={{ overflowWrap: "anywhere" }}>
+                {setup.application_id}
+              </dd>
+              <dt>{text.databricksName}</dt>
+              <dd className="mono">{setup.name}</dd>
+            </dl>
+          </li>
+          <li className="commands__step">{text.databricksAllow(setup.name)}</li>
+        </ol>
+      ) : (
+        <p>{text.databricksUnread}</p>
+      )}
     </Callout>
   );
 }

@@ -62,6 +62,7 @@
 | ADR-0052 | [ひな形の直しは、使い捨ての GitHub App でブランチにし、本人がプル リクエストで入れる](adr/ADR-0052-template-updates-with-a-throwaway-app.md) | 承認済み | 2026-12-24 |
 | ADR-0053 | [AI の一式を、払い出しの定義から作る。会社で 1 つを共有し、要るところには専用に置く](adr/ADR-0053-ai-service.md) | 承認済み | 2026-12-27 |
 | ADR-0054 | [データの一式を、Microsoft Fabric で作る。会社で 1 つの容量を共有し、チームごとに場所を分ける](adr/ADR-0054-data-service.md) | 承認済み | 2026-12-27 |
+| ADR-0055 | [Databricks の一式を、サーバーレスのワークスペースで作る。データは、払い出しの中の閉じたストレージに置く](adr/ADR-0055-databricks-service.md) | 承認済み | 2026-12-27 |
 | DES-001 | [基本設計書（全体方式）](design/DES-001-architecture.md) | 承認済み | 2026-12-23 |
 | DES-002 | [詳細設計書（常設部分の土台）](design/DES-002-control-plane.md) | 承認済み | 2026-12-23 |
 | DES-003 | [詳細設計書（管理グループとポリシー）](design/DES-003-governance.md) | 承認済み | 2026-12-23 |

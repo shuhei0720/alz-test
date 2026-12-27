@@ -20,6 +20,8 @@ Azure のリソースを Terraform で作る方法には、`azurerm`、`azapi`�
   作り、読むためだけに使う（[ADR-0038](ADR-0038-teams-in-entra.md)）。Azure のリソースには使わない。
 - さらに 1 つの例外は `fabric` プロバイダー（Microsoft 製）。Microsoft Fabric のワークスペースと、その権限を作るためだけに使う
   （[ADR-0054](ADR-0054-data-service.md)）。Fabric の容量は Azure のリソースなので、`azapi` で作る。
+- 最後の例外は `databricks` プロバイダー（Databricks 公式）。Databricks の中の設定（データの場所、権限、計算、通信の決まり）を
+  作るためだけに使う（[ADR-0055](ADR-0055-databricks-service.md)）。ワークスペースは `azapi` で作る。
 - AVM などの外部モジュールは使わない。
 
 ## 理由

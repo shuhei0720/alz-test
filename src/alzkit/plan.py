@@ -20,13 +20,16 @@ from typing import Any
 from alzkit import roles
 from alzkit.config import read_yaml
 
-# 削除・作り直しを既定で禁止するリソースの種類（ARM、Microsoft Graph、Microsoft Fabric）。
+# 削除・作り直しを既定で禁止するリソースの種類（ARM、Microsoft Graph、Microsoft Fabric、
+# Databricks）。
 # チームのグループは消すとメンバーが失われ、アプリの登録は作り直すとアプリケーション ID が変わる。
 # コンテナーは、state の置き場所と、ログの書き出し先（書き出したログは、保持の期間が
 # 過ぎるまで消せない）。
 PROTECTED_TYPES = frozenset(
     {
         "Microsoft.CognitiveServices/accounts",
+        "Microsoft.Databricks/workspaces",
+        "Microsoft.Databricks/workspaces/catalogs",
         "Microsoft.DocumentDB/databaseAccounts",
         "Microsoft.Fabric/capacities",
         "Microsoft.Fabric/workspaces",
@@ -87,6 +90,20 @@ FABRIC_TYPES = {
     "fabric_workspace": "Microsoft.Fabric/workspaces",
     "fabric_workspace_role_assignment": "Microsoft.Fabric/workspaces/roleAssignments",
 }
+# Databricks の中のもの（databricks プロバイダー）。会社のアカウントと、ワークスペースの中。
+DATABRICKS_TYPES = {
+    "databricks_account_iam_workspace_assignment_v2": "Microsoft.Databricks/workspaces/assignments",
+    "databricks_account_network_policy": "Microsoft.Databricks/accounts/networkPolicies",
+    "databricks_catalog": "Microsoft.Databricks/workspaces/catalogs",
+    "databricks_external_location": "Microsoft.Databricks/workspaces/externalLocations",
+    "databricks_grant": "Microsoft.Databricks/workspaces/grants",
+    "databricks_grants": "Microsoft.Databricks/workspaces/grants",
+    "databricks_mws_permission_assignment": "Microsoft.Databricks/workspaces/assignments",
+    "databricks_permissions": "Microsoft.Databricks/workspaces/permissions",
+    "databricks_sql_endpoint": "Microsoft.Databricks/workspaces/warehouses",
+    "databricks_storage_credential": "Microsoft.Databricks/workspaces/storageCredentials",
+    "databricks_workspace_network_option": "Microsoft.Databricks/workspaces/networkPolicies",
+}
 
 
 # リソースを作らずに、操作（POST）だけを行うリソース。
@@ -133,7 +150,7 @@ class Change:
 
         Microsoft Graph のリソース（msgraph）なら、URL から ID とキーを除いたものに
         Microsoft.Graph/ を付ける（例: Microsoft.Graph/applications/federatedIdentityCredentials）。
-        Microsoft Fabric のリソース（fabric）は、FABRIC_TYPES の名前にする。
+        Microsoft Fabric と Databricks のリソースは、FABRIC_TYPES と DATABRICKS_TYPES の名前にする。
         """
         for state in (self.before, self.after):
             if state and isinstance(state.get("type"), str) and "@" in state["type"]:
@@ -143,7 +160,7 @@ class Change:
                 for key in ("url", "resource_url"):  # 操作のリソースは resource_url
                     if state and isinstance(state.get(key), str):
                         return graph_type(state[key])
-        return FABRIC_TYPES.get(self.terraform_type)
+        return (FABRIC_TYPES | DATABRICKS_TYPES).get(self.terraform_type)
 
     @property
     def registers_provider(self) -> str | None:

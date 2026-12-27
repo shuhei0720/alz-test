@@ -629,6 +629,32 @@ def test_shared_data_is_offered_only_when_it_can_be_used(
     assert forms.initial(KIND["team_data"], {}) == {"data": True}
 
 
+@pytest.mark.req("FR-VND-16", "FR-PRT-03")
+def test_shared_databricks_is_offered_only_when_it_can_be_used(
+    forms: Forms, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Databricks も、ファイアウォールがなくても共有でき、まだないときだけ選べること。"""
+
+    def reasons() -> tuple[str | None, str | None]:
+        found = forms.schema(KIND["databricks_service"])["properties"]["services"]["properties"]
+        assert list(found) == ["databricks"]
+        using = forms.schema(KIND["team_databricks"])["properties"]["databricks"]
+        shared = found["databricks"]["properties"]["shared"]
+        return shared.get("x-unavailable"), using.get("x-unavailable")
+
+    _shared(forms, monkeypatch, firewall=False, exists=False)
+    new, use = reasons()
+    assert new is None
+    assert "まだありません" in (use or "")
+
+    zone = {"services": {"databricks": {"shared": True, "sql_size": "2X-Small"}}}
+    monkeypatch.setattr(forms, "_landing_zones", lambda: {"analytics": zone})
+    new, use = reasons()
+    assert "払い出し analytics にあります" in (new or "")
+    assert use is None
+    assert forms.initial(KIND["team_databricks"], {}) == {"databricks": True}
+
+
 @pytest.mark.req("FR-VND-14", "FR-PRT-03")
 def test_one_request_changes_one_service_and_keeps_the_other(forms: Forms) -> None:
     """データの一式の申請が、もうある AI の一式を消さないこと。"""

@@ -546,6 +546,110 @@
               }
             }
           }
+        },
+        "databricks": {
+          "title": "Databricks の一式",
+          "description": "Databricks の一式。チームごとに、データの場所（カタログ）と SQL の計算ができる。大きなデータの加工、機械学習、SQL での分析を、ノートブックでできる。データは、このサブスクリプションの閉じたストレージに置く。計算は、使ったときだけ動く（サーバーレス）。会社で初めて使うときは、作る途中で 1 回だけ、Databricks の画面での設定が要る（申請の画面に手順が出る）。",
+          "x-cost": "使わなければ、ほぼかからない（鍵と保存の分だけ）。使うと、SQL の計算は、いちばん小さい 2X-Small で 1 時間 640 円ほど（大きさに比例）。ノートブックとジョブは、使った計算の分だけ。料金の上限で止める仕組みは、Databricks にない。",
+          "x-en": {
+            "title": "Databricks service",
+            "description": "A complete set for Databricks. Each team gets a place for data (a catalog) and SQL compute. Large-scale data processing, machine learning and SQL analysis can be done in notebooks. Data is kept in closed storage in this subscription. Compute runs only while it is used (serverless). The first time the company uses Databricks, one setup in the Databricks screens is needed while it is being created (the request page shows the steps).",
+            "x-cost": "Almost nothing while it is not used (only the key and the stored data). When used, the smallest SQL compute, 2X-Small, costs about 640 yen an hour (in proportion to the size). Notebooks and jobs are billed for the compute they use. Databricks has no way to stop at a spending limit."
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sql_size"
+          ],
+          "properties": {
+            "shared": {
+              "title": "会社で共有する",
+              "description": "会社で 1 つだけ置ける、共有の Databricks の一式にする。どのチームも、ポータルのチームの申請（「Databricks を使う」）で使い始められる。データの場所と SQL の計算は、チームごとに分かれる。付けないと、この払い出しに専用の一式になり、使うチームをここに書く。作った後は、入れ替えられない。",
+              "x-en": {
+                "title": "Shared in the company",
+                "description": "Makes this the shared Databricks service, of which the company can have only one. Any team can start using it with a team request in the portal (\"Use Databricks\"). Each team has its own place for data and its own SQL compute. Without it, the set is dedicated to this landing zone, and the teams that use it are written here. It cannot be switched after creation."
+              },
+              "type": "boolean",
+              "default": false
+            },
+            "sql_size": {
+              "title": "SQL の計算の大きさ",
+              "description": "チームごとの SQL の計算の、1 台の大きさ。1 段上げると、速さも 1 時間あたりの費用も、2 倍ほどになる（X-Small だけ 1.5 倍）。いつでも変えられる。5 分使わないと止まり、止まっているあいだは費用がかからない。",
+              "x-en": {
+                "title": "Size of the SQL compute",
+                "description": "The size of the SQL compute of each team. One step up is about twice as fast and costs about twice as much an hour (X-Small: 1.5 times). It can be changed at any time. It stops after 5 minutes without use, and costs nothing while it is stopped."
+              },
+              "type": "string",
+              "enum": [
+                "2X-Small",
+                "X-Small",
+                "Small",
+                "Medium",
+                "Large"
+              ]
+            },
+            "hosts": {
+              "title": "外の接続先",
+              "description": "ノートブックとジョブから、外へつないでよい接続先のホスト名（例: api.example.com）。書いたものだけにつながる。Python の部品を取るには、pypi.org と files.pythonhosted.org が要る。",
+              "x-en": {
+                "title": "External hosts",
+                "description": "Host names that notebooks and jobs may connect to (for example api.example.com). They can connect only to the hosts written here. Installing Python packages needs pypi.org and files.pythonhosted.org."
+              },
+              "type": "array",
+              "maxItems": 100,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+                "maxLength": 253
+              }
+            },
+            "client_ranges": {
+              "title": "手元の道具からの接続元",
+              "description": "Power BI Desktop や VS Code など、手元の道具から直接つなぐときの、会社の出口のグローバル IP アドレス（例: 203.0.113.0/24）。書かないと、使えるのは、ブラウザーと Power BI のサービスだけ。どの場合も、Entra ID でのサインインが要る。",
+              "x-en": {
+                "title": "Sources of tools on your computer",
+                "description": "Public IP addresses of your company's internet exit (for example 203.0.113.0/24), for tools on your computer that connect directly, such as Power BI Desktop or VS Code. If not written, only the browser and the Power BI service can be used. In every case, sign-in with Entra ID is needed."
+              },
+              "type": "array",
+              "maxItems": 50,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+              }
+            },
+            "users": {
+              "title": "使うチーム",
+              "description": "専用の一式を使うチーム。チームごとに、専用のデータの場所（カタログ）と SQL の計算ができる。会社で共有するものには書かない（チームの申請「Databricks を使う」で使い始める）。",
+              "x-en": {
+                "title": "Teams that use it",
+                "description": "Teams that use the dedicated set. Each team gets its own place for data (a catalog) and its own SQL compute. Not written for the shared service (teams start using it with the team request \"Use Databricks\")."
+              },
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "team"
+                ],
+                "properties": {
+                  "team": {
+                    "title": "チーム",
+                    "description": "チームの名前（config/teams/<名前>.yaml）。",
+                    "x-en": {
+                      "title": "Team",
+                      "description": "Name of the team (config/teams/<name>.yaml)."
+                    },
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

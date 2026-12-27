@@ -311,10 +311,11 @@ resource "azapi_resource_action" "subscription" {
 `firewall_rules` は、ファイアウォールのポリシーの中に、払い出しごとのルールのまとまり `rcg-lz-<名前>`（優先度 20000）として入ります。
 ファイアウォールがあるのは `production` の構成だけなので、`free` では書いても効きません。
 
-### 4.8 基盤が中に作るサービス（AI の一式、データの一式）
+### 4.8 基盤が中に作るサービス（AI、データ、Databricks の一式）
 
 ふだん、サブスクリプションの中身は利用者が作ります。`services` に書いたものだけは、基盤が作り、作った後も設定を保ちます
-（[services.tf](../../stacks/landing-zones/services.tf)、[data-service.tf](../../stacks/landing-zones/data-service.tf)）。いまあるのは `ai` と `data` です。
+（[services.tf](../../stacks/landing-zones/services.tf)、[data-service.tf](../../stacks/landing-zones/data-service.tf)、
+[databricks.tf](../../stacks/landing-zones/databricks.tf)）。いまあるのは `ai`、`data`、`databricks` です。
 
 AI の一式（`ai`。[ADR-0053](../adr/ADR-0053-ai-service.md)）:
 
@@ -333,6 +334,15 @@ AI の一式（`ai`。[ADR-0053](../adr/ADR-0053-ai-service.md)）:
 - Fabric は、Microsoft が運用する SaaS です。VNet の中には入らず、だれが使えるかは、Entra ID のサインインと権限で決まります。
 - 平日の決めた時間だけ動かすと、止めている間の料金がかかりません。止まっているときに申請が承認されると、パイプラインが、
   要るときだけ動かして、作って、元に戻します（[capacity.py](../../src/alzkit/capacity.py)）。
+
+Databricks の一式（`databricks`。[ADR-0055](../adr/ADR-0055-databricks-service.md)）:
+
+- `rg-<名前>-databricks` に、サーバーレスのワークスペースと、データを置く閉じたストレージを作り、チームごとに、カタログ（データの場所）と
+  SQL の計算を 1 つずつ作ります。中身は [modules/databricks-service](../../modules/databricks-service/main.tf) です。
+- ストレージは、AI の一式と同じ部品（[modules/encrypted-storage](../../modules/encrypted-storage/storage.tf)）で作ります。鍵での接続を止め、
+  自社の鍵で暗号化し、ネットワークセキュリティ境界で閉じます。
+- 中の設定は、払い出し用の ID が、Databricks のアカウントの管理者として作ります。会社で初めて使うときだけ、その管理者にする作業を、人が行います。
+  パイプラインは、ワークスペースを先に作り、その作業が終わるのを待ってから、続きを作ります（[databricks.py](../../src/alzkit/databricks.py)）。
 
 ### 4.9 エージェントのプロジェクト
 

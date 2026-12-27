@@ -278,6 +278,15 @@
         "description": "The team uses the shared data service (Microsoft Fabric) of the company. The team gets its own workspace, and its members become the administrators of it. After you start, you cannot stop with a request (the data inside would be deleted)."
       },
       "type": "boolean"
+    },
+    "databricks": {
+      "title": "Databricks を使う",
+      "description": "会社で共有する Databricks の一式を、チームで使う。チーム専用のデータの場所（カタログ）と、SQL の計算ができる。始めた後は、申請ではやめられない（中のデータが消えるため）。",
+      "x-en": {
+        "title": "Use Databricks",
+        "description": "The team uses the shared Databricks service of the company. The team gets its own place for data (a catalog) and its own SQL compute. After you start, you cannot stop with a request (the data inside would be deleted)."
+      },
+      "type": "boolean"
     }
   }
 }

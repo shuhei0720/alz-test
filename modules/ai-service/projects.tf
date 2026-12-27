@@ -14,11 +14,11 @@ locals {
   project_roles = merge([
     for name in keys(var.projects) : {
       "${name}/cosmos"      = { project = name, scope = azapi_resource.cosmos.id, role = "cosmos_db_operator" }
-      "${name}/storage"     = { project = name, scope = azapi_resource.storage.id, role = "storage_account_contributor" }
+      "${name}/storage"     = { project = name, scope = module.files.storage_id, role = "storage_account_contributor" }
       "${name}/search-data" = { project = name, scope = azapi_resource.search.id, role = "search_index_data_contributor" }
       "${name}/search"      = { project = name, scope = azapi_resource.search.id, role = "search_service_contributor" }
       # ファイルの入れ物は、Foundry が、ファイルごとに、前もって分からない名前で作る。だから、ストレージの全体に渡す。
-      "${name}/blobs" = { project = name, scope = azapi_resource.storage.id, role = "storage_blob_data_owner" }
+      "${name}/blobs" = { project = name, scope = module.files.storage_id, role = "storage_blob_data_owner" }
     }
   ]...)
 
@@ -61,7 +61,7 @@ resource "azapi_resource" "project" {
   }
 
   # データの置き場所と、閉域の入口がそろってから作る。
-  depends_on = [module.foundry_endpoint, azapi_update_resource.blob_service, azapi_resource.model]
+  depends_on = [module.foundry_endpoint, module.files, azapi_resource.model]
 }
 
 resource "azapi_resource" "project_role" {

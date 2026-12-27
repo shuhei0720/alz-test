@@ -68,6 +68,8 @@ def environment(platform: Platform, client_id: str) -> dict[str, str]:
         "FABRIC_TENANT_ID": platform.tenant_id,
         "FABRIC_CLIENT_ID": client_id,
         "FABRIC_USE_OIDC": "true",
+        # Databricks の一式を作るプロバイダー。GitHub のトークンを、Entra ID のものに替える。
+        "DATABRICKS_AUTH_TYPE": "github-oidc-azure",
     }
 
 

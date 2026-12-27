@@ -129,6 +129,19 @@ def _kind_texts() -> dict[str, tuple[str, str]]:
                 'exists, request "Use data" instead.',
             ),
         ),
+        "databricks_service": (
+            t("Databricks の一式", "Databricks service"),
+            t(
+                "Databricks のワークスペースと、チームごとのデータの場所、SQL の計算を作る。"
+                "大きなデータの加工、機械学習、SQL での分析を、ノートブックでできる。"
+                "会社で共有する 1 つにも、専用にもできる。共有のものがもうあるときは、"
+                "「Databricks を使う」を申請する。",
+                "Create a Databricks workspace, and a place for data and SQL compute for each "
+                "team. Large-scale data processing, machine learning and SQL analysis can be done "
+                "in notebooks. It can be the one shared by the company, or dedicated. If the "
+                'shared one already exists, request "Use Databricks" instead.',
+            ),
+        ),
         "service": (
             t("AI の一式", "AI services"),
             t(
@@ -254,6 +267,17 @@ def _kind_texts() -> dict[str, tuple[str, str]]:
                 "and build reports.",
             ),
         ),
+        "team_databricks": (
+            t("Databricks を使う", "Use Databricks"),
+            t(
+                "会社で共有する Databricks を、チームで使い始める。チーム専用のデータの場所と、"
+                "SQL の計算ができ、メンバーが、ノートブックでデータを加工し、分析し、"
+                "機械学習のモデルを作れる。",
+                "Start using the shared Databricks service of the company as a team. The team gets "
+                "its own place for data and its own SQL compute, and members can process and "
+                "analyze data and build machine learning models in notebooks.",
+            ),
+        ),
         "team_ai": (
             t("AI を使う", "Use AI"),
             t(
@@ -347,6 +371,7 @@ KINDS = [
     Kind("network", ("networks",)),
     Kind("service", ("networks", "services"), service="ai"),
     Kind("data_service", ("services",), service="data"),
+    Kind("databricks_service", ("services",), service="databricks"),
     Kind("access", ("access",)),
     Kind("budget", ("budget",)),
     Kind("details", ("display_name", "owner")),
@@ -366,6 +391,7 @@ KINDS = [
     Kind("application", ("applications",), team=True),
     Kind("team_ai", ("ai",), team=True, service="ai"),
     Kind("team_data", ("data",), team=True, service="data"),
+    Kind("team_databricks", ("databricks",), team=True, service="databricks"),
     Kind(ACCOUNT, ("display_name", "name"), team=True, account=True),
     Kind("reservation", ("reservations",), platform=True),
     # 種まきで決める項目（config/platform.yaml。テナント、基盤のサブスクリプション、リポジトリ、
@@ -609,7 +635,7 @@ class Forms:
             }
 
     def _shared(self, service: str) -> str | None:
-        """会社で共有する一式のある払い出しの名前。なければ None。`service` は ai か data。"""
+        """会社で共有する一式のある払い出しの名前。なければ None。`service` は、一式の種類。"""
         return services.shared(self._landing_zones(), service)
 
     def _no_new_shared(self, service: str) -> str | None:
@@ -627,6 +653,12 @@ class Forms:
                     "申請「データを使う」を出してください。",
                     f"The landing zone {owner} already has the shared data service. To use it, "
                     'submit the request "Use data".',
+                ),
+                "databricks": t(
+                    f"会社で共有する Databricks は、もう払い出し {owner} にあります。使うときは、"
+                    "申請「Databricks を使う」を出してください。",
+                    f"The landing zone {owner} already has the shared Databricks service. To use "
+                    'it, submit the request "Use Databricks".',
                 ),
             }[service]
         if service == "ai" and not self._platform.toggles["firewall"]:
@@ -673,7 +705,7 @@ class Forms:
         if kind.service and not kind.team:
             value["services"] = {kind.service: value.get("services", {}).get(kind.service, {})}
         elif kind.service and self._shared(kind.service):
-            value.setdefault(kind.service, True if kind.service == "data" else {})
+            value.setdefault(kind.service, {} if kind.service == "ai" else True)
         return value
 
     def merged(self, kind: Kind, current: dict[str, Any], value: dict[str, Any]) -> dict[str, Any]:
@@ -687,7 +719,7 @@ class Forms:
                 value["toggles"] = changed
         definition = {name: item for name, item in current.items() if name not in kind.fields}
         if kind.service and not kind.team:
-            # もう 1 つの一式は、そのまま残す。
+            # ほかの一式は、そのまま残す。
             kept = {
                 service: item
                 for service, item in current.get("services", {}).items()
@@ -861,6 +893,12 @@ def _no_shared_yet(service: str) -> str:
             "（申請「データの一式」で、「会社で共有する」を付けて作ります）。",
             "The company has no shared data service yet. Ask a platform administrator (it is "
             'created with the request "Data services", with "Shared in the company" on).',
+        ),
+        "databricks": t(
+            "会社で共有する Databricks が、まだありません。基盤管理者に相談してください"
+            "（申請「Databricks の一式」で、「会社で共有する」を付けて作ります）。",
+            "The company has no shared Databricks service yet. Ask a platform administrator (it is "
+            'created with the request "Databricks service", with "Shared in the company" on).',
         ),
     }[service]
 

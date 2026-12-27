@@ -3,7 +3,7 @@ id: DES-008
 title: Detailed design (teams and app registrations)
 status: approved
 updated: 2026-12-22
-source_hash: "e75269853d94"
+source_hash: "9f2132d6a814"
 ---
 
 # Detailed design (teams and app registrations)
@@ -321,10 +321,12 @@ Like other definitions, team definitions are changed through request → PR → 
 | App registrations | `applications` | Same as above |
 | Use AI | `ai` (the monthly cost limit, the apps that call models, the apps that store images) | Same as above |
 | Use data | `data` | Same as above |
+| Use Databricks | `databricks` | Same as above |
 
 - When started from a team screen, it opens with that team selected. The list of teams has an entry point for creating a team.
-- "Use AI" and "Use data" cannot be chosen, with the reason shown, while the company has no shared services yet. After approval, the vending
-  pipeline applies the landing zone that has the shared services and creates the place of the team ([DES-006](DES-006-vending.en.md), 7.3 and 7.4).
+- "Use AI", "Use data" and "Use Databricks" cannot be chosen, with the reason shown, while the company has no shared services yet. After
+  approval, the vending pipeline applies the landing zone that has the shared services and creates the place of the team
+  ([DES-006](DES-006-vending.en.md), 7.3 to 7.5).
   The team screen shows where to connect, the name of the place, and whether it is running now.
 - On submission, in addition to the same validation as CI, the following is checked.
   - Whether newly written team administrators are in the tenant (`users/{UPN}`). If not, the plan would fail, so it is refused first.

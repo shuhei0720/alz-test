@@ -5,19 +5,22 @@ from __future__ import annotations
 import base64
 import json
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
 import yaml
 
-from alzkit import config
+from alzkit import config, naming
 from alzkit.arm import ArmError
+from alzkit.databricks import SETUP_PENDING, SETUP_STEP
 from alzportal import demo, i18n
 from alzportal.addresses import Addresses
+from alzportal.auth import OBJECT_ID
 from alzportal.demo_insights import CUSTOM_RBAC, SHARED_KEY
 from alzportal.forms import Forms, Invalid
-from alzportal.github import GitHubApp, GitHubError
+from alzportal.github import GitHubApp, GitHubError, Reason
 from alzportal.records import REQUEST, Records
 from alzportal.requests import (
     ANSWERED,
@@ -27,6 +30,7 @@ from alzportal.requests import (
     APPROVED,
     CHECK_FAILED,
     CHECKING,
+    DATABRICKS,
     DONE,
     LATE,
     NOT_SENT,
@@ -34,6 +38,7 @@ from alzportal.requests import (
     REJECTED,
     WAITING,
     WITHDRAWN,
+    Check,
     Refused,
     Requests,
     _fixed_networks,
@@ -443,6 +448,67 @@ def test_apply_held_for_approval_at_github_says_so(
 
     assert (found.state, found.stuck, found.url) == (APPLYING, APPROVAL, "run/7")
     hub._actions = inner  # type: ignore[method-assign]
+    assert _shown(requests, number).stuck == ""
+
+
+@pytest.mark.req("FR-VND-16", "FR-PRT-03")
+def test_the_first_databricks_setup_is_shown_while_the_apply_waits_for_it(
+    requests: Requests, hub: demo.DemoGitHub, azure: demo.DemoAzure, platform: Any, later: Any
+) -> None:
+    """会社で初めての Databricks は、途中で 1 回だけ、人の設定が要る。待っているあいだと、
+    待ちきれずに止まった後に、要る値を入れて、基盤管理者にだけ出すこと。"""
+    wanted = {"services": {"databricks": {"shared": True, "sql_size": "2X-Small"}}}
+    number = requests.submit(SATO, "databricks_service", "sales-portal", wanted, REASON).id
+    later(5)
+    # 承認の前から、設定が要ることを知らせる。
+    found = _shown(requests, number)
+    assert (found.first_databricks, found.stuck, found.databricks) == (True, "", None)
+    assert not requests.get(SATO, number).first_databricks
+    requests.approve(TANAKA, number)
+
+    inner = hub._actions
+    now = datetime(2026, 12, 27, 9, 0, tzinfo=UTC)
+    requests._clock = now.timestamp
+    step = {"name": SETUP_STEP, "status": "in_progress", "started_at": "2026-12-27T08:58:00Z"}
+    run = {"status": "in_progress", "conclusion": None}
+
+    def waiting(request: httpx.Request, path: str) -> httpx.Response:
+        found = inner(request, path)
+        if path == "/workflows/vending.yaml/runs":
+            (made,) = json.loads(found.content)["workflow_runs"]
+            return httpx.Response(200, json={"workflow_runs": [{**made, **run}]})
+        if path.endswith("/jobs"):
+            job = {"id": 1, "name": "sales-portal / Apply", "html_url": "job/1", "steps": [step]}
+            return httpx.Response(200, json={"jobs": [{**job, **run}]})
+        return found
+
+    hub._actions = waiting  # type: ignore[method-assign]
+    # ワークスペースを作っているあいだ（と、2 回目からの確かめ）は、出さない。
+    assert _shown(requests, number).stuck == ""
+
+    step["started_at"] = "2026-12-27T08:50:00Z"
+    # 長くかかっていても、ワークスペースがまだなければ、値は出せない。
+    found = _shown(requests, number)
+    assert (found.stuck, found.databricks) == (DATABRICKS, None)
+    azure.applied["sales-portal"] = wanted
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (APPLYING, DATABRICKS)
+    assert found.databricks is not None
+    assert found.databricks.url == "https://adb-1234567890123456.7.azuredatabricks.net"
+    assert found.databricks.name == naming.cicd_identity_name(platform, "vending")
+    assert OBJECT_ID.fullmatch(found.databricks.application_id)
+    assert requests.get(SATO, number).databricks is None
+
+    # 待ちきれずに止まった。理由の注釈で見分ける。
+    run.update(status="completed", conclusion="failure")
+    requests._failed_jobs = lambda _: [  # type: ignore[method-assign, assignment]
+        Check("sales-portal / Apply", "failed", "job/1", [Reason("Databricks", SETUP_PENDING)])
+    ]
+    found = _shown(requests, number)
+    assert (found.state, found.stuck) == (APPLY_FAILED, DATABRICKS)
+    assert found.databricks is not None
+    # ほかの理由で止まったときは、出さない。
+    requests._failed_jobs = lambda _: []  # type: ignore[method-assign, assignment]
     assert _shown(requests, number).stuck == ""
 
 
@@ -1695,5 +1761,11 @@ def test_data_is_not_removed_with_a_request() -> None:
     for after in ({}, {"data": False}):
         (stopped,) = _fixed_services({"data": True}, after)
         assert stopped["location"] == "/data"
+    # Databricks も同じ。
+    lab = {"databricks": {"sql_size": "Small", "users": [{"team": "lab"}]}}
+    (removed,) = _fixed_services({"services": lab}, {})
+    assert removed["location"] == "/services/databricks"
+    (stopped,) = _fixed_services({"databricks": True}, {})
+    assert stopped["location"] == "/databricks"
     # AI をやめるのは、できる。
     assert _fixed_services({"ai": {"monthly_limit_usd": 5}}, {}) == []

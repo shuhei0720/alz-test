@@ -6,6 +6,10 @@ terraform {
       source  = "Azure/azapi"
       version = "~> 2.14"
     }
+    databricks = {
+      source  = "databricks/databricks"
+      version = "~> 1.149"
+    }
     msgraph = {
       source  = "Microsoft/msgraph"
       version = "~> 0.6"
@@ -35,4 +39,13 @@ provider "msgraph" {
 # 認証は環境変数で渡す（FABRIC_USE_OIDC、FABRIC_CLIENT_ID）。
 provider "fabric" {
   tenant_id = module.config.tenant_id
+}
+
+# Databricks の一式（services.databricks）の、Databricks の中のものを作る。ない払い出しでは、何もしない。
+# 会社のアカウントにつなぎ、どのワークスペースの中かは、リソースごとに書く（provider_config）。
+# 認証は環境変数で渡す（DATABRICKS_AUTH_TYPE、ARM_CLIENT_ID）。
+provider "databricks" {
+  host            = "https://accounts.azuredatabricks.net"
+  account_id      = var.databricks_account_id
+  azure_tenant_id = module.config.tenant_id
 }

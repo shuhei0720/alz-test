@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-27
-source_hash: "8c19959e6357"
+source_hash: "18ee9fb20ec6"
 ---
 
 # Using the portal
@@ -174,6 +174,7 @@ When a platform administrator approves a request, it is applied to Azure automat
 | VNet vending and expansion | You want a VNet. You want to add subnets | Owners and Contributors of that subscription |
 | AI services | You want an environment for models and agents that is ready to use ("Use AI" below) | Same as above |
 | Data services | You want an environment to store data, transform it, and turn it into reports that is ready to use ("Use data" below) | Same as above |
+| Databricks service | You want an environment for processing large data and machine learning with notebooks and SQL that is ready to use ("Use Databricks" below) | Same as above |
 | Grant permissions | You want to add or remove people, or change roles | Same as above |
 | Change the budget | You want to change the monthly budget | Same as above |
 | Change the display name and owner | You want to change the display name in the portal. You want to change the owner (the recipient of notifications such as budget alerts) | Same as above |
@@ -188,6 +189,7 @@ When a platform administrator approves a request, it is applied to Azure automat
 | App registration | You want to add or change a team's app registrations (Entra ID) | The administrators of that team |
 | Use AI | You want your team to use the AI service shared by the company ("Use AI" below) | The administrators of that team |
 | Use data | You want your team to use the data services shared by the company ("Use data" below) | The administrators of that team |
+| Use Databricks | You want your team to use the Databricks shared by the company ("Use Databricks" below) | The administrators of that team |
 | Create an account | You want to create a tenant account for a person joining the team ("Use teams" below) | The administrators of that team |
 | Reserve and release addresses | You want to keep a range used outside Azure (such as at an office) from being assigned to VNets. You want to remove a reservation | Anyone |
 | Platform settings | You want to change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models, or common tags | Platform administrators |
@@ -591,6 +593,53 @@ If you check "Shared in the company", it becomes the one shared by the company. 
 - With the shared one, the compute is shared with other teams. When another team runs something heavy, it can become slow.
 - If the capacity is smaller than F64, people who only view reports also need a Power BI Pro license.
 - To ingest from a database inside the company network, put a Fabric data gateway in your VNet or on a server in the company.
+- The place of the team and the services cannot be removed with a request (the stored data would be deleted; ask a platform administrator).
+
+### Use Databricks
+
+In Databricks notebooks, you can process large data, analyze it with SQL, and build machine learning models. When you want to go all the way to
+reports on one screen, or when you do not write much code, "Use data" above (Microsoft Fabric) fits better. You can also use both.
+
+| Way | When | Request to submit |
+|:--|:--|:--|
+| Use the one shared by the company | The usual choice. You can use it without a subscription | "Use Databricks" (a team request) |
+| Create a dedicated one | You want to separate the cost or the external hosts from other teams | "Databricks service" (a subscription request) |
+
+#### Use the one shared by the company
+
+1. If you have no team, first request "Create a team".
+2. Check "Use Databricks" and submit the request.
+3. On approval, a place for data (a catalog) and SQL compute only for the team are created. Only the members of the team can use them.
+
+#### Create a dedicated one
+
+1. Request "Databricks service". If you do not have a subscription yet, you can request it together in "Subscription vending". No VNet is needed.
+2. Write the size of the SQL compute and the teams that use it. Start with the smallest, 2X-Small; when it is not enough, change it with the same request.
+3. If notebooks connect to the outside, write the hosts in "External hosts". They can connect only to those. To install Python packages, write
+   `pypi.org` and `files.pythonhosted.org`.
+
+If you check "Shared in the company", it becomes the one shared by the company. Only one can be created.
+
+#### When it is ready
+
+1. Enter from "Open the workspace" under "Databricks" on the team page. It also opens from the internet. Sign in with your work account.
+2. The place of the team is in "Catalog" on the left. Create a schema in it, and put tables and files there.
+3. Create a notebook or an SQL query from "New". For compute, choose "Serverless" in a notebook, and the one with the name of your team for SQL.
+
+| What you want to do | Request |
+|:--|:--|
+| Create notebooks, tables, jobs, dashboards and models. Share them inside the team | Not needed. You can do it freely in the Databricks screens |
+| Show a table to another team | Not needed. Choose the group of that team in the permissions of the catalog |
+| Add an external host. Change the size of the SQL compute | Request "Databricks service" (for the shared one, an Owner or a Contributor of its subscription submits it) |
+| Connect from tools on your computer (Power BI Desktop, VS Code, and so on) | In the same request, write the addresses of the company's internet exit in "Sources of tools on your computer" |
+
+#### Things to note
+
+- **Databricks has no way to stop at a spending limit.** The SQL compute stops after 5 minutes without use. Notebooks and jobs are billed for as long
+  as they run, so do not leave them running.
+- The languages you can use in notebooks are Python and SQL. R and Scala cannot be used.
+- For about 10 minutes after it is created, reading and writing data can be refused. Wait a little and run it again.
+- It cannot connect to databases inside the company network. Ingest them with the data gateway of "Use data".
 - The place of the team and the services cannot be removed with a request (the stored data would be deleted; ask a platform administrator).
 
 ### Use a VNet for AI workloads
