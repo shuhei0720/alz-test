@@ -21,3 +21,9 @@ services:
     hours:
       start: 9
       stop: 18
+  databricks:
+    shared: true
+    sql_size: 2X-Small
+    hosts:
+    - pypi.org
+    - files.pythonhosted.org
