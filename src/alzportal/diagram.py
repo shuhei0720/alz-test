@@ -61,6 +61,14 @@ OK = "ok"
 MISSING = "missing"
 _ORDER = (DESTROYING, DEPLOYING, FAILED, DRIFTED)
 
+# Azure が返すリソースの状態（provisioningState）のうち、作り終わっていないもの。
+_UNFINISHED = {
+    "Creating": DEPLOYING,
+    "Updating": DEPLOYING,
+    "Deleting": DESTROYING,
+    "Failed": FAILED,
+}
+
 
 def _reasons() -> dict[str, str]:
     """状態ごとの、なぜその状態か。"""
@@ -82,6 +90,24 @@ def _reasons() -> dict[str, str]:
                     "applied yet."
                 ),
                 MISSING: "In the configuration, but not in Azure.",
+            },
+        }
+    )
+
+
+def _unfinished_reasons() -> dict[str, str]:
+    """Azure で作り終わっていない要素の、なぜその状態か。"""
+    return pick(
+        {
+            "ja": {
+                DEPLOYING: "Azure で、作成か変更が進んでいます。",
+                DESTROYING: "Azure で、削除が進んでいます。",
+                FAILED: "Azure での作成か変更が、失敗したままになっています。",
+            },
+            "en": {
+                DEPLOYING: "It is being created or changed in Azure.",
+                DESTROYING: "It is being deleted in Azure.",
+                FAILED: "Creating or changing it in Azure failed, and it is still failed.",
             },
         }
     )
@@ -703,7 +729,7 @@ class _Build:
             stack=stack,
             item=item,
             exists=found is not None,
-            broken=(found or {}).get("state") == "Failed",
+            azure=_UNFINISHED.get((found or {}).get("state") or "", ""),
             facts=facts,
             landing_zone=landing_zone,
         )
@@ -786,7 +812,7 @@ class _Build:
         stack: str = "",
         item: str = "",
         exists: bool | None = None,
-        broken: bool = False,
+        azure: str = "",
         missing: str = "",
         activity: Activity | None = None,
         facts: Iterable[tuple[str, str]] = (),
@@ -794,19 +820,14 @@ class _Build:
     ) -> Element:
         """要素を 1 つ足す。`exists` は、Azure にあるか。まとめるだけの要素には、渡さない。
 
-        `missing` は、Azure にないときの理由。省くと、設定にあって Azure にない、とする。
+        `azure` は、Azure で作り終わっていないときの状態。`missing` は、Azure にないときの理由。
+        省くと、設定にあって Azure にない、とする。
         """
         state, reason, since, url = "", "", "", ""
         if exists is not None:
             state, reason = (OK, "") if exists else (MISSING, missing or _reasons()[MISSING])
-            if broken:
-                state, reason = (
-                    FAILED,
-                    t(
-                        "Azure での作成か変更が、失敗したままになっています。",
-                        "Creating or changing it in Azure failed, and it is still failed.",
-                    ),
-                )
+            if azure:
+                state, reason = azure, _unfinished_reasons()[azure]
             found = activity or self._activity.get((stack, item))
             # 削除中と差分ありは、Azure にあるものの話。もうないものは、未デプロイのまま。
             if found and (exists or found.state in (DEPLOYING, FAILED)):

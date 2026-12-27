@@ -49,7 +49,8 @@ def test_policy_identities_hold_a_role_on_every_resource_they_point_at(
     修復は、作るリソースから基盤のリソース（監視エージェントの ID、データ収集ルール、DDoS 保護プラン
     など）を参照する。参照先のロールがないと、Azure が修復を断る。ライブラリは、参照先のロールを
     出さないことがあり、修復が動くまで気付けない（production、2026-12-20）。足りないものは、
-    modules/policy で足す。
+    modules/policy で足す。Private DNS ゾーンは、ID ではなく置き場所（リソースグループ）で指すので、
+    置き場所の全体にロールを持つことを確かめる（一部のゾーンの分だけでは、残りの登録が断られる）。
     """
     if stack != "policy":
         pytest.skip("本番の階層のポリシーのスタックだけが対象")
@@ -69,6 +70,12 @@ def test_policy_identities_hold_a_role_on_every_resource_they_point_at(
             pointed[key.group(1)] = {
                 value for _, value in plan.strings(parameters, "") if _RESOURCE.match(value)
             }
+            if "dnsZoneResourceGroupName" in parameters:
+                subscription, group = (
+                    parameters[name]["value"]
+                    for name in ("dnsZoneSubscriptionId", "dnsZoneResourceGroupName")
+                )
+                pointed[key.group(1)].add(f"/subscriptions/{subscription}/resourceGroups/{group}")
     missing = sorted(
         f"{key} -> {resource}"
         for key, resources in pointed.items()

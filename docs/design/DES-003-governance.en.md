@@ -3,7 +3,7 @@ id: DES-003
 title: Detailed design (management groups and policies)
 status: approved
 updated: 2026-12-23
-source_hash: "e7d5651774aa"
+source_hash: "a3df381df040"
 ---
 
 # Detailed design (management groups and policies)
@@ -172,6 +172,11 @@ flowchart LR
   so `modules/policy` gives Managed Identity Operator on the monitoring agent identity only, and Monitoring Contributor
   on the change tracking rule only. They are not given in the canary hierarchy. Before they were given, remediation of
   a virtual machine in a vended subscription was refused for lack of permission (`production`, 2026-12-20).
+- The remediation identity of the assignment that registers the names of private endpoints (`Deploy-Private-DNS-Zones`)
+  needs permission to join the zones it registers into (`Microsoft.Network/privateDnsZones/join/action`). The library
+  provides roles for only 38 of the 70 zones, so `modules/policy` gives Private DNS Zone Contributor, scoped to the
+  place of the zones (the resource group). It is not given in the canary hierarchy. Before it was given, registration for
+  Cosmos DB and AI Search was refused for lack of permission (`production`, 2026-12-27).
 - The plan checks confirm that the remediation identities hold a role on every platform resource that the values of
   their assignments point to. If a library update adds an assignment with a missing role, it is found before
   remediation runs.

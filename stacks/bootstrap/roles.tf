@@ -47,7 +47,7 @@ locals {
     # はじめの 8 個で、作成、変更、削除が通ることを、実環境で確かめた。
     # 最後の 1 つは、カスタムの Private DNS ゾーンを、ハブの VNet にリンクするためのもの。
     vending_network = {
-      description = "払い出した VNet を、アドレスのプール、ネットワークグループ、Private DNS ゾーン、DNS の転送ルールセットに結び付け、ハブの VNet を Private DNS ゾーンにリンクし、ファイアウォールに払い出しごとの経路とルールを足し、広げた VNet とハブのピアリングを同期する操作だけを持つ。"
+      description = "払い出した VNet を、アドレスのプール、ネットワークグループ、Private DNS ゾーン、DNS の転送ルールセットに結び付け、ハブの VNet を Private DNS ゾーンにリンクし、プライベートエンドポイントの名前を Private DNS ゾーンに登録し、ファイアウォールに払い出しごとの経路とルールを足し、広げた VNet とハブのピアリングを同期する操作だけを持つ。"
       actions = [
         # AI ワークロード用の VNet を、DNS Private Resolver の転送ルールセットにリンクする（stacks/landing-zones/network.tf）。
         "Microsoft.Network/dnsForwardingRulesets/read",
@@ -76,6 +76,8 @@ locals {
         "Microsoft.Network/networkManagers/networkGroups/staticMembers/delete",
         "Microsoft.Network/networkManagers/networkGroups/staticMembers/read",
         "Microsoft.Network/networkManagers/networkGroups/staticMembers/write",
+        # AI の一式のプライベートエンドポイントの名前を、ハブの Private DNS ゾーンに登録する（modules/private-endpoint）。
+        "Microsoft.Network/privateDnsZones/join/action",
         "Microsoft.Network/privateDnsZones/virtualNetworkLinks/delete",
         "Microsoft.Network/privateDnsZones/virtualNetworkLinks/read",
         "Microsoft.Network/privateDnsZones/virtualNetworkLinks/write",

@@ -144,15 +144,31 @@ locals {
     } if try(item.identity.type, "None") != "None"
   ]...)
 
+  # プライベートエンドポイントの名前を Private DNS ゾーンに登録する割り当ての ID に、Private DNS ゾーンの共同作成者を、
+  # ゾーンの置き場所（リソースグループ）を範囲にして与える。
+  # ライブラリは、ゾーンごとのロールを、一部のゾーンの分しか出さない（70 個のうち 38 個。Cosmos DB、AI Search、
+  # Service Bus、App Service などの分がなく、登録が断られた。2026-12-27）。出す分も、これに含まれるので使わない。
+  dns_registration_assignment_name = "Deploy-Private-DNS-Zones"
+  dns_registration_role_assignments = {
+    for key, item in local.assignments : "${key}/${local.hub_link_roles.zones}@${local.resources.dns_resource_group_id}" => {
+      assignment_key = key
+      role_id        = local.hub_link_roles.zones
+      scope          = local.resources.dns_resource_group_id
+    } if item.name == local.dns_registration_assignment_name
+  }
+
   # 修復（DeployIfNotExists、Modify）に必要なロール。割り当てのマネージド ID に与える。
-  role_assignments = merge(local.hub_link_role_assignments, local.ddos_join_role_assignments, local.vm_agent_role_assignments, {
+  role_assignments = merge(local.hub_link_role_assignments, local.ddos_join_role_assignments, local.vm_agent_role_assignments, local.dns_registration_role_assignments, {
     for item in data.alz_architecture.this.policy_role_assignments :
     "${item.management_group_id}/${item.policy_assignment_name}/${basename(item.role_definition_id)}@${item.scope}" => {
       assignment_key = "${item.management_group_id}/${item.policy_assignment_name}"
       role_id        = basename(item.role_definition_id)
       scope          = item.scope
     }
-    if !contains(local.excluded_assignments, item.policy_assignment_name)
+    if !contains(local.excluded_assignments, item.policy_assignment_name) && !(
+      item.policy_assignment_name == local.dns_registration_assignment_name
+      && startswith(lower(item.scope), "${lower(local.resources.dns_resource_group_id)}/")
+    )
   })
 
   # 対象が管理グループのもの。
@@ -171,7 +187,7 @@ locals {
   role_assignments_on_ready_resources = {
     for key, item in local.role_assignments_on_resources : key => item
     if var.hierarchy == "root" && anytrue([
-      for group_id in local.resource_groups_ready : startswith(lower(item.scope), "${lower(group_id)}/")
+      for group_id in local.resource_groups_ready : startswith("${lower(item.scope)}/", "${lower(group_id)}/")
     ])
   }
   # 残りは、対象を作るスタックができたら、resource_groups_ready に足して割り当てる。

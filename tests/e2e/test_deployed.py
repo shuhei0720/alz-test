@@ -76,14 +76,13 @@ def test_diagram_is_drawn_from_azure(page: Page) -> None:
     # もとになった実行へのリンクは、基盤管理者にだけ返す。
     assert all(element["url"] == "" for element in found["elements"])
 
-    # production だけの部品は、切り替え項目で有効なときだけ描く。ハブがあれば、Azure のものを読む。
+    # production だけの部品は、切り替え項目で有効なときだけ描く。
     firewalls = [element for element in found["elements"] if element["kind"] == "firewall"]
     assert len(firewalls) == (len(platform.regions) if platform.toggles["firewall"] else 0)
-    hubs = [element for element in found["elements"] if element["kind"] == "hub"]
-    if firewalls and all(hub["state"] == "ok" for hub in hubs):
-        assert all(element["state"] == "ok" for element in firewalls)
-        # ファイアウォールのプライベート IP は、AzureFirewallSubnet の 5 番目のアドレス。
-        assert all(element["detail"].endswith(".4") for element in firewalls)
+    # 基盤のデプロイや削除の最中に動くこともある。その間は、まだないか、作りかけで IP がない。
+    # ファイアウォールのプライベート IP は、AzureFirewallSubnet の 5 番目のアドレス。
+    ready = [element for element in firewalls if element["state"] == "ok"]
+    assert all(element["detail"].endswith(".4") for element in ready)
 
 
 @pytest.mark.req("FR-PRT-14", "FR-PRT-15", "FR-PRT-16", "FR-PRT-11")
@@ -162,15 +161,20 @@ def test_addresses_are_read_from_the_network_manager(page: Page) -> None:
         assert page.request.get("/api/addresses").status == 409
         return
 
+    shared = naming.platform_resources(platform)["network_regions"]
+    # ハブは、基盤の VNet。だれにでも見せる。
+    hubs = {resources["hub_virtual_network_id"].lower() for resources in shared.values()}
     deadline = time.monotonic() + 900
     while True:
         found = page.request.get("/api/addresses")
-        if found.status == 200 or time.monotonic() >= deadline:
+        view = found.json() if found.status == 200 else {"pools": [], "allocations": []}
+        pools = {pool["name"]: pool for pool in view["pools"]}
+        # 基盤のデプロイの最中に動くこともある。プールがあるなら、ハブができるまで待つ。
+        built = not pools or hubs <= {item["id"].lower() for item in view["allocations"]}
+        if (found.status == 200 and built) or time.monotonic() >= deadline:
             break
         time.sleep(30)
     assert found.status == 200, found.text()
-    view = found.json()
-    pools = {pool["name"]: pool for pool in view["pools"]}
     page.goto("/addresses")
     if not pools:
         # 基盤のうち、ネットワークがまだない（デプロイや削除の途中）。
@@ -178,7 +182,6 @@ def test_addresses_are_read_from_the_network_manager(page: Page) -> None:
         return
 
     # プールの範囲は、設定から決まる。数字は IPAM が返す。
-    shared = naming.platform_resources(platform)["network_regions"]
     for region, resources in shared.items():
         wanted = resources["ipam_pools"]["landingzones"]
         pool = pools[wanted["id"].rsplit("/", 1)[1]]
@@ -186,9 +189,7 @@ def test_addresses_are_read_from_the_network_manager(page: Page) -> None:
         assert pool["total"] == ipaddress.ip_network(wanted["address_prefix"]).num_addresses
         assert 0 < pool["allocated"] + pool["available"] <= pool["total"]
         assert view["regions"][region]["available"] == pool["available"]
-    # ハブは、基盤の VNet。だれにでも見せる。
-    hubs = {resources["hub_virtual_network_id"].lower() for resources in shared.values()}
-    assert hubs <= {item["id"].lower() for item in view["allocations"]}
+    assert built
 
     room = page.get_by_role("list", name="リージョンごとの空き").get_by_role("listitem")
     expect(room).to_have_count(len(shared))
