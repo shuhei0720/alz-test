@@ -10,7 +10,8 @@ plan の検査が同じ設計で確かめるので、PR の段階で落ちる。
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from alzkit import naming, roles
@@ -148,6 +149,42 @@ def custom_role_problems(key: str, actions: Sequence[str], toggles: Mapping[str,
     else:
         problems.append(f"{key}: 設計にないロール")
     return problems
+
+
+# AI の一式を作るときに、払い出しのスタックが、作ったストレージと Cosmos DB で自分に渡すロール
+# （modules/ai-service の deployer）。所有者でも、中のデータの置き場所は、これがないと作れない。
+AI_BUILDER_ROLES = {
+    "microsoft.storage/storageaccounts": roles.STORAGE_BLOB_DATA_CONTRIBUTOR,
+    "microsoft.documentdb/databaseaccounts": "230815da-be43-4aae-9cb4-875f7bd000aa",
+}
+_IN_AI_SERVICE = re.compile(
+    r"(/subscriptions/[^/]+)/resourcegroups/rg-[^/]+-ai/providers/([^/]+/[^/]+)/[^/]+"
+)
+
+
+def unexpected_vending_roles(
+    found: Collection[tuple[str, str]], reserved: Collection[str]
+) -> list[tuple[str, str]]:
+    """払い出しの ID が、払い出したサブスクリプションで持つはずのないロール割り当て。
+
+    `found` は、基盤の側で渡すものを除いた割り当て。`reserved` は、基盤用と常設部分の
+    サブスクリプションのスコープ（所有者を持たない）。
+    持ってよいのは、払い出したサブスクリプションの所有者（作成者として得るか、人が割り当てる）と、
+    その中の AI の一式を作るためのロールだけ。
+    """
+    owned = {
+        scope
+        for scope, role in found
+        if role == roles.OWNER and re.fullmatch("/subscriptions/[^/]+", scope)
+    } - set(reserved)
+
+    def expected(scope: str, role: str) -> bool:
+        inside = _IN_AI_SERVICE.fullmatch(scope)
+        if inside:
+            return inside[1] in owned and AI_BUILDER_ROLES.get(inside[2]) == role
+        return scope in owned and role == roles.OWNER
+
+    return sorted(item for item in found if not expected(*item))
 
 
 def bootstrap_assignments(
