@@ -1,7 +1,6 @@
 # 払い出しの定義。書き方: docs/design/DES-006-vending.md
-# サブスクリプションを新しく作る流れ（2 段の適用）を、実物で、1 回で通るか確かめるためのもの（消してよい）。
-removed: true
-display_name: 新規作成の確認 2
+# 会社で共有する AI の一式を、実物で、1 回で作れるか確かめるためのもの（消してよい）。
+display_name: 共有の AI の確認
 owner: shuhei@testcojp596.onmicrosoft.com
 management_group: corp
 budget: 1000
@@ -11,7 +10,14 @@ access:
   role: reader
 networks:
   japaneast:
-    size: 24
-    subnets:
-    - name: snet-app
-      size: 26
+    size: 21
+    ai: true
+services:
+  ai:
+    shared: true
+    models:
+    - name: gpt-5.4-mini
+      processing: data-zone
+      capacity: 50
+    tool_hosts:
+    - learn.microsoft.com

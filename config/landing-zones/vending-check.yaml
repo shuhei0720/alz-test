@@ -14,3 +14,10 @@ networks:
     subnets:
     - name: snet-app
       size: 26
+services:
+  data:
+    shared: true
+    capacity: F2
+    hours:
+      start: 9
+      stop: 18
