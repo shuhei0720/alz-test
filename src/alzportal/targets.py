@@ -19,6 +19,7 @@ from alzkit import naming, roles
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.graph import GraphClient
+from alzportal import databricks
 from alzportal.access import ASSIGNMENTS_QUERY, Principals
 from alzportal.directory import ROLE_ASSIGNMENT_API, Directory
 from alzportal.i18n import t
@@ -185,7 +186,7 @@ class Targets:
             ]
         vending = self._vending()
         identity = naming.cicd_identity_name(self._platform, "vending")
-        if not vending or not self._owner(subscription_id, vending):
+        if vending is None or not self._owner(subscription_id, str(vending["id"]).lower()):
             return [
                 t(
                     f"払い出しの ID（{identity}）が、このサブスクリプションの所有者ではありません。"
@@ -223,8 +224,17 @@ class Targets:
             ]
         )
 
-    def _vending(self) -> str:
-        """払い出しの ID（マネージド ID）のサービスプリンシパルのオブジェクト ID。
+    def databricks_setup(self, landing_zone: str) -> databricks.Setup | None:
+        """会社で初めて Databricks を使うときの設定に要るもの。まだ読めなければ None。"""
+        graph = self._directory.graph
+        url = databricks.workspaces([landing_zone], graph).get(landing_zone)
+        identity = self._vending()
+        if url is None or identity is None:
+            return None
+        return databricks.Setup(url, str(identity["displayName"]), str(identity["appId"]))
+
+    def _vending(self) -> dict[str, Any] | None:
+        """払い出しの ID（マネージド ID）のサービスプリンシパル。
 
         表示名で探し、マネージド ID の元のリソースの ID でも確かめる（同じ表示名のアプリと
         取り違えない）。
@@ -235,14 +245,14 @@ class Targets:
             "servicePrincipals",
             **{
                 "$filter": f"displayName eq '{name}'",
-                "$select": "id,servicePrincipalType,alternativeNames",
+                "$select": "id,appId,displayName,servicePrincipalType,alternativeNames",
             },
         ):
             if item.get("servicePrincipalType") != "ManagedIdentity":
                 continue
             if any(alias.lower() == resource_id for alias in item.get("alternativeNames", [])):
-                return str(item["id"]).lower()
-        return ""
+                return item
+        return None
 
     def _owner(self, subscription_id: str, object_id: str) -> bool:
         """サブスクリプションか、その上で、所有者のロールを持つか。"""

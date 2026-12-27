@@ -62,6 +62,7 @@ The same content can also be read in the self-service portal ("Documents" and "L
 | ADR-0052 | [Turn the template's changes into a branch with a throwaway GitHub App, and let the person merge them with a pull request](adr/ADR-0052-template-updates-with-a-throwaway-app.en.md) | Approved | 2026-12-24 |
 | ADR-0053 | [Build a complete set of AI services from the landing zone definition. Share one in the company, and place dedicated ones where needed](adr/ADR-0053-ai-service.en.md) | Approved | 2026-12-27 |
 | ADR-0054 | [Build a set of data services with Microsoft Fabric. Share one capacity in the company, and separate places by team](adr/ADR-0054-data-service.en.md) | Approved | 2026-12-27 |
+| ADR-0055 | [Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone](adr/ADR-0055-databricks-service.en.md) | Approved | 2026-12-27 |
 | DES-001 | [Architecture (overall design)](design/DES-001-architecture.en.md) | Approved | 2026-12-23 |
 | DES-002 | [Detailed design (base of the always-on part)](design/DES-002-control-plane.en.md) | Approved | 2026-12-23 |
 | DES-003 | [Detailed design (management groups and policies)](design/DES-003-governance.en.md) | Approved | 2026-12-23 |

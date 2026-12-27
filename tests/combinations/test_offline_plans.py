@@ -128,7 +128,7 @@ def _write(path: Path, content: Any) -> None:
     path.write_text(yaml.safe_dump(content, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
-# 見本の払い出しに足す、基盤が作るサービス（AI とデータの一式）を持つ払い出し。
+# 見本の払い出しに足す、基盤が作るサービス（AI、データ、Databricks の一式）を持つ払い出し。
 # 見本の画面は free の構成で、共有の AI を置けないので、見本には入れず、ここで足す。
 # ファイアウォールがある構成では共有、ない構成では専用で作る。
 SERVICES_ZONE = "services"
@@ -151,9 +151,15 @@ def _services(firewall: bool, region: str) -> tuple[dict[str, Any], dict[str, An
         "services": {
             "ai": ai,
             "data": {"shared": True, "capacity": "F2", "hours": {"start": 9, "stop": 18}},
+            "databricks": {
+                "shared": True,
+                "sql_size": "2X-Small",
+                "hosts": ["pypi.org"],
+                "client_ranges": ["20.18.0.0/24"],
+            },
         },
     }
-    return zone, {"data": True, **({"ai": AI_USE} if firewall else {})}
+    return zone, {"data": True, "databricks": True, **({"ai": AI_USE} if firewall else {})}
 
 
 def _own_use(team: str) -> dict[str, Any]:
@@ -209,7 +215,7 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
 
     答えを書いていないデータソースは、偽のプロバイダーが、空の値で答える。
     """
-    identity = _properties(principalId=OBJECT_ID)
+    identity = _properties(clientId=OBJECT_ID, principalId=OBJECT_ID)
     authorization = "/providers/Microsoft.Authorization"
     zones = {**demo.LANDING_ZONES, SERVICES_ZONE: _services(False, regions[0])[0]}
     exemptions = [
@@ -311,13 +317,20 @@ def mock_file(stack: str, regions: list[str]) -> dict[str, Any]:
     """スタックを、偽のプロバイダーで plan する、`terraform test` のファイル。"""
     answers = _answers(stack, regions)
     used = (REPO_ROOT / "stacks" / stack / "terraform.tf").read_text(encoding="utf-8")
-    providers = ["azapi", *(name for name in ("msgraph", "fabric") if f'provider "{name}"' in used)]
+    others = ("msgraph", "fabric", "databricks")
+    providers = ["azapi", *(name for name in others if f'provider "{name}"' in used)]
     runs: dict[str, dict[str, Any]] = {"plan": {"command": "plan"}}
     if stack in ("landing-zones", "purchases"):
         # 払い出しごとに、1 回。
         runs = {
             name: {"command": "plan", "variables": {"name": name}}
             for name in [*demo.LANDING_ZONES, SERVICES_ZONE]
+        }
+    if stack == "landing-zones":
+        # PR の plan の ID は、Databricks の中を読めない。作る前の一式でも、plan できること。
+        runs["unreadable"] = {
+            "command": "plan",
+            "variables": {"name": SERVICES_ZONE, "databricks_readable": False},
         }
     if stack == "portal":
         runs["plan"]["variables"] = {"release": "0" * 40}

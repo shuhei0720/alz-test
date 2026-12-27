@@ -94,3 +94,27 @@ def test_data_services_that_differ_are_told() -> None:
     assert len(service_checks.data_problems(arm, GROUP, {"capacity": "F2"})) == 1
     arm.answers[WORKFLOWS] = [schedule("resume", 8), schedule("suspend", 18, "Disabled")]
     assert len(service_checks.data_problems(arm, GROUP, wanted)) == 2
+
+
+def test_databricks_that_differs_is_told() -> None:
+    providers = f"{GROUP}/providers"
+    storage: dict[str, Any] = {"publicNetworkAccess": "Disabled", "allowSharedKeyAccess": False}
+    arm: Any = Arm(
+        {
+            f"{providers}/Microsoft.Databricks/workspaces": [
+                {"name": "dbw", "properties": {"computeMode": "Serverless"}}
+            ],
+            f"{providers}/Microsoft.Storage/storageAccounts": [
+                {"name": "st", "id": "st", "properties": storage}
+            ],
+            f"{providers}/Microsoft.KeyVault/vaults": [
+                {"name": "kv", "properties": {"publicNetworkAccess": "Disabled"}}
+            ],
+            # 使うのをやめたチームの場所は、残っていてよい。
+            "st/blobServices/default/containers": [{"name": "sales"}, {"name": "gone"}],
+        }
+    )
+    assert service_checks.databricks_problems(arm, GROUP, ["sales"]) == []
+    storage["allowSharedKeyAccess"] = True
+    del arm.answers[f"{providers}/Microsoft.Databricks/workspaces"]
+    assert len(service_checks.databricks_problems(arm, GROUP, ["sales", "factory"])) == 3

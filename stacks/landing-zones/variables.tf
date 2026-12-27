@@ -27,3 +27,22 @@ variable "fabric_readable" {
   type        = bool
   default     = true
 }
+
+variable "databricks_readable" {
+  description = <<-EOT
+    Databricks の一式の中を読めるか。PR の plan の ID（読み取り専用）は、読めない（fabric_readable と同じ理由）。
+    パイプラインが、plan のジョブで false を渡す。
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "databricks_account_id" {
+  description = <<-EOT
+    会社の Databricks のアカウントの ID。Azure が、会社で初めてのワークスペースと一緒に作る。Azure Resource Manager
+    からは読めないので、パイプラインが、できたワークスペースの入口から読んで渡す（alzkit databricks account）。
+    既定の値は、まだワークスペースがないときの、PR の plan のためのもの。
+  EOT
+  type        = string
+  default     = "00000000-0000-0000-0000-000000000000"
+}

@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-27
 summary: From landing zone and team definitions to subscriptions, VNets and access
 minutes: 40
-source_hash: "fb8f02ce2bc6"
+source_hash: "f66476f872ad"
 ---
 
 # Vending and teams
@@ -315,11 +315,12 @@ a role that lets them register records.
 `firewall_rules` go into the firewall policy as a per-landing-zone rule collection group `rcg-lz-<name>` (priority 20000).
 Only the `production` configuration has a firewall, so in `free` they have no effect even if written.
 
-### 4.8 Services the platform creates inside (AI services and data services)
+### 4.8 Services the platform creates inside (AI services, data services and Databricks)
 
 Normally the users create what is inside a subscription. Only what is written in `services` is created by the platform, which also keeps
 its configuration afterwards ([services.tf](../../stacks/landing-zones/services.tf),
-[data-service.tf](../../stacks/landing-zones/data-service.tf)). The ones that exist now are `ai` and `data`.
+[data-service.tf](../../stacks/landing-zones/data-service.tf), [databricks.tf](../../stacks/landing-zones/databricks.tf)). The ones that
+exist now are `ai`, `data` and `databricks`.
 
 AI services (`ai`, [ADR-0053](../adr/ADR-0053-ai-service.en.md)):
 
@@ -339,6 +340,16 @@ Data services (`data`, [ADR-0054](../adr/ADR-0054-data-service.en.md)):
 - Fabric is a SaaS operated by Microsoft. It does not go inside a VNet; who can use it is decided by Entra ID sign-in and roles.
 - When it runs only in set hours on weekdays, there is no charge while it is stopped. When a request is approved while it is stopped, the
   pipeline starts it only when needed, creates what is needed, and puts it back ([capacity.py](../../src/alzkit/capacity.py)).
+
+Databricks (`databricks`, [ADR-0055](../adr/ADR-0055-databricks-service.en.md)):
+
+- In `rg-<name>-databricks`, the platform creates a serverless workspace and the closed storage for the data, and for each team one catalog
+  (the place for data) and one SQL compute. The contents are in [modules/databricks-service](../../modules/databricks-service/main.tf).
+- The storage is made with the same part as the AI services ([modules/encrypted-storage](../../modules/encrypted-storage/storage.tf)). Access
+  with keys is turned off, the data is encrypted with the company's own key, and a network security perimeter closes it.
+- The settings inside are created by the vending identity as an administrator of the Databricks account. Only the first time the company uses
+  Databricks, a person makes it that administrator. The pipeline creates the workspace first, waits for that work, and then creates the rest
+  ([databricks.py](../../src/alzkit/databricks.py)).
 
 ### 4.9 Agent project
 

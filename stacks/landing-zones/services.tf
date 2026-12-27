@@ -111,11 +111,11 @@ locals {
 # このスタックを適用する ID（vending）のオブジェクト ID。いま動かしている ID（PR の plan では、読み取り専用の ID）ではなく、
 # 名前で引く。サービスを作るには、作る ID に、保存先のロールや、容量の管理者の役目が要る。
 data "azapi_resource" "vending_identity" {
-  count = local.ai == null && local.data == null ? 0 : 1
+  count = local.ai == null && local.data == null && local.databricks == null ? 0 : 1
 
   type                   = "Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30"
   resource_id            = "${module.config.control_plane.cicd_identity_id_prefix}vending"
-  response_export_values = ["properties.principalId"]
+  response_export_values = ["properties.clientId", "properties.principalId"]
 }
 
 # 枠は、サブスクリプションごとに Azure が決める。作ったばかりのサブスクリプションは、多くのモデルの枠が 0 のことがある

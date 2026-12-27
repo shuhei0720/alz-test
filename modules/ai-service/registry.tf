@@ -17,7 +17,7 @@ resource "azapi_resource" "registry" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azapi_resource.encryption_identity.id]
+    identity_ids = [module.files.identity.id]
   }
 
   body = {
@@ -34,8 +34,8 @@ resource "azapi_resource" "registry" {
       encryption = {
         status = "enabled"
         keyVaultProperties = {
-          identity      = azapi_resource.encryption_identity.output.properties.clientId
-          keyIdentifier = azapi_resource.key.output.properties.keyUri
+          identity      = module.files.identity.output.properties.clientId
+          keyIdentifier = module.files.key.output.properties.keyUri
         }
       }
       policies = {
@@ -48,8 +48,6 @@ resource "azapi_resource" "registry" {
   schema_validation_enabled = false
   response_export_values    = ["properties.loginServer"]
   retry                     = { error_message_regex = concat(var.retry_errors, local.retry_key) }
-
-  depends_on = [azapi_resource.encryption_role]
 }
 
 module "registry_endpoint" {

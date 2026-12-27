@@ -208,7 +208,7 @@ def test_the_shared_data_service_works_without_a_firewall() -> None:
     assert services.shared({"data": shared}, "ai") is None
 
     teams = {"sales": using, "factory": {}, "lab": {"data": False}}
-    assert services.data_users(shared, teams) == ["sales"]
-    assert services.data_users(_data(users=[{"team": "factory"}]), teams) == ["factory"]
-    assert services.data_users({}, teams) == []
+    assert services.team_users("data", shared, teams) == ["sales"]
+    assert services.team_users("data", _data(users=[{"team": "factory"}]), teams) == ["factory"]
+    assert services.team_users("data", {}, teams) == []
     assert naming.data_workspace("shop", "営業") == "営業 (shop)"

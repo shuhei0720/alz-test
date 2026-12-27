@@ -20,8 +20,9 @@ First public version. No version has been tagged yet.
   type for AI workloads, VNets that can be expanded later, custom Private DNS zones, policy exemptions,
   firewall rules, and purchases of reservations and savings plans, each as a request.
 - AI services (Microsoft Foundry, AI Search, Cosmos DB, API Management, Container Registry; private and
-  keyless) and data services (Microsoft Fabric), created by a request and ready to use. One set can be
-  shared by the whole company, with a place and a cost limit for each team, or dedicated to a subscription.
+  keyless), data services (Microsoft Fabric) and Databricks (serverless, with its data in closed storage),
+  created by a request and ready to use. One set can be shared by the whole company, with a separate place
+  for each team, or dedicated to a subscription.
 - Self-service portal (FastAPI and React on Container Apps): requests that become pull requests,
   approvals, ledgers, dashboards for cost, security and compliance, IP address management, notifications,
   and three agents (configuration advice, questions, administrator investigation).

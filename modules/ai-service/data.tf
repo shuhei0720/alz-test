@@ -1,75 +1,29 @@
 # エージェントのデータを置く 3 つのサービス。Foundry のプロジェクトがある間は、消せない
 # （消すと、会話・ファイル・検索が使えなくなり、元に戻せない）。
 
-# ファイル（エージェントに渡したファイルと、作ったファイル）。
-resource "azapi_resource" "storage" {
-  type      = "Microsoft.Storage/storageAccounts@2026-09-01"
-  parent_id = var.resource_group_id
-  name      = local.names.storage
-  location  = var.location
-  tags      = var.tags
+# ファイル（エージェントに渡したファイルと、作ったファイル）と、暗号化の鍵。
+# 鍵は、この一式のほかの部品も使う。
+module "files" {
+  source = "../encrypted-storage"
 
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [azapi_resource.encryption_identity.id]
+  subscription         = var.subscription
+  resource_group_id    = var.resource_group_id
+  tenant_id            = var.tenant_id
+  location             = var.location
+  tags                 = var.tags
+  assignment_namespace = local.assignment_namespace
+  retry_errors         = var.retry_errors
+  retry_key            = local.retry_key
+
+  names = {
+    identity  = "id-${var.name}-ai-encryption"
+    key_vault = local.names.key_vault
+    storage   = local.names.storage
+    perimeter = "nsp-${var.name}-ai"
   }
 
-  body = {
-    kind = "StorageV2"
-    sku  = { name = "Standard_ZRS" }
-    properties = {
-      accessTier                   = "Hot"
-      minimumTlsVersion            = "TLS1_2"
-      supportsHttpsTrafficOnly     = true
-      allowBlobPublicAccess        = false
-      allowSharedKeyAccess         = false
-      defaultToOAuthAuthentication = true
-      allowCrossTenantReplication  = false
-      allowedCopyScope             = "AAD"
-      # Foundry の通信だけは、ストレージを囲む境界（perimeter.tf）が通す。
-      # SecuredByPerimeter と書いても、ガードレールが Disabled に書き換える（実環境で確認）。
-      publicNetworkAccess = "Disabled"
-      isSftpEnabled       = false
-      isLocalUserEnabled  = false
-      # キーは使わない（共有キーは禁止）が、ガードレールがキーの期限を求める。
-      keyPolicy = { keyExpirationPeriodInDays = 90 }
-      # リソースごとの例外（resourceAccessRules）は書かない。Defender for Cloud が足す（ADR-0016）。
-      networkAcls = { defaultAction = "Deny", bypass = "None", ipRules = [], virtualNetworkRules = [] }
-      encryption = {
-        identity                        = { userAssignedIdentity = azapi_resource.encryption_identity.id }
-        keySource                       = "Microsoft.Keyvault"
-        keyvaultproperties              = { keyname = azapi_resource.key.name, keyvaulturi = trimsuffix(azapi_resource.key_vault.output.properties.vaultUri, "/") }
-        requireInfrastructureEncryption = true
-        services = {
-          for service in ["blob", "file", "queue", "table"] : service => { enabled = true, keyType = "Account" }
-        }
-      }
-    }
-  }
-
-  response_export_values = []
-  # 鍵を使うロールが効くまで、数分かかる。
-  retry = { error_message_regex = concat(var.retry_errors, local.retry_key) }
-
-  depends_on = [azapi_resource.encryption_role]
-}
-
-# 消したものを、7 日間は戻せるようにする。Azure がストレージと一緒に作るもの（default）を、書き換える。
-resource "azapi_update_resource" "blob_service" {
-  type      = "Microsoft.Storage/storageAccounts/blobServices@2026-09-01"
-  parent_id = azapi_resource.storage.id
-  name      = "default"
-
-  body = {
-    properties = {
-      deleteRetentionPolicy          = { enabled = true, days = 7 }
-      containerDeleteRetentionPolicy = { enabled = true, days = 7 }
-      cors                           = { corsRules = [] }
-    }
-  }
-
-  response_export_values = []
-  retry                  = { error_message_regex = var.retry_errors }
+  # エージェントに渡すファイルは、Foundry のサービス側（ネットワークの外）が、プロジェクトの ID でストレージに書く。
+  inbound = { "from-foundry" = { subscriptions = [{ id = var.subscription }] } }
 }
 
 # 会話の記録と、エージェントの定義。使った分だけの課金（サーバーレス）。30 日前までの、どの時点にも戻せる。
@@ -82,7 +36,7 @@ resource "azapi_resource" "cosmos" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azapi_resource.encryption_identity.id]
+    identity_ids = [module.files.identity.id]
   }
 
   body = {
@@ -97,8 +51,8 @@ resource "azapi_resource" "cosmos" {
       minimalTlsVersion                  = "Tls12"
       publicNetworkAccess                = "Disabled"
       networkAclBypass                   = "None"
-      defaultIdentity                    = "UserAssignedIdentity=${azapi_resource.encryption_identity.id}"
-      keyVaultKeyUri                     = azapi_resource.key.output.properties.keyUri
+      defaultIdentity                    = "UserAssignedIdentity=${module.files.identity.id}"
+      keyVaultKeyUri                     = module.files.key.output.properties.keyUri
       backupPolicy                       = { type = "Continuous", continuousModeProperties = { tier = "Continuous30Days" } }
     }
   }
@@ -118,8 +72,6 @@ resource "azapi_resource" "cosmos" {
   schema_validation_enabled = false
   response_export_values    = []
   retry                     = { error_message_regex = concat(var.retry_errors, local.retry_key) }
-
-  depends_on = [azapi_resource.encryption_role]
 }
 
 # 検索（ファイルの中身を探すための索引）。2 台で動かし、1 台が止まっても使える。
@@ -133,7 +85,7 @@ resource "azapi_resource" "search" {
 
   identity {
     type         = "SystemAssigned, UserAssigned"
-    identity_ids = [azapi_resource.encryption_identity.id]
+    identity_ids = [module.files.identity.id]
   }
 
   body = {
@@ -149,11 +101,11 @@ resource "azapi_resource" "search" {
       encryptionWithCmk = {
         enforcement = "Enabled"
         serviceLevelEncryptionKey = {
-          keyVaultUri     = azapi_resource.key_vault.output.properties.vaultUri
-          keyVaultKeyName = azapi_resource.key.name
+          keyVaultUri     = module.files.key_vault.output.properties.vaultUri
+          keyVaultKeyName = module.files.key.name
           identity = {
             "@odata.type"        = "#Microsoft.Azure.Search.DataUserAssignedIdentity"
-            userAssignedIdentity = azapi_resource.encryption_identity.id
+            userAssignedIdentity = module.files.identity.id
           }
         }
       }
@@ -170,6 +122,4 @@ resource "azapi_resource" "search" {
   schema_validation_enabled = false
   response_export_values    = ["identity.principalId"]
   retry                     = { error_message_regex = concat(var.retry_errors, local.retry_key) }
-
-  depends_on = [azapi_resource.encryption_role]
 }

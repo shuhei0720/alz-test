@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from alzkit import __main__ as cli
-from alzkit import arm, ci, config, naming
+from alzkit import arm, ci, config, databricks, naming
 from alzkit.__main__ import main
 from alzkit.arm import ArmClient
 from alzkit.paths import RepoPaths
@@ -39,6 +39,7 @@ def test_sign_in_environment_uses_oidc_and_carries_no_secret(platform: config.Pl
     assert environment["ARM_SUBSCRIPTION_ID"] == platform.control_plane_subscription_id
     # データの一式（Microsoft Fabric）を作るプロバイダーも、同じ ID で、同じように入る。
     assert environment["FABRIC_USE_OIDC"] == "true"
+    assert environment["DATABRICKS_AUTH_TYPE"] == "github-oidc-azure"
     assert environment["FABRIC_CLIENT_ID"] == environment["AZURE_CLIENT_ID"]
     assert environment["FABRIC_TENANT_ID"] == platform.tenant_id
     assert not [key for key in environment if "SECRET" in key or "PASSWORD" in key]
@@ -1789,6 +1790,36 @@ def test_new_subscription_is_created_and_waited_for_before_the_rest_is_planned(
     created = run.index('uv run alzkit ci new-subscription "$INSTANCE" --wait --settle')
     assert run.index("terraform apply") < created
     assert 'elif [ "$step" = created ]' in run[created:]
+
+
+@pytest.mark.req("FR-VND-16")
+def test_databricks_account_is_waited_for_before_the_rest_is_planned(repo: RepoPaths) -> None:
+    """Databricks の一式は、ワークスペースまでを先に作り、会社のアカウントを使えるのを待つ。"""
+    steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
+    names = [step.get("name") for step in steps]
+    # ポータルが、この名前のステップが動いているのを見て、手順を出す。
+    at = names.index(databricks.SETUP_STEP)
+    assert names.index("Create the subscription first") < at < names.index("Plan")
+    run = steps[at]["run"]
+    order = [
+        "first azapi_resource.workspace",
+        "databricks wait-account",
+        "first databricks_workspace_network_option.this",
+        "databricks wait-workspace",
+    ]
+    assert [run.index(part) for part in order] == sorted(run.index(part) for part in order)
+    # 先に適用するものは、部品にある。
+    module = (repo.root / "modules" / "databricks-service").glob("*.tf")
+    text = "".join(path.read_text(encoding="utf-8") for path in module)
+    for kind, name in (
+        ("azapi_resource", "workspace"),
+        ("databricks_workspace_network_option", "this"),
+    ):
+        assert f'resource "{kind}" "{name}" {{' in text
+    # 削除では、待たない。通信の決まりは、最後に消す。
+    assert run.index('"$MODE" = destroy') < run.index(order[0])
+    cleanup = steps[names.index("Clean up what the destroy leaves behind")]["run"]
+    assert "alzkit databricks remove-policies" in cleanup
 
 
 def test_new_subscription_command_prints_the_step(

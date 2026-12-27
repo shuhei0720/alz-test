@@ -17,6 +17,9 @@ uv run alzkit vm-monitoring cleanup VM Insights と変更履歴の関連付け�
 uv run alzkit leftovers before|after <スタック>  基盤の削除で、Terraform では消えないものを消す
 uv run alzkit capacity wake <払い出し>  適用に要るなら、止まっているデータの容量を動かす
 uv run alzkit capacity sleep <容量>  適用のために動かしたデータの容量を止める
+uv run alzkit databricks step|account <払い出し>  Databricks の、設定の段階と、会社のアカウント
+uv run alzkit databricks wait-account|wait-workspace <払い出し>  Databricks を使えるまで待つ
+uv run alzkit databricks remove-policies <払い出し>  消した一式の、通信の決まりを消す
 uv run alzkit detach <対象>         費用のかかる部品を外す前に、使っている側から手放す
 uv run alzkit seed plan             種まきで何が変わるかを表示する（読み取りだけ）
 uv run alzkit seed apply            種まきを実行する
@@ -341,6 +344,52 @@ def _capacity(paths: RepoPaths, args: argparse.Namespace) -> int:
     return 0
 
 
+def _databricks(paths: RepoPaths, args: argparse.Namespace) -> int:
+    """Databricks の一式を作る適用で、会社のアカウントを使えるようになるのを待つ。"""
+    from alzkit import databricks
+    from alzkit.credential import default_credential
+
+    if args.databricks_command == "remove-policies":
+        platform = config.load(paths.config)
+        credential = default_credential(platform.tenant_id)
+        if left := databricks.remove_policies(credential, args.account, args.instance):
+            print(
+                "::warning::Databricks のアカウントに、使われていない通信の決まりが残りました"
+                f"（{', '.join(left)}）。残っても、何にも効きません。"
+            )
+        return 0
+    # まだ何も適用していない払い出しの state は、空。
+    state = json.loads(sys.stdin.read() or "{}")
+    if args.databricks_command == "step":
+        definition = config.read_landing_zones(paths.config).get(args.instance, {})
+        print(databricks.step(definition, state))
+        return 0
+    found = databricks.workspace(state)
+    if found is None:
+        return 0  # 一式がない払い出しか、まだ何も作っていない。
+    platform = config.load(paths.config)
+    # 標準出力には、GITHUB_ENV に足す 1 行だけを書く。
+    client = databricks.Databricks(
+        found,
+        default_credential(platform.tenant_id),
+        report=lambda message: print(message, file=sys.stderr, flush=True),
+    )
+    try:
+        if args.databricks_command == "wait-account":
+            account = client.wait_for_account()
+        elif args.databricks_command == "wait-workspace":
+            client.wait_for_workspace()
+            return 0
+        else:
+            account = client.account_id()
+    except databricks.DatabricksNotReady as error:
+        print(f"::error title={args.instance} の Databricks::{error}", file=sys.stderr)
+        return 1
+    if account is not None:
+        print(f"TF_VAR_databricks_account_id={account}")
+    return 0
+
+
 def _cleanup(paths: RepoPaths, args: argparse.Namespace, module: Any, noun: str) -> int:
     """ポリシーが作ったもののうち、Terraform が持っていないものを消す。
 
@@ -641,6 +690,24 @@ def _parser() -> argparse.ArgumentParser:
     capacity_sleep = capacity_commands.add_parser("sleep", help="適用のために動かした容量を止める")
     capacity_sleep.add_argument("capacity", help="容量のリソース ID")
 
+    databricks_parser = commands.add_parser(
+        "databricks",
+        help="Databricks の一式を作る適用で、会社のアカウントを使えるまで待つ。"
+        "標準入力から、払い出しの state（terraform state pull）を読む",
+    )
+    databricks_parser.add_argument(
+        "databricks_command",
+        choices=("step", "account", "wait-account", "wait-workspace", "remove-policies"),
+        help="step: 適用の前にすること。account: 会社のアカウントの ID。"
+        "wait-account: パイプラインの ID が、アカウントの管理者になるまで待つ。"
+        "wait-workspace: 通信の決まりが、ワークスペースに行き渡るまで待つ。"
+        "remove-policies: 消した払い出しの、通信の決まりを消す（state は読まない）",
+    )
+    databricks_parser.add_argument("instance", help="払い出しの名前")
+    databricks_parser.add_argument(
+        "--account", default="", help="会社のアカウントの ID（remove-policies だけ）"
+    )
+
     leftovers_parser = commands.add_parser(
         "leftovers", help="基盤の削除で、Terraform では消えないものを消す"
     )
@@ -838,6 +905,8 @@ def _main(argv: list[str] | None) -> int:
     if args.command == "detach":
         return _detach(paths, args)
 
+    if args.command == "databricks":
+        return _databricks(paths, args)
     if args.command == "capacity":
         return _capacity(paths, args)
 

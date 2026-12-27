@@ -514,6 +514,16 @@ def data_workspace(name: str, team_display_name: str) -> str:
     return f"{team_display_name} ({name})"
 
 
+def databricks_resource_group(name: str) -> str:
+    """Databricks の一式を置くリソースグループ。払い出しに 1 つ。"""
+    return f"rg-{name}-databricks"
+
+
+def databricks_catalog(name: str, team: str, *, shared: bool) -> str:
+    """チームのデータの場所（カタログ）の名前。Terraform の modules/databricks-service と同じ。"""
+    return (team if shared else f"{name}_{team}").replace("-", "_")
+
+
 def ai_firewall_rules(region: str) -> list[dict[str, Any]]:
     """AI ワークロード用の VNet に足すファイアウォールのルール（リージョンの名前を入れたもの）。"""
     return [

@@ -1,11 +1,12 @@
-"""基盤が作るサービス（払い出しの定義の services。docs/adr/ADR-0053、ADR-0054）の決まりと検査。
+"""基盤が作るサービス（払い出しの定義の services。ADR-0053、ADR-0054、ADR-0055）の決まりと検査。
 
-AI の一式（services.ai）と、データの一式（services.data）がある。どちらにも、会社で共有するもの
-（shared。種類ごとに 1 つ）と、払い出しに専用のものがある。中身は同じで、使うチームを書く場所だけが
-違う。共有のものは、チームの定義（config/teams/<名前>.yaml の ai と data）、専用のものは、払い出しの
-定義（services.ai.users と services.data.users）。
+AI の一式（services.ai）、データの一式（services.data）、Databricks の一式（services.databricks）が
+ある。どれにも、会社で共有するもの（shared。種類ごとに 1 つ）と、払い出しに専用のものがある。中身は
+同じで、使うチームを書く場所だけが違う。共有のものは、チームの定義（config/teams/<名前>.yaml の、
+同じ名前のキー）、専用のものは、払い出しの定義（services.<種類>.users）。
 """
 
+import ipaddress
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import Any
 
@@ -16,7 +17,11 @@ AI_PARTS = ("callers", "builders")
 """チームの使い方のうち、アプリを書くもの。モデルを呼ぶアプリと、コンテナーを置くアプリ。"""
 
 
-NAMES = {"ai": ("AI", "AI service"), "data": ("データの一式", "data service")}
+NAMES = {
+    "ai": ("AI", "AI service"),
+    "data": ("データの一式", "data service"),
+    "databricks": ("Databricks の一式", "Databricks service"),
+}
 """サービスの種類と、文に書くときの呼び名（日本語と英語）。"""
 
 
@@ -62,14 +67,19 @@ def ai_users(
     }
 
 
-def data_users(definition: Mapping[str, Any], teams: Mapping[str, Mapping[str, Any]]) -> list[str]:
-    """データの一式を使うチーム。Terraform（stacks/landing-zones/data-service.tf）と同じ規則。"""
-    data = definition.get("services", {}).get("data")
-    if data is None:
+def team_users(
+    service: str, definition: Mapping[str, Any], teams: Mapping[str, Mapping[str, Any]]
+) -> list[str]:
+    """データか Databricks の一式（`service`）を使うチーム。
+
+    Terraform（stacks/landing-zones の data-service.tf と databricks.tf）と同じ規則。
+    """
+    found = definition.get("services", {}).get(service)
+    if found is None:
         return []
-    if not data.get("shared"):
-        return [user["team"] for user in data.get("users", [])]
-    return [team for team, found in sorted(teams.items()) if found.get("data")]
+    if not found.get("shared"):
+        return [user["team"] for user in found.get("users", [])]
+    return [team for team, written in sorted(teams.items()) if written.get(service)]
 
 
 def _is_object_id(reference: str) -> bool:
@@ -122,6 +132,23 @@ def check(
             "止める時刻は、動かし始める時刻より後にしてください",
             english="The stop hour must be after the start hour",
         )
+    for index, written in enumerate(services.get("databricks", {}).get("client_ranges", [])):
+        if not _is_public_range(written):
+            yield Problem(
+                source,
+                f"/services/databricks/client_ranges/{index}",
+                "グローバル IP アドレスの範囲を、/16 か、それより狭く書いてください",
+                english="Write a range of public IP addresses, /16 or narrower",
+            )
+
+
+def _is_public_range(written: str) -> bool:
+    """会社の出口にできる範囲か。社内のアドレスと、広すぎる範囲は断る。"""
+    try:
+        found = ipaddress.IPv4Network(written)
+    except ValueError:
+        return False
+    return found.prefixlen >= 16 and found.is_global
 
 
 def _check_users(
@@ -173,8 +200,10 @@ def _check_users(
 
 
 def _joined(name: str) -> str:
-    """「会社で共有する」に続ける形。英字で始まる名前の前には、空白を入れる。"""
-    return f" {name} " if name.isascii() else name
+    """文の中に置く形。英字で始まるか終わる名前の、かなや漢字との間には、空白を入れる。"""
+    before = " " if name[0].isascii() else ""
+    after = " " if name[-1].isascii() else ""
+    return f"{before}{name}{after}"
 
 
 def _check_ai(
@@ -309,7 +338,7 @@ def check_shared(
         return
     if not firewall:
         # スポーク同士は、ファイアウォールを通ってつながる。ないと、ほかの払い出しから届かない。
-        # データの一式（Fabric）は SaaS なので、ファイアウォールがなくても共有できる。
+        # データの一式（Fabric）と Databricks は SaaS なので、ファイアウォールがなくても共有できる。
         yield Problem(
             f"config/landing-zones/{owner}.yaml",
             "/services/ai/shared",

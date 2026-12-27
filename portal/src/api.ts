@@ -207,14 +207,27 @@ export type RequestItem = {
   estimate: Estimate | null;
   /** アカウントの作成の申請で、作った人を、チームに入れられたか。まだ作っていなければ null。 */
   joined: boolean | null;
-  /** 検査中か適用中のまま、進んでいない理由。GitHub の承認待ちか、始まらない。進んでいれば空。 */
-  stuck: "" | "approval" | "late";
+  /** 検査中か適用中のまま、進んでいない理由。GitHub の承認待ち、始まらない、Databricks の設定待ち。進んでいれば空。 */
+  stuck: "" | "approval" | "late" | "databricks";
+  /** 会社で初めての Databricks を作る申請か。途中で 1 回だけ、人の設定が要る。基盤管理者にだけ届く。 */
+  first_databricks: boolean;
+  /** その設定に要るもの。設定を待っているあいだと、待ちきれずに止まった後だけ、基盤管理者に届く。 */
+  databricks: DatabricksSetup | null;
   /** 既存のサブスクリプションを使う払い出しで、承認の前に実行するコマンド。基盤管理者にだけ届く。要らなければ空。 */
   prepare: string;
   /** サブスクリプションを新しく作る払い出しの申請か。適用に、ふだんより長くかかる。 */
   creates: boolean;
   /** 基盤の構成の申請で、適用すると、ログの書き出し先が消せなくなる日数。ロックしないなら null。 */
   locks: number | null;
+};
+
+/** 会社で初めて Databricks を使うときの設定に要るもの。 */
+export type DatabricksSetup = {
+  /** できたワークスペースの入口。 */
+  url: string;
+  /** Databricks の管理者にする相手（基盤のパイプラインの ID）。 */
+  name: string;
+  application_id: string;
 };
 
 /** 受け取ったアカウント。サインインの名前とパスワードは、この応答にだけ載る。 */
@@ -1519,6 +1532,25 @@ export function useTeamData(name: string) {
   return useQuery({
     queryKey: ["teams", name, "data"],
     queryFn: () => get<TeamData[]>(`/api/teams/${encodeURIComponent(name)}/data`),
+  });
+}
+
+/** チームが使える Databricks と、その入口。 */
+export type TeamDatabricks = {
+  landing_zone: string;
+  display_name: string;
+  shared: boolean;
+  sql_size: string;
+  warehouse: string;
+  catalog: string;
+  /** ワークスペースの入口。まだ作られていなければ、空。 */
+  url: string;
+};
+
+export function useTeamDatabricks(name: string) {
+  return useQuery({
+    queryKey: ["teams", name, "databricks"],
+    queryFn: () => get<TeamDatabricks[]>(`/api/teams/${encodeURIComponent(name)}/databricks`),
   });
 }
 

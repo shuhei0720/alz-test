@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from alzkit.arm import ArmError
 from alzkit.config import TEAM_NAME, Platform
 from alzkit.graph import GraphError
-from alzportal import ai, data, i18n
+from alzportal import ai, data, databricks, i18n
 from alzportal import demo as demo_data
 from alzportal.addresses import Addresses
 from alzportal.agents.conversations import Agents, Forbidden, Limited, NotFound
@@ -629,6 +629,18 @@ def create_app(services: Services) -> FastAPI:
         """このチームが使えるデータの一式と、そのワークスペース（FR-VND-15）。"""
         services.teams.get(principal, team_name(name))
         found = data.places(
+            name,
+            services.teams.definitions(),
+            services.directory.definitions(),
+            services.directory.graph,
+        )
+        return [asdict(place) for place in found]
+
+    @app.get("/api/teams/{name}/databricks")
+    def team_databricks(principal: Signed, name: str) -> list[dict[str, Any]]:
+        """このチームが使える Databricks と、その入口（FR-VND-16）。"""
+        services.teams.get(principal, team_name(name))
+        found = databricks.places(
             name,
             services.teams.definitions(),
             services.directory.definitions(),

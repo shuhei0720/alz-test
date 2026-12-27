@@ -6,7 +6,7 @@
 
 resource "azapi_resource" "deployer" {
   for_each = {
-    storage = { id = azapi_resource.storage.id, role = "storage_blob_data_contributor" }
+    storage = { id = module.files.storage_id, role = "storage_blob_data_contributor" }
     cosmos  = { id = azapi_resource.cosmos.id, role = "cosmos_db_operator" }
   }
 
@@ -50,7 +50,7 @@ resource "azapi_resource" "foundry" {
 
   identity {
     type         = "SystemAssigned, UserAssigned"
-    identity_ids = [azapi_resource.encryption_identity.id]
+    identity_ids = [module.files.identity.id]
   }
 
   body = {
@@ -73,19 +73,19 @@ resource "azapi_resource" "foundry" {
       ], var.tool_hosts)
       networkInjections = [{ scenario = "agent", subnetArmId = var.subnet_ids.agents, useMicrosoftManagedNetwork = false }]
       capabilitySettings = {
-        blobStore     = azapi_resource.storage.id
+        blobStore     = module.files.storage_id
         documentStore = azapi_resource.cosmos.id
         vectorStore   = azapi_resource.search.id
       }
       encryption = {
         keySource = "Microsoft.KeyVault"
         keyVaultProperties = {
-          keyVaultUri = trimsuffix(azapi_resource.key_vault.output.properties.vaultUri, "/")
-          keyName     = azapi_resource.key.name
+          keyVaultUri = trimsuffix(module.files.key_vault.output.properties.vaultUri, "/")
+          keyName     = module.files.key.name
           # Foundry だけは、版を書かないと受け付けない（KeyVaultPropertiesInvalid）。Key Vault が鍵を新しくすると、
           # 次の実行（毎日の定期実行）が、新しい版を渡す。古い版は、その後も 120 日使える（key-vault.tf）。
-          keyVersion       = basename(azapi_resource.key.output.properties.keyUriWithVersion)
-          identityClientId = azapi_resource.encryption_identity.output.properties.clientId
+          keyVersion       = basename(module.files.key.output.properties.keyUriWithVersion)
+          identityClientId = module.files.identity.output.properties.clientId
         }
       }
     }
@@ -101,7 +101,7 @@ resource "azapi_resource" "foundry" {
     delete = "60m"
   }
 
-  depends_on = [azapi_resource.encryption_role, azapi_resource.deployer, azapi_resource_action.purge, module.data_endpoint]
+  depends_on = [azapi_resource.deployer, azapi_resource_action.purge, module.data_endpoint]
 }
 
 # モデル。使った分だけの課金で、置いておくだけなら費用はかからない。

@@ -15,6 +15,7 @@ import {
   useTeam,
   useTeamAi,
   useTeamData,
+  useTeamDatabricks,
   useTeams,
 } from "../api";
 import { Badge } from "../components/Badge";
@@ -141,6 +142,15 @@ const TEXT = defineText(
     dataHours: "動く時間",
     dataAlways: "いつも",
     dataWeekdays: (start: number, stop: number) => `平日の ${start} 時から ${stop} 時まで`,
+    databricks: "Databricks",
+    databricksNote:
+      "ノートブックと SQL で、大きなデータを加工し、分析し、機械学習のモデルを作る場所。データの場所に置いたものは、チームのもの",
+    databricksLink: "「Databricks を使う」",
+    databricksPlace: "使う画面",
+    databricksOpen: "ワークスペースを開く",
+    databricksCatalog: "データの場所（カタログ）",
+    databricksSql: "SQL の計算",
+    databricksSqlNote: (size: string) => `大きさは ${size}。使うと動き、5 分使わないと止まる`,
     dataStates: {
       active: "動いています",
       paused: "止まっています",
@@ -279,6 +289,16 @@ const TEXT = defineText(
     dataCapacity: "Capacity",
     dataHours: "Running hours",
     dataAlways: "Always",
+    databricks: "Databricks",
+    databricksNote:
+      "The place to process and analyze large data and build machine learning models with notebooks and SQL. What you put in the place for data belongs to the team",
+    databricksLink: '"Use Databricks"',
+    databricksPlace: "Where to work",
+    databricksOpen: "Open the workspace",
+    databricksCatalog: "Place for data (catalog)",
+    databricksSql: "SQL compute",
+    databricksSqlNote: (size: string) =>
+      `Size ${size}. It starts when you use it and stops after 5 minutes without use`,
     dataWeekdays: (start: number, stop: number) =>
       `Weekdays from ${start}:00 to ${stop}:00 (Japan time)`,
     dataStates: {
@@ -461,6 +481,7 @@ export function TeamPage() {
       <Grants team={found} />
       <Ai team={found} />
       <Data team={found} />
+      <Databricks team={found} />
       <Applications team={found} />
       <History team={found} />
     </>
@@ -798,6 +819,64 @@ function Data({ team }: { team: Team }) {
                 <dd className="mono">{place.capacity}</dd>
                 <dt>{text.dataHours}</dt>
                 <dd>{place.hours ? text.dataWeekdays(...place.hours) : text.dataAlways}</dd>
+              </dl>
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** チームが使える Databricks と、その入口。 */
+function Databricks({ team }: { team: Team }) {
+  const text = useText(TEXT);
+  const databricks = useTeamDatabricks(team.name);
+  return (
+    <section className="entry" aria-labelledby="databricks-title">
+      <h2 className="entry__title" id="databricks-title">
+        {text.databricks}
+      </h2>
+      <p className="entry__note">{text.databricksNote}</p>
+      <div className="entry__body">
+        {databricks.isPending ? (
+          <Loading label={text.loading} />
+        ) : databricks.isLoadingError ? (
+          <ErrorState error={databricks.error} onRetry={() => databricks.refetch()} />
+        ) : databricks.data.length === 0 ? (
+          <p>
+            {text.noData(
+              <Link to={`/requests/new/team_databricks?team=${encodeURIComponent(team.name)}`}>
+                {text.databricksLink}
+              </Link>,
+            )}
+          </p>
+        ) : (
+          databricks.data.map((place) => (
+            <article key={place.landing_zone} className="card" aria-label={place.display_name}>
+              <h3 className="card__title">
+                {place.display_name}{" "}
+                <Badge tone="neutral">{place.shared ? text.aiShared : text.aiDedicated}</Badge>
+              </h3>
+              <dl className="kv">
+                <dt>{text.databricksPlace}</dt>
+                {place.url ? (
+                  <dd>
+                    <a href={place.url} target="_blank" rel="noreferrer">
+                      {text.databricksOpen}
+                    </a>
+                  </dd>
+                ) : (
+                  <dd className="muted">{text.aiWaiting}</dd>
+                )}
+                <dt>{text.databricksCatalog}</dt>
+                <dd className="mono">{place.catalog}</dd>
+                <dt>{text.databricksSql}</dt>
+                <dd>
+                  <span className="mono">{place.warehouse}</span>
+                  <br />
+                  {text.databricksSqlNote(place.sql_size)}
+                </dd>
               </dl>
             </article>
           ))

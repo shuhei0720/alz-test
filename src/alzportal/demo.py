@@ -803,6 +803,8 @@ class DemoAzure:
                 return _json({"data": self.ai_resources(query)})
             if "alzportal:data-capacities" in query:
                 return _json({"data": self.data_capacities(query)})
+            if "alzportal:databricks-workspaces" in query:
+                return _json({"data": self.databricks_workspaces(query)})
             for mark, rows in (
                 ("network", self.network),
                 ("dns", self.dns),
@@ -915,6 +917,17 @@ class DemoAzure:
             for name, definition in sorted({**LANDING_ZONES, **self.applied}.items())
             if "data" in definition.get("services", {})
             and f"'{(group := naming.data_resource_group(name))}'" in query
+        ]
+
+    def databricks_workspaces(self, query: str) -> list[dict[str, str]]:
+        """Databricks の一式のリソースグループ（問い合わせに並べたもの）にある、ワークスペース。"""
+        if not self._has("landing-zones"):
+            return []
+        return [
+            {"url": "adb-1234567890123456.7.azuredatabricks.net", "resource_group": group}
+            for name, definition in sorted({**LANDING_ZONES, **self.applied}.items())
+            if "databricks" in definition.get("services", {})
+            and f"'{(group := naming.databricks_resource_group(name))}'" in query
         ]
 
     def ai_resources(self, query: str) -> list[dict[str, str]]:

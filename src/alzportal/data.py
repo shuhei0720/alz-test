@@ -57,7 +57,7 @@ def places(
         name: definition
         for name, definition in sorted(landing_zones.items())
         if not definition.get("removed", False)
-        if team in services.data_users(definition, teams)
+        if team in services.team_users("data", definition, teams)
     }
     if not used:
         return []

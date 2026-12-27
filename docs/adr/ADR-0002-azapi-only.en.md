@@ -3,7 +3,7 @@ id: ADR-0002
 title: Use only the azapi provider for Terraform
 status: approved
 updated: 2026-12-19
-source_hash: "bf2bfcb47e77"
+source_hash: "16ec2c3d5130"
 ---
 
 # ADR-0002: Use only the azapi provider for Terraform
@@ -21,6 +21,8 @@ When they are mixed, even resources of the same type differ in how they are writ
   ([ADR-0038](ADR-0038-teams-in-entra.en.md)). It is not used for Azure resources.
 - One more exception is the `fabric` provider (made by Microsoft). It is used only to create Microsoft Fabric workspaces and their roles
   ([ADR-0054](ADR-0054-data-service.en.md)). The Fabric capacity is an Azure resource, so it is created with `azapi`.
+- The last exception is the `databricks` provider (made by Databricks). It is used only to create the settings inside Databricks (places for data, permissions,
+  compute, and network rules) ([ADR-0055](ADR-0055-databricks-service.en.md)). The workspace is created with `azapi`.
 - External modules such as AVM are not used.
 
 ## Reasons

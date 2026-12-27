@@ -32,6 +32,7 @@ import httpx
 
 from alzkit import config, dns, naming, roles
 from alzkit.arm import ArmError
+from alzkit.databricks import SETUP_PENDING, SETUP_STEP
 from alzkit.graph import GraphError
 from alzkit.services import AI_PARTS
 from alzportal import access, forms, i18n, spokes
@@ -39,6 +40,7 @@ from alzportal.accounts import Accounts, conflict, refusal
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
 from alzportal.data import ALLOW_WORKSPACES
+from alzportal.databricks import Setup
 from alzportal.forms import ACCOUNT, KINDS, Change, Forms, Invalid, Kind
 from alzportal.github import GitHubApp, GitHubError, Reason, failure_reasons, run_jobs
 from alzportal.i18n import t
@@ -131,7 +133,13 @@ class Request:
     joined: bool | None = None
     """アカウントの作成の申請で、作った人を、チームに入れられたか。まだ作っていなければ None。"""
     stuck: str = ""
-    """検査中か適用中のまま、進んでいない理由（`APPROVAL` か `LATE`）。進んでいれば、空。"""
+    """検査中か適用中のまま、進んでいない理由（`APPROVAL`、`LATE`、`DATABRICKS`）。
+    進んでいれば、空。"""
+    first_databricks: bool = False
+    """会社で初めての Databricks を作る申請か。途中で 1 回だけ、人の設定が要る。
+    基盤管理者にだけ、終わるまで出す。"""
+    databricks: Setup | None = None
+    """その設定に要るもの。待っているあいだと、待ちきれずに止まった後だけ。"""
     prepare: str = ""
     """既存のサブスクリプションを使う払い出しで、承認の前に、その所有者が実行するコマンド。
     基盤管理者にだけ、承認の前の間だけ出す。要らなければ、空。"""
@@ -150,13 +158,17 @@ class Progress(NamedTuple):
     url: str
     """GitHub の、PR か、実行のページ。"""
     stuck: str = ""
-    """進んでいない理由（`APPROVAL` か `LATE`）。進んでいれば、空。"""
+    """進んでいない理由（`APPROVAL`、`LATE`、`DATABRICKS`）。進んでいれば、空。"""
 
 
 APPROVAL = "approval"
 """適用の実行が、GitHub の環境の承認を待って、止まっている（環境に、承認者を設定してあるとき）。"""
 LATE = "late"
 """しばらくたっても、検査や適用が始まらない。"""
+DATABRICKS = "databricks"
+"""適用が、会社の Databricks の最初の設定を、人がするのを待っている（alzkit.databricks）。"""
+_DATABRICKS_AFTER = 3 * 60
+"""設定が済んでいれば、1 分もかからない。初めてのときは、先にワークスペースを作る（2 分ほど）。"""
 _LATE_AFTER = 15 * 60
 """検査は数分、適用の実行は数秒で始まる。これだけ待って始まらなければ、待っても始まらない。"""
 
@@ -1357,7 +1369,39 @@ class Requests:
         if row is None or not (who.admin or row["WhoId"] == who.object_id):
             return None
         found = self._describe(row, detail=True)
-        return replace(found, prepare=self._preparation(row, found.state)) if who.admin else found
+        if not who.admin:
+            return found
+        first = self._first_databricks(row) and found.state in (
+            CHECKING,
+            WAITING,
+            APPLYING,
+            APPLY_FAILED,
+        )
+        return replace(
+            found,
+            prepare=self._preparation(row, found.state),
+            first_databricks=first,
+            databricks=self._databricks_setup(row) if found.stuck == DATABRICKS else None,
+        )
+
+    def _first_databricks(self, row: Mapping[str, Any]) -> bool:
+        """会社で初めての Databricks を作る申請か。"""
+        return self._with_databricks(row) and not self._used("databricks", row["LandingZone"])
+
+    @staticmethod
+    def _with_databricks(row: Mapping[str, Any]) -> bool:
+        """申請した後の払い出しに、Databricks の一式があるか。"""
+        return "databricks" in (json.loads(row.get("After") or "null") or {}).get("services", {})
+
+    def _databricks_setup(self, row: Mapping[str, Any]) -> Setup | None:
+        """会社で初めて使うときの設定に要るもの。読めなければ None。"""
+        if self._targets is None:
+            return None
+        try:
+            return self._targets.databricks_setup(row["LandingZone"])
+        except (ArmError, GraphError, httpx.HTTPError) as error:
+            log.warning("Databricks の最初の設定に要るものを読めませんでした: %s", error)
+            return None
 
     def _preparation(self, row: Mapping[str, Any], state: str) -> str:
         """承認の前の準備のコマンド。要らなければ、空。
@@ -1368,7 +1412,7 @@ class Requests:
         適用が止まった後も、出しておく。
         """
         if row["Kind"] == "data_service" and state in (CHECKING, WAITING, APPLY_FAILED):
-            return "" if self._used_fabric(row["LandingZone"]) else ALLOW_WORKSPACES
+            return "" if self._used("data", row["LandingZone"]) else ALLOW_WORKSPACES
         if self._targets is None or row["Kind"] != "subscription":
             return ""
         if state not in (CHECKING, WAITING):
@@ -1376,10 +1420,10 @@ class Requests:
         subscription = (json.loads(row.get("After") or "null") or {}).get("subscription_id")
         return self._targets.preparation(subscription) if subscription else ""
 
-    def _used_fabric(self, name: str) -> bool:
-        """`name` のほかに、データの一式があるか。あれば、最初の 1 回の設定は済んでいる。"""
+    def _used(self, service: str, name: str) -> bool:
+        """`name` のほかに、この種類の一式があるか。あれば、最初の 1 回の設定は済んでいる。"""
         return any(
-            "data" in definition.get("services", {})
+            service in definition.get("services", {})
             for owner, definition in self._landing_zones().items()
             if owner != name
         )
@@ -1476,7 +1520,7 @@ class Requests:
                 if run["status"] == "waiting":
                     # 環境に承認者を設定してあると、適用の前で止まる。承認するのは、実行のページ。
                     return Progress(APPLYING, [], run["html_url"], APPROVAL)
-                return Progress(APPLYING, [], url)
+                return Progress(APPLYING, [], url, self._waits_for_databricks(row, run))
             if run is None or run["conclusion"] != "success":
                 # 実行がまだない（GitHub が作らないこともある）か、成功しなかった。
                 # 基盤のパイプラインの、あとの実行が、この変更も適用する。
@@ -1486,7 +1530,13 @@ class Requests:
                 if run is None and carried != DONE:
                     return Progress(APPLYING, [], url, "" if carried else self._late(merged))
                 if run is not None and carried is None:
-                    return Progress(APPLY_FAILED, self._failed_jobs(run), run["html_url"])
+                    failed = self._failed_jobs(run)
+                    pending = any(
+                        SETUP_PENDING in reason.message for job in failed for reason in job.reasons
+                    )
+                    return Progress(
+                        APPLY_FAILED, failed, run["html_url"], DATABRICKS if pending else ""
+                    )
                 if carried == APPLYING:
                     return Progress(APPLYING, [], url)
             # もう変わらない。次からは、GitHub に聞かない。
@@ -1512,6 +1562,17 @@ class Requests:
         if any(check.state == "running" for check in checks):
             return Progress(CHECKING, checks, url)
         return Progress(WAITING, checks, url)
+
+    def _waits_for_databricks(self, row: Mapping[str, Any], run: Mapping[str, Any]) -> str:
+        """適用が、会社の Databricks の最初の設定を待っていれば `DATABRICKS`。"""
+        if not self._with_databricks(row):
+            return ""
+        for job in run_jobs(self._github, run["id"]):
+            for step in job.get("steps") or []:
+                if step["name"] == SETUP_STEP and step["status"] == "in_progress":
+                    started = datetime.fromisoformat(step["started_at"]).timestamp()
+                    return DATABRICKS if self._clock() - started > _DATABRICKS_AFTER else ""
+        return ""
 
     def _applying_run(
         self, row: Mapping[str, Any], pull: Mapping[str, Any]
@@ -2164,6 +2225,10 @@ def _fixed_services(
             t("データの一式", "The data services"),
             t("ためたデータとレポート", "Stored data and reports"),
         ),
+        "databricks": (
+            t("Databricks の一式", "The Databricks service"),
+            t("ためたデータとノートブック", "Stored data and notebooks"),
+        ),
     }
     before = (current or {}).get("services", {})
     after = definition.get("services", {})
@@ -2195,24 +2260,36 @@ def _fixed_services(
                     ),
                 }
             )
-    kept = {user["team"] for user in after.get("data", {}).get("users", [])}
-    gone = [
-        user["team"] for user in before.get("data", {}).get("users", []) if user["team"] not in kept
-    ]
-    stopped = bool((current or {}).get("data")) and not definition.get("data")
-    if stopped or (gone and not problems):
-        problems.append(
-            {
-                "location": "/data" if stopped else "/services/data/users",
-                "message": t(
-                    "チームのデータの場所は、申請ではなくせません。中のデータとレポートが消えるので、"
-                    "中身を片付けてから、基盤管理者に頼んでください",
-                    "The data workspace of a team cannot be removed with a request. The data and "
-                    "reports in it would be deleted, so clean them up, then ask a platform "
-                    "administrator",
-                ),
-            }
-        )
+    places = {
+        "data": (
+            t("チームのデータの場所", "The data workspace of a team"),
+            t("データとレポート", "The data and reports"),
+        ),
+        "databricks": (
+            t("チームの Databricks の場所", "The Databricks place of a team"),
+            t("データ", "The data"),
+        ),
+    }
+    for service, (place, contents) in places.items():
+        kept = {user["team"] for user in after.get(service, {}).get("users", [])}
+        gone = [
+            user["team"]
+            for user in before.get(service, {}).get("users", [])
+            if user["team"] not in kept
+        ]
+        stopped = bool((current or {}).get(service)) and not definition.get(service)
+        if stopped or (gone and not problems):
+            problems.append(
+                {
+                    "location": f"/{service}" if stopped else f"/services/{service}/users",
+                    "message": t(
+                        f"{place}は、申請ではなくせません。中の{contents}が消えるので、"
+                        "中身を片付けてから、基盤管理者に頼んでください",
+                        f"{place} cannot be removed with a request. {contents} in it would be "
+                        "deleted, so clean it up, then ask a platform administrator",
+                    ),
+                }
+            )
     return problems
 
 

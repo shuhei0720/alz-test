@@ -41,7 +41,7 @@ Azure の基盤（管理グループ、ポリシー、共有ネットワーク�
 
 ## 特長
 
-- **Terraform と Microsoft 製のプロバイダーだけ**: `azapi`、`alz`、`msgraph`、`fabric`。外部のモジュールは使わない。
+- **Terraform と、公式のプロバイダーだけ**: Microsoft の `azapi`、`alz`、`msgraph`、`fabric` と、Databricks の `databricks`。外部のモジュールは使わない。
 - **2 つのプロファイル**: `free` は、費用のかかる部品を外す。費用のかからない設定（ポリシーの強制を含む）は、
   `production` と同じ。部品は、1 つずつ切り替えることもできる。
 - **検証用の階層を先に通す**: 管理グループの階層とポリシーの変更は、検証用の階層に適用し、

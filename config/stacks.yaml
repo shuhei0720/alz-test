@@ -199,8 +199,9 @@ stacks:
     # Microsoft.Capacity と Microsoft.BillingBenefits は、予約のカタログを読むのと、予約を買うのに要る。
     # Microsoft.Sql は、SQL Database の予約のカタログを読むのに要る（登録だけでは費用はかからない）。
     # Microsoft.Compute は、ホストでの暗号化の機能を登録した後に登録し直して、機能を行き渡らせる。
-    # Microsoft.Fabric と Microsoft.Logic は、データの一式（ADR-0054）に、Microsoft.ApiManagement から
-    # Microsoft.Web までの、上に書いていないものは、AI の一式（ADR-0053）に要る。
+    # Microsoft.Fabric と Microsoft.Logic は、データの一式（ADR-0054）に、Microsoft.Databricks は、
+    # Databricks の一式（ADR-0055）に、Microsoft.ApiManagement から Microsoft.Web までの、上に書いていないものは、
+    # AI の一式（ADR-0053）に要る。
     resource_providers:
       - Microsoft.AlertsManagement
       - Microsoft.ApiManagement
@@ -210,6 +211,7 @@ stacks:
       - Microsoft.CognitiveServices
       - Microsoft.Compute
       - Microsoft.ContainerRegistry
+      - Microsoft.Databricks
       - Microsoft.DocumentDB
       - Microsoft.Fabric
       - Microsoft.Insights
@@ -243,6 +245,17 @@ stacks:
       - Microsoft.CognitiveServices/locations/resourceGroups/deletedAccounts
       - Microsoft.Consumption/budgets
       - Microsoft.ContainerRegistry/registries
+      - Microsoft.Databricks/accessConnectors
+      - Microsoft.Databricks/accounts/networkPolicies
+      - Microsoft.Databricks/workspaces
+      - Microsoft.Databricks/workspaces/assignments
+      - Microsoft.Databricks/workspaces/catalogs
+      - Microsoft.Databricks/workspaces/externalLocations
+      - Microsoft.Databricks/workspaces/grants
+      - Microsoft.Databricks/workspaces/networkPolicies
+      - Microsoft.Databricks/workspaces/permissions
+      - Microsoft.Databricks/workspaces/storageCredentials
+      - Microsoft.Databricks/workspaces/warehouses
       - Microsoft.DocumentDB/databaseAccounts
       - Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments
       - Microsoft.Fabric/capacities
@@ -285,6 +298,7 @@ stacks:
       - Microsoft.Security/securityContacts
       - Microsoft.Storage/storageAccounts
       - Microsoft.Storage/storageAccounts/blobServices
+      - Microsoft.Storage/storageAccounts/blobServices/containers
       - Microsoft.Subscription/aliases
 
   # 予約の購入。払い出しのうち、定義に購入（purchases）があるものごとに 1 回ずつ実行する（state も 1 つずつ）。
