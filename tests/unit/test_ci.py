@@ -983,7 +983,7 @@ def test_destroy_jobs_clean_up_what_terraform_leaves_behind(repo: RepoPaths) -> 
     jobs = _workflow(repo, "terraform.yaml")["jobs"]
     plan = {step.get("id"): step for step in jobs["plan"]["steps"]}
     assert plan["leftovers"]["if"] == "inputs.mode == 'destroy'"
-    assert "--dry-run --github-output" in plan["leftovers"]["run"]
+    assert "--destroy --dry-run --github-output" in plan["leftovers"]["run"]
     assert jobs["plan"]["outputs"]["leftovers"] == "${{ steps.leftovers.outputs.needed }}"
     assert "needs.plan.outputs.leftovers == 'true'" in jobs["apply"]["if"]
 
@@ -997,7 +997,10 @@ def test_destroy_jobs_clean_up_what_terraform_leaves_behind(repo: RepoPaths) -> 
     release = steps["Release the log archive"]
     assert release["if"] == "inputs.stack == 'log-archive' && inputs.mode == 'destroy'"
     assert steps["Apply"]["if"] == f"steps.{release['id']}.outputs.locked != 'true'"
-    assert steps["Clean up what the destroy leaves behind"]["if"] == "inputs.mode == 'destroy'"
+    # 払い出しは、取り消しでも片付ける。使っているものに触るのは、削除（--destroy）のときだけ。
+    cleanup = steps["Clean up what the destroy leaves behind"]
+    assert cleanup["if"] == "inputs.mode == 'destroy' || inputs.stack == 'landing-zones'"
+    assert 'if [ "$MODE" = destroy ]; then args+=(--destroy); fi' in cleanup["run"]
 
 
 def test_client_id_is_empty_until_bootstrap_creates_the_identity(

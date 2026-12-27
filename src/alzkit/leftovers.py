@@ -1,4 +1,4 @@
-"""基盤を削除するときの、Terraform では消えないものの片付け。
+"""基盤を削除するときと、払い出しを取り消すときの、Terraform では消えないものの片付け。
 
 スタックを消しても、次のものは残る。残ると、使われない権限や設定がテナントに残り、作り直したときの
 妨げにもなる。
@@ -75,6 +75,13 @@ def subscriptions(
             or (item.get("tags") or {}).get(LANDING_ZONE_TAG) == instance
         )
     ]
+
+
+def withdrawn(stack: str, instance: str, definitions: Mapping[str, Mapping[str, Any]]) -> bool:
+    """取り消した（removed: true）か、定義を消した払い出しか。ふだんの適用で片付けるもの。"""
+    if stack != LANDING_ZONES_STACK:
+        return False
+    return instance not in definitions or bool(definitions[instance].get("removed", False))
 
 
 def after(

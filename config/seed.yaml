@@ -6,8 +6,8 @@
 # region:           常設部分を置いたリージョン（種まきのときの主リージョン）と、その短縮名。
 #                   常設部分の名前に入っているので、主リージョンは、種まきの後は変えられない
 
-plan_client_id: "cd902744-bee3-432a-b80b-edc2941e1469"
-portal_client_id: "09cee55c-e766-4d45-b113-7fb5881d3302"
-portal_hostname: "ca-alz-portal.ashybay-2e42b90d.japaneast.azurecontainerapps.io"
+plan_client_id: "902d289a-9cf4-4c12-8d56-8dff3bcbf27e"
+portal_client_id: "7b2601e3-1f13-4d00-991e-291de6b22793"
+portal_hostname: "ca-alz-portal.jollytree-82201323.japaneast.azurecontainerapps.io"
 region: "japaneast"
 region_short_name: "jpe"

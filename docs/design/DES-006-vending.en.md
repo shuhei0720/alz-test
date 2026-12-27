@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-27
-source_hash: "0fb6a7271409"
+source_hash: "0796ff52309d"
 ---
 
 # Detailed design (vending)
@@ -634,7 +634,9 @@ one.
 | The network resource group (VNet, subnets, NSG, route table, and what users placed in it) | Resources that users created in other resource groups |
 | Network group membership, DNS links | Resource provider registrations |
 | Defender for Cloud plans that the platform turned on (they go back to the free tier) | Defender for Cloud plans that users turned on themselves |
+| What Defender for Cloud placed by itself (when no paid plan is left), and the tag with the vending's name | The name tag of a vending that bought reservations (it is how the reservations are found) |
 
+- The last row was not created by Terraform, so the pipeline looks for it and deletes it after destroying the stack (`alzkit leftovers`).
 - A cancelled vending is treated as having no definition (by Terraform, validation and tests).
   Once everything is removed, it drops out of the pipeline's targets. After that, the definition file may be
   deleted.

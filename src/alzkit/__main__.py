@@ -14,7 +14,7 @@ uv run alzkit policy remediate      自動修復型のポリシーに非準拠�
 uv run alzkit policy exemptions     期限が近いか、過ぎた適用除外を表示する
 uv run alzkit amba cleanup          AMBA のポリシーが作ったアラートを消す（無効のときと削除のとき）
 uv run alzkit vm-monitoring cleanup VM Insights と変更履歴の関連付けを消す（無効のときと削除のとき）
-uv run alzkit leftovers before|after <スタック>  基盤の削除で、Terraform では消えないものを消す
+uv run alzkit leftovers before|after <スタック>  削除と取り消しで、Terraform では消えないものを消す
 uv run alzkit capacity wake <払い出し>  適用に要るなら、止まっているデータの容量を動かす
 uv run alzkit capacity sleep <容量>  適用のために動かしたデータの容量を止める
 uv run alzkit databricks step|account <払い出し>  Databricks の、設定の段階と、会社のアカウント
@@ -443,7 +443,7 @@ def _github_output(args: argparse.Namespace, **values: bool) -> None:
 
 
 def _leftovers(paths: RepoPaths, args: argparse.Namespace) -> int:
-    """基盤の削除で、Terraform では消えないものを消す（スタックを消す前か、後）。"""
+    """削除と、払い出しの取り消しで、Terraform では消えないものを消す（スタックを消す前か、後）。"""
     from alzkit import leftovers
     from alzkit.arm import ArmClient, ArmWriter
     from alzkit.credential import default_credential
@@ -456,7 +456,11 @@ def _leftovers(paths: RepoPaths, args: argparse.Namespace) -> int:
             steps, locked = leftovers.before(arm, platform, args.stack)
         else:
             definitions = config.read_landing_zone_files(paths.config)
-            steps = leftovers.after(arm, platform, args.stack, args.instance, definitions)
+            steps = (
+                leftovers.after(arm, platform, args.stack, args.instance, definitions)
+                if args.destroy or leftovers.withdrawn(args.stack, args.instance, definitions)
+                else []
+            )
         for step in steps:
             print(f"- {step.description}")
             if not args.dry_run:
@@ -738,7 +742,7 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     leftovers_parser = commands.add_parser(
-        "leftovers", help="基盤の削除で、Terraform では消えないものを消す"
+        "leftovers", help="基盤の削除と、払い出しの取り消しで、Terraform では消えないものを消す"
     )
     leftovers_parser.add_argument(
         "when",
@@ -748,6 +752,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     leftovers_parser.add_argument("stack", help="スタックの名前")
     leftovers_parser.add_argument("--instance", default="", help="払い出しの名前")
+    leftovers_parser.add_argument(
+        "--destroy",
+        action="store_true",
+        help="after: 基盤の削除。付けないと、取り消した払い出しのものだけを消す",
+    )
     leftovers_parser.add_argument("--dry-run", action="store_true", help="消すものを表示するだけ")
     leftovers_parser.add_argument(
         "--github-output",

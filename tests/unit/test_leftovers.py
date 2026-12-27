@@ -8,7 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from alzkit import config, leftovers, naming
+from alzkit import config, credential, leftovers, naming
+from alzkit.__main__ import main
 from alzkit.arm import ArmClient, ArmWriter
 from alzkit.detach import Step
 from alzkit.paths import RepoPaths
@@ -201,6 +202,43 @@ def test_tag_of_the_landing_zone_is_removed_and_other_tags_stay(platform: config
     assert fake.patched == [
         (tags, {"operation": "Delete", "properties": {"tags": {"landing_zone": "shop"}}})
     ]
+
+
+@pytest.mark.req("FR-VND-07")
+def test_only_a_withdrawn_landing_zone_is_cleaned_while_the_platform_stays() -> None:
+    """ふだんの適用で片付けるのは、取り消した払い出しと、定義を消した払い出しだけであること。"""
+    definitions = {"shop": {"display_name": "店"}, "old": {"removed": True}}
+
+    assert not leftovers.withdrawn("landing-zones", "shop", definitions)
+    assert leftovers.withdrawn("landing-zones", "old", definitions)
+    assert leftovers.withdrawn("landing-zones", "deleted", definitions)
+    assert not leftovers.withdrawn("management", "", definitions)
+
+
+@pytest.mark.req("FR-VND-07")
+@pytest.mark.parametrize(
+    ("removed", "args", "expected"),
+    [(False, [], []), (True, [], ["shop"]), (False, ["--destroy"], ["shop"])],
+)
+def test_command_leaves_a_landing_zone_in_use_alone(
+    repo: RepoPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    removed: bool,
+    args: list[str],
+    expected: list[str],
+) -> None:
+    """命令は、使っている払い出しには、基盤の削除（--destroy）のときだけ触ること。"""
+    asked: list[str] = []
+    monkeypatch.setattr(config, "read_landing_zone_files", lambda _: {"shop": {"removed": removed}})
+    monkeypatch.setattr(credential, "default_credential", lambda _: FakeCredential())
+    monkeypatch.setattr(
+        leftovers, "after", lambda _arm, _platform, _stack, name, _all: asked.append(name) or []
+    )
+
+    command = ["--root", str(repo.root), "leftovers", "after", "landing-zones"]
+    assert main([*command, "--instance", "shop", *args]) == 0
+
+    assert asked == expected
 
 
 @pytest.mark.req("FR-CICD-09")
