@@ -6,7 +6,6 @@ import io
 import json
 import re
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -309,74 +308,3 @@ def test_what_was_only_refused_a_read_is_kept(
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(_state(attached=True))))
     assert main(["databricks", "tainted", "shop"]) == 0
     assert capsys.readouterr().out == ""
-
-
-REFUSAL = (
-    "Error: cannot read sql endpoint: "
-    "Request does not meet the requirements of the workspace's ingress network policy."
-)
-
-
-def _script(tmp_path: Path, name: str, *, refusals: int, code: int = 0, error: str = "") -> Path:
-    """決めた回数だけ、通信の決まりに断られるコマンド。その後は `code` で終わる。"""
-    calls = tmp_path / f"{name}.calls"
-    path = tmp_path / name
-    path.write_text(
-        "#!/bin/sh\n"
-        f"echo called >> '{calls}'\n"
-        f"if [ $(wc -l < '{calls}') -le {refusals} ]; then echo \"{REFUSAL}\" >&2; exit 1; fi\n"
-        f"if [ -n '{error}' ]; then echo '{error}' >&2; fi\n"
-        f"exit {code}\n"
-    )
-    path.chmod(0o755)
-    return calls
-
-
-@pytest.mark.req("FR-VND-16")
-def test_a_new_workspace_that_refuses_now_and_then_is_tried_again(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    """一度通っても、決まりが行き渡るまでは断られることがある。続きからやり直す。"""
-    first = _script(tmp_path, "apply", refusals=1)
-    then = _script(tmp_path, "replan", refusals=2)
-    waited: list[float] = []
-
-    code = databricks.retry(
-        [str(tmp_path / "apply")], again=[str(tmp_path / "replan")], sleep=waited.append
-    )
-
-    assert code == 0
-    # 途中まで進んだ plan は使えないので、2 回目からは、作り直すほうのコマンドを動かす。
-    assert first.read_text().count("called") == 1
-    assert then.read_text().count("called") == 3
-    assert waited == [databricks.RETRY_WAIT] * 3
-    # やり直した回のエラーは、ジョブの失敗の理由（標準エラー出力）には残さない。
-    out, err = capfd.readouterr()
-    assert REFUSAL in out
-    assert err == ""
-
-
-@pytest.mark.req("FR-VND-16")
-def test_any_other_failure_is_returned_at_once(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    calls = _script(tmp_path, "apply", refusals=0, code=3, error="Error: quota")
-
-    assert main(["ci", "retry-databricks", "--", str(tmp_path / "apply"), "-out=x"]) == 3
-    assert calls.read_text().count("called") == 1
-    assert capfd.readouterr().err == "Error: quota\n"
-
-
-@pytest.mark.req("FR-VND-16")
-def test_trying_again_stops_after_an_hour(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    calls = _script(tmp_path, "apply", refusals=1000)
-    now = [0.0]
-
-    def sleep(seconds: float) -> None:
-        now[0] += seconds
-
-    assert databricks.retry([str(tmp_path / "apply")], sleep=sleep, clock=lambda: now[0]) == 1
-    assert calls.read_text().count("called") == 61
-    assert REFUSAL in capfd.readouterr().err

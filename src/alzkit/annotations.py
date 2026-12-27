@@ -33,38 +33,40 @@ def warning(message: str, *, title: str = "", file: str = "") -> str:
     return _command("warning", message, title=title, file=file)
 
 
-def terraform_errors(text: str) -> list[tuple[str, str]]:
-    """Terraform の出力（標準エラー）から、エラーを (要約, 詳しい説明) で取り出す。
+def terraform_blocks(text: str) -> list[list[str]]:
+    """Terraform の出力（標準エラー）の枠の中身を、行のリストで、枠ごとに返す。
 
-    Terraform は、エラーを、次の形の枠で出す。ソースの位置と、その抜き書き（on ... line）は、
-    利用者に要らないので除く（`with <リソース>,` から始まることもある）。
-
-        ╷
-        │ Error: 要約
-        │
-        │   on main.tf line 1, in resource "x" "y":
-        │    1: ...
-        │
-        │ 詳しい説明
-        ╵
+    ╷
+    │ Error: 要約
+    │
+    │   on main.tf line 1, in resource "x" "y":
+    │    1: ...
+    │
+    │ 詳しい説明
+    ╵
     """
-    found: list[tuple[str, str]] = []
+    found: list[list[str]] = []
     block: list[str] | None = None
     for raw in _ANSI.sub("", text).splitlines():
         line = raw.rstrip()
         if line.startswith("╷"):
             block = []
-            continue
-        if line.startswith("╵"):
+        elif line.startswith("╵"):
             if block is not None:
-                parsed = _diagnostic(block)
-                if parsed:
-                    found.append(parsed)
+                found.append(block)
             block = None
-            continue
-        if block is not None:
+        elif block is not None:
             block.append(line[1:].removeprefix(" ") if line.startswith("│") else line)
     return found
+
+
+def terraform_errors(text: str) -> list[tuple[str, str]]:
+    """Terraform の出力（標準エラー）から、エラーを (要約, 詳しい説明) で取り出す。
+
+    ソースの位置と、その抜き書き（on ... line）は、利用者に要らないので除く
+    （`with <リソース>,` から始まることもある）。
+    """
+    return [parsed for block in terraform_blocks(text) if (parsed := _diagnostic(block))]
 
 
 def _diagnostic(lines: list[str]) -> tuple[str, str] | None:
