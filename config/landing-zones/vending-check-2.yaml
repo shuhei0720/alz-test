@@ -1,5 +1,6 @@
 # 払い出しの定義。書き方: docs/design/DES-006-vending.md
 # 会社で共有する AI の一式を、実物で、1 回で作れるか確かめるためのもの（消してよい）。
+removed: true
 display_name: 共有の AI の確認
 owner: shuhei@testcojp596.onmicrosoft.com
 management_group: corp
