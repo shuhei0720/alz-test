@@ -2,7 +2,7 @@
 id: LRN-004
 title: ネットワーク
 status: approved
-updated: 2026-12-22
+updated: 2026-12-27
 summary: AVNM と IPAM、ハブとスポーク、DNS、production の部品、VNet の拡張、部品を外す前の切り離し
 minutes: 40
 ---
@@ -374,7 +374,7 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*` など）�
 払い出しの定義の `networks.<リージョン>.ai: true` で、その VNet を AI ワークロード用（Microsoft Foundry の Agent Service を VNet に入れる構成）にします。
 [ADR-0045](../adr/ADR-0045-ai-workload-network.md) で決めました。`corp` にだけ置け、大きさは /21 以上です。作った後に切り替えることはできません。
 
-- 基盤が、利用者のサブネットより先に、`snet-agents`（/24）、`snet-mcp`（/26。どちらも `Microsoft.App/environments` に委任）、`snet-pe`（/26）を作ります（`modules/config` の `ai_network`）。
+- 基盤が、利用者のサブネットより先に、`snet-agents`（/24）、`snet-mcp`（/26。どちらも `Microsoft.App/environments` に委任）、`snet-pe`（/26）、`snet-gateway`（/27。AI の入口の出口）を作ります（`modules/config` の `ai_network`）。
 - DNS サーバーは、ファイアウォールがあっても Azure の既定のままにします。DNS サーバーを `10.0.0.0/8` の中のアドレスにすると、エージェントから名前を引けないことがあるからです（Microsoft の文書の制限）。
 - 代わりに、ゾーンに直接リンクし、DNS Private Resolver があれば転送ルールセットにもリンクします（`azapi_resource.forwarding_link`）。
 - ファイアウォールがあれば、エージェントが Entra ID にサインインするためのルール（`ai-entra-id`、`ai-identity`）を、基盤が払い出しのルールに足します。通信の出口は、ほかの `corp` と同じくファイアウォールです。

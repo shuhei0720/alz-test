@@ -1235,7 +1235,7 @@ def test_administrator_prepares_an_existing_subscription_from_the_request(
     assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
     _assert_room_for_fingers(page)
 
-    page.get_by_role("button", name="コマンドを 2 つともコピー").tap()
+    page.get_by_role("button", name="コマンドをコピー").tap()
     expect(page.get_by_role("button", name="コピーしました")).to_be_visible()
     copied = page.evaluate("navigator.clipboard.readText()")
     assert copied.startswith("az account management-group subscription add --name alz ")
@@ -1936,6 +1936,142 @@ def test_network_request_keeps_the_kind_of_a_given_vnet(page: Page) -> None:
     # まだ VNet のないリージョンでは、選べる。
     page.get_by_role("checkbox", name="japanwest").check()
     expect(page.locator("#field-networks-japanwest-ai")).to_be_enabled()
+
+
+@pytest.mark.req("FR-VND-11", "FR-VND-12", "FR-PRT-03")
+def test_user_requests_ai_services_and_the_team_sees_where_to_connect(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    platform_state("deployed")
+    sign_in("sato")
+    main = page.get_by_role("main")
+    page.goto("/teams/sales-portal")
+    ai = page.get_by_role("region", name="AI", exact=True)
+    expect(ai).to_contain_text("まだ使っていません")
+
+    page.goto("/requests/new/service?landing_zone=sales-portal")
+    expect(page.get_by_role("heading", level=1)).to_have_text("AI の一式")
+    # 使っていなくてもかかる費用が、選ぶ前に出る。
+    services = page.get_by_role("group", name="AI の一式", exact=True)
+    expect(services).to_contain_text("使っていなくても、月 3.7 万円ほど")
+    # 見本の構成には、ファイアウォールがない。会社で共有するものは選べず、理由が出る。
+    expect(services.get_by_label("会社で共有する")).to_be_disabled()
+    expect(services).to_contain_text("ファイアウォール")
+
+    # AI ワークロード用の VNet と、使うチームを書く。
+    page.get_by_role("checkbox", name="japanwest").check()
+    page.locator("#field-networks-japanwest-size").fill("21")
+    page.locator("#field-networks-japanwest-ai").check()
+    services.get_by_role("button", name="モデルを足す").click()
+    services.get_by_label("モデルの名前").fill("gpt-6-luna")
+    services.get_by_role("button", name="使うチームを足す").click()
+    services.get_by_role("combobox", name="チーム").select_option("sales-portal")
+    services.get_by_label("月の費用の上限（米ドル）").fill("50")
+    page.get_by_label("申請の理由").fill(REASON)
+    page.get_by_role("button", name="申請を出す").click()
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+
+    sign_in("tanaka")
+    page.reload()
+    _approve_vending(page)
+
+    # チームの画面に、つなぐ先が出る。
+    sign_in("sato")
+    page.goto("/teams/sales-portal")
+    expect(ai).to_contain_text("50 米ドル")
+    expect(ai).to_contain_text("gpt-6-luna")
+    expect(ai).to_contain_text(
+        "https://aif-0a1b2c3d.services.ai.azure.com/api/projects/sales-portal"
+    )
+    expect(ai).to_contain_text("https://apim-ai-0a1b2c3d.azure-api.net/openai/v1")
+    expect(ai).to_contain_text("crai0a1b2c3d.azurecr.io")
+
+
+@pytest.mark.req("FR-VND-12", "FR-PRT-03")
+def test_team_request_for_ai_tells_why_it_cannot_be_used_yet(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    platform_state("deployed")
+    sign_in("sato")
+    page.goto("/teams/sales-portal")
+    page.get_by_role("link", name="「AI を使う」").click()
+
+    expect(page.get_by_role("heading", level=1)).to_have_text("AI を使う")
+    expect(page.get_by_label("対象のチーム")).to_have_value("sales-portal")
+    expect(page.get_by_role("checkbox", name="AI を使う")).to_be_disabled()
+    expect(page.get_by_text("会社で共有する AI が、まだありません。")).to_be_visible()
+
+
+@pytest.mark.req("FR-VND-14", "FR-VND-15", "FR-PRT-03")
+def test_shared_data_services_are_requested_and_a_team_starts_to_use_them(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """データの一式を作り、チームが使い始めて、自分の場所を見るまで。"""
+    platform_state("deployed")
+    sign_in("sato")
+    main = page.get_by_role("main")
+    page.goto("/teams/sales-portal")
+    data = page.get_by_role("region", name="データ", exact=True)
+    expect(data).to_contain_text("まだ使っていません")
+    # 会社で共有するものがまだないので、チームの申請は、理由を言って選ばせない。
+    page.get_by_role("link", name="「データを使う」").click()
+    expect(page.get_by_role("checkbox", name="データを使う")).to_be_disabled()
+    expect(page.get_by_text("会社で共有するデータの一式が、まだありません。")).to_be_visible()
+
+    page.goto("/requests/new/data_service?landing_zone=sales-portal")
+    expect(page.get_by_role("heading", level=1)).to_have_text("データの一式")
+    services = page.get_by_role("group", name="データの一式", exact=True)
+    services.get_by_label("会社で共有する").check()
+    services.get_by_label("容量の大きさ").select_option("F2")
+    services.get_by_role("checkbox", name="動かす時間").check()
+    services.get_by_label("動かし始める（時）").fill("9")
+    services.get_by_label("止める（時）").fill("18")
+    page.get_by_label("申請の理由").fill(REASON)
+    page.get_by_role("button", name="申請を出す").click()
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    # Fabric の設定は、基盤管理者がする。申請した人には、出さない。
+    commands = page.get_by_role("list", name="準備のコマンド").get_by_role("listitem")
+    expect(commands).to_have_count(0)
+
+    sign_in("tanaka")
+    page.reload()
+    expect(commands).to_have_count(2)
+    expect(commands.nth(0).get_by_role("link")).to_have_attribute(
+        "href", "https://app.fabric.microsoft.com"
+    )
+    expect(commands.nth(1)).to_contain_text("tenantsettings/ServicePrincipalAccessGlobalAPIs")
+    _approve_vending(page)
+
+    # チームが、使い始める。
+    sign_in("sato")
+    page.goto("/requests/new/team_data?team=sales-portal")
+    page.get_by_role("checkbox", name="データを使う").check()
+    page.get_by_label("申請の理由").fill(REASON)
+    page.get_by_role("button", name="申請を出す").click()
+    expect(main.get_by_text("検査に通りました。基盤管理者が承認すると")).to_be_visible(
+        timeout=15_000
+    )
+    sign_in("tanaka")
+    page.reload()
+    _approve_vending(page)
+
+    sign_in("sato")
+    page.goto("/teams/sales-portal")
+    expect(data).to_contain_text("(sales-portal)")
+    expect(data).to_contain_text("F2")
+    expect(data).to_contain_text("平日の 9 時から 18 時まで")
+
+
+def _approve_vending(page: Page) -> None:
+    page.get_by_role("button", name="承認する").click()
+    page.get_by_role("dialog", name="この申請を承認しますか").get_by_role(
+        "button", name="承認する"
+    ).click()
+    expect(page.get_by_role("main").get_by_text("適用が終わりました")).to_be_visible(timeout=15_000)
 
 
 @pytest.mark.req("FR-PRT-19", "FR-PRT-28")

@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 
-from alzkit import config, schema, validate
+from alzkit import config, schema, services, validate
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
 from alzkit.problems import Problem
@@ -79,6 +79,8 @@ class Kind:
     """一覧に足すだけの申請か。いまある項目は、フォームに出さず、変えることも消すこともできない。"""
     account: bool = False
     """チームに入る人のアカウントを作る申請か。PR にせず、承認のあと、ポータルが作る。"""
+    service: str = ""
+    """基盤が作るサービスのうち、この申請が扱うもの（ai か data）。ほかの申請では、空。"""
 
     @property
     def title(self) -> str:
@@ -113,6 +115,32 @@ def _kind_texts() -> dict[str, tuple[str, str]]:
         "network": (
             t("VNet の払い出しと拡張", "VNet vending and expansion"),
             t("VNet を払い出す。サブネットを足す。", "Vend a VNet. Add subnets."),
+        ),
+        "data_service": (
+            t("データの一式", "Data services"),
+            t(
+                "Microsoft Fabric の容量と、チームごとの場所（ワークスペース）を作る。取り込み、"
+                "加工、保存、データウェアハウス、レポートを、すぐ始められる。"
+                "会社で共有する 1 つにも、専用にもできる。共有のものがもうあるときは、"
+                "「データを使う」を申請する。",
+                "Create a Microsoft Fabric capacity and a place (workspace) for each team. "
+                "Ingestion, transformation, storage, data warehouse and reports are ready to use. "
+                "It can be the one shared by the company, or dedicated. If the shared one already "
+                'exists, request "Use data" instead.',
+            ),
+        ),
+        "service": (
+            t("AI の一式", "AI services"),
+            t(
+                "Microsoft Foundry（モデルとエージェント）、会話とファイルの保存先、検索、"
+                "AI の入口、コンテナーの置き場を、払い出しの中に、すぐ使える形で作る。"
+                "会社で共有する 1 つにも、専用にもできる。共有のものがもうあるときは、"
+                "「AI を使う」を申請する。",
+                "Create Microsoft Foundry (models and agents), stores for conversations and files, "
+                "search, an AI gateway and a container registry in a landing zone, ready to use. "
+                "It can be the one shared by the company, or dedicated. If the shared one already "
+                'exists, request "Use AI" instead.',
+            ),
         ),
         "access": (
             t("権限の付与", "Access grant"),
@@ -215,6 +243,27 @@ def _kind_texts() -> dict[str, tuple[str, str]]:
                 "created; the app runs from GitHub Actions or a managed identity.",
             ),
         ),
+        "team_data": (
+            t("データを使う", "Use data"),
+            t(
+                "会社で共有するデータの一式（Microsoft Fabric）を、チームで使い始める。"
+                "チーム専用のワークスペースができ、メンバーが、データを取り込み、加工し、"
+                "レポートを作れる。",
+                "Start using the shared data service (Microsoft Fabric) of the company as a team. "
+                "The team gets its own workspace where members can bring in and transform data "
+                "and build reports.",
+            ),
+        ),
+        "team_ai": (
+            t("AI を使う", "Use AI"),
+            t(
+                "会社で共有する AI を、チームで使い始める。チーム専用の場所ができ、メンバーが、"
+                "モデルを試し、エージェントを作れる。アプリからモデルを呼べる。月の費用の上限を決める。",
+                "Start using the shared AI service of the company as a team. The team gets its own "
+                "place where members can try models and build agents, and its apps can call the "
+                "models. You set a monthly cost limit.",
+            ),
+        ),
         ACCOUNT: (
             t("アカウントの作成", "Account creation"),
             t(
@@ -291,10 +340,13 @@ KINDS = [
             "budget",
             "access",
             "networks",
+            "services",
         ),
         new=True,
     ),
     Kind("network", ("networks",)),
+    Kind("service", ("networks", "services"), service="ai"),
+    Kind("data_service", ("services",), service="data"),
     Kind("access", ("access",)),
     Kind("budget", ("budget",)),
     Kind("details", ("display_name", "owner")),
@@ -312,6 +364,8 @@ KINDS = [
     ),
     Kind("team_change", ("display_name", "description", "admins"), team=True),
     Kind("application", ("applications",), team=True),
+    Kind("team_ai", ("ai",), team=True, service="ai"),
+    Kind("team_data", ("data",), team=True, service="data"),
     Kind(ACCOUNT, ("display_name", "name"), team=True, account=True),
     Kind("reservation", ("reservations",), platform=True),
     # 種まきで決める項目（config/platform.yaml。テナント、基盤のサブスクリプション、リポジトリ、
@@ -360,16 +414,26 @@ class Change:
     after: str
 
 
-Teams = Callable[[], Mapping[str, Mapping[str, Any]]]
-"""チームの定義（config/teams/）を返す関数。キーはチームの名前。"""
+Definitions = Callable[[], Mapping[str, Mapping[str, Any]]]
+"""チームの定義（config/teams/）か、払い出しの定義（config/landing-zones/）を返す関数。キーは名前。"""
 
 
 class Forms:
-    def __init__(self, repo: RepoPaths, platform: Platform, teams: Teams | None = None) -> None:
+    def __init__(
+        self,
+        repo: RepoPaths,
+        platform: Platform,
+        teams: Definitions | None = None,
+        landing_zones: Definitions | None = None,
+    ) -> None:
         self._repo = repo
         self._platform = platform
-        # チームは、`main` にあるもの。本物では、配布物の設定と同じ（設定が変わると、配り直す）。
-        self._teams: Teams = teams or (lambda: config.read_teams(repo.config))
+        # チームと払い出しは、`main` にあるもの。本物では、配布物の設定と同じ
+        # （設定が変わると、配り直す）。
+        self._teams: Definitions = teams or (lambda: config.read_teams(repo.config))
+        self._landing_zones: Definitions = landing_zones or (
+            lambda: config.read_landing_zones(repo.config)
+        )
         schemas = schema.load_schemas(repo.schemas)
         self._by_language = {language: _forms_in(schemas, language) for language in i18n.LANGUAGES}
         self._profiles = {
@@ -418,17 +482,24 @@ class Forms:
             properties["profile"]["x-presets"] = {
                 name: {"toggles": profile["toggles"]} for name, profile in self._profiles.items()
             }
+        if "services" in properties:
+            offered = properties["services"]["properties"]
+            if kind.service:
+                # 1 つの申請では、1 つの一式だけを変える。
+                offered = properties["services"]["properties"] = {
+                    kind.service: offered[kind.service]
+                }
+            for service, node in offered.items():
+                fields = node["properties"]
+                self._offer_teams(fields["users"]["items"]["properties"]["team"])
+                if reason := self._no_new_shared(service):
+                    fields["shared"]["x-unavailable"] = reason
+        if kind.team and kind.service and not self._shared(kind.service):
+            properties[kind.service]["x-unavailable"] = _no_shared_yet(kind.service)
         if "access" in properties and (teams := self._teams()):
             # チームとアプリは、定義のあるものだけ。表示名を添える。
             fields = properties["access"]["items"]["properties"]
-            fields["team"]["enum"] = sorted(teams)
-            fields["team"]["x-labels"] = {
-                name: t(
-                    f"{definition.get('display_name', name)}（{name}）",
-                    f"{definition.get('display_name', name)} ({name})",
-                )
-                for name, definition in sorted(teams.items())
-            }
+            self._offer_teams(fields["team"])
             applications = {
                 f"{name}/{application['name']}": t(
                     f"{definition.get('display_name', name)} の "
@@ -525,6 +596,48 @@ class Forms:
             "properties": properties,
         }
 
+    def _offer_teams(self, field: dict[str, Any]) -> None:
+        """チームを書く欄を、定義のあるチームから選ぶ欄にする。表示名を添える。"""
+        if teams := self._teams():
+            field["enum"] = sorted(teams)
+            field["x-labels"] = {
+                name: t(
+                    f"{definition.get('display_name', name)}（{name}）",
+                    f"{definition.get('display_name', name)} ({name})",
+                )
+                for name, definition in sorted(teams.items())
+            }
+
+    def _shared(self, service: str) -> str | None:
+        """会社で共有する一式のある払い出しの名前。なければ None。`service` は ai か data。"""
+        return services.shared(self._landing_zones(), service)
+
+    def _no_new_shared(self, service: str) -> str | None:
+        """会社で共有する一式を、新しく作れない理由。作れるなら None。"""
+        if owner := self._shared(service):
+            return {
+                "ai": t(
+                    f"会社で共有する AI は、もう払い出し {owner} にあります。使うときは、申請"
+                    "「AI を使う」を出してください。",
+                    f"The landing zone {owner} already has the shared AI service. To use it, "
+                    'submit the request "Use AI".',
+                ),
+                "data": t(
+                    f"会社で共有するデータの一式は、もう払い出し {owner} にあります。使うときは、"
+                    "申請「データを使う」を出してください。",
+                    f"The landing zone {owner} already has the shared data service. To use it, "
+                    'submit the request "Use data".',
+                ),
+            }[service]
+        if service == "ai" and not self._platform.toggles["firewall"]:
+            return t(
+                "ファイアウォールのない構成では、ほかの払い出しから届かないので、共有にできません"
+                "（専用のものは作れます）。",
+                "Without a firewall, other landing zones cannot reach it, so it cannot be shared "
+                "(a dedicated one can be created).",
+            )
+        return None
+
     def accepted(self, kind: Kind, value: Any) -> dict[str, Any]:
         """フォームから届いた値を、確かめて返す。直すところがあれば Invalid。"""
         form = self.schema(kind)
@@ -556,6 +669,11 @@ class Forms:
         value = {name: current[name] for name in kind.fields if name in current and not kind.append}
         if "toggles" in kind.fields:
             value["toggles"] = self.effective(current)
+        # サービスの申請は、はじめから、書く欄を開いておく。
+        if kind.service and not kind.team:
+            value["services"] = {kind.service: value.get("services", {}).get(kind.service, {})}
+        elif kind.service and self._shared(kind.service):
+            value.setdefault(kind.service, True if kind.service == "data" else {})
         return value
 
     def merged(self, kind: Kind, current: dict[str, Any], value: dict[str, Any]) -> dict[str, Any]:
@@ -568,6 +686,15 @@ class Forms:
             if changed:
                 value["toggles"] = changed
         definition = {name: item for name, item in current.items() if name not in kind.fields}
+        if kind.service and not kind.team:
+            # もう 1 つの一式は、そのまま残す。
+            kept = {
+                service: item
+                for service, item in current.get("services", {}).items()
+                if service != kind.service
+            }
+            if chosen := {**kept, **value.get("services", {})}:
+                value = {**value, "services": chosen}
         if kind.append:
             # いまある項目のあとに、足す。
             value = {
@@ -628,14 +755,18 @@ class Forms:
             root = Path(scratch)
             shutil.copytree(self._repo.config, root / "config")
             shutil.copytree(self._repo.schemas, root / "schemas")
-            # 払い出しの定義が指すチームは、`main` にあるもの。
-            teams = root / "config" / config.TEAMS_DIR
-            shutil.rmtree(teams, ignore_errors=True)
-            teams.mkdir()
-            for team, team_definition in self._teams().items():
-                (teams / f"{team}.yaml").write_text(
-                    yaml.safe_dump(dict(team_definition), allow_unicode=True), encoding="utf-8"
-                )
+            # チームと払い出しは、互いを指す。どちらも、`main` にあるもの。
+            for target, definitions in (
+                (_TEAM_FOLDER, self._teams()),
+                (_FOLDER, self._landing_zones()),
+            ):
+                folder = root / target
+                shutil.rmtree(folder, ignore_errors=True)
+                folder.mkdir()
+                for name, found in definitions.items():
+                    (folder / f"{name}.yaml").write_text(
+                        yaml.safe_dump(dict(found), allow_unicode=True), encoding="utf-8"
+                    )
             (root / source).write_text(self.render(kind, definition), encoding="utf-8")
             # CI と同じく、厳しく確かめる（仮のメールアドレスなども、誤りにする）。
             return validate.validate_config(RepoPaths(root), strict=True)
@@ -714,6 +845,24 @@ class Forms:
         export = config.load_logging(self._repo.config).immutable_export
         locks = self.effective(settings)["log_immutable_export"] and export.locked
         return export.retention_days if locks else None
+
+
+def _no_shared_yet(service: str) -> str:
+    """会社で共有する一式がまだないので、使い始められない、という文。"""
+    return {
+        "ai": t(
+            "会社で共有する AI が、まだありません。基盤管理者に相談してください"
+            "（申請「AI の一式」で、「会社で共有する」を付けて作ります）。",
+            "The company has no shared AI service yet. Ask a platform administrator (it is "
+            'created with the request "AI services", with "Shared in the company" on).',
+        ),
+        "data": t(
+            "会社で共有するデータの一式が、まだありません。基盤管理者に相談してください"
+            "（申請「データの一式」で、「会社で共有する」を付けて作ります）。",
+            "The company has no shared data service yet. Ask a platform administrator (it is "
+            'created with the request "Data services", with "Shared in the company" on).',
+        ),
+    }[service]
 
 
 def path(kind: Kind, name: str) -> str:

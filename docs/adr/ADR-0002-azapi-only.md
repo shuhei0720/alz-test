@@ -18,6 +18,8 @@ Azure のリソースを Terraform で作る方法には、`azurerm`、`azapi`�
 - 例外は `alz` プロバイダー。ALZ のポリシーライブラリを読むデータソースとしてだけ使う。リソースは作らせない。
 - もう 1 つの例外は `msgraph` プロバイダー（Microsoft 製）。Entra ID のオブジェクト（チームのグループ、アプリの登録）を
   作り、読むためだけに使う（[ADR-0038](ADR-0038-teams-in-entra.md)）。Azure のリソースには使わない。
+- さらに 1 つの例外は `fabric` プロバイダー（Microsoft 製）。Microsoft Fabric のワークスペースと、その権限を作るためだけに使う
+  （[ADR-0054](ADR-0054-data-service.md)）。Fabric の容量は Azure のリソースなので、`azapi` で作る。
 - AVM などの外部モジュールは使わない。
 
 ## 理由

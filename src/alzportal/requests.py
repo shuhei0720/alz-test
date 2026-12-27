@@ -33,10 +33,12 @@ import httpx
 from alzkit import config, dns, naming, roles
 from alzkit.arm import ArmError
 from alzkit.graph import GraphError
+from alzkit.services import AI_PARTS
 from alzportal import access, forms, i18n, spokes
 from alzportal.accounts import Accounts, conflict, refusal
 from alzportal.auth import Principal
 from alzportal.cache import TtlCache
+from alzportal.data import ALLOW_WORKSPACES
 from alzportal.forms import ACCOUNT, KINDS, Change, Forms, Invalid, Kind
 from alzportal.github import GitHubApp, GitHubError, Reason, failure_reasons, run_jobs
 from alzportal.i18n import t
@@ -326,6 +328,22 @@ class Requests:
                             "if you need a larger one). A subnet can be removed only when it is "
                             "empty.",
                         )
+        if kind.key == "team_ai":
+            # アプリを書く欄に、このチームのアプリの名前を書き添える。
+            names = [item["name"] for item in current.get("applications", [])]
+            for part in AI_PARTS:
+                schema["properties"]["ai"]["properties"][part]["description"] += (
+                    t(
+                        f" このチームのアプリの登録: {'、'.join(names)}。",
+                        f" App registrations of this team: {', '.join(names)}.",
+                    )
+                    if names
+                    else t(
+                        " このチームには、まだアプリの登録がない（申請「アプリの登録」で作れる）。",
+                        " This team has no app registrations yet (create one with the request "
+                        '"App registration").',
+                    )
+                )
         if kind.append:
             # 足すだけの申請。いまある項目は、フォームに出さず、見せるだけにする。
             existing = {name: current.get(name, []) for name in kind.fields}
@@ -393,7 +411,9 @@ class Requests:
         # アプリの登録を消す申請は、ほかの検査（払い出しの使う人が、そのアプリを指しているなど）
         # より先に断る。申請では、どう直しても通らないので、その理由だけを知らせる。
         problems = _retired(kind, current) or (
-            _removed_applications(kind, current, definition) + _fixed_networks(current, definition)
+            _removed_applications(kind, current, definition)
+            + _fixed_networks(current, definition)
+            + _fixed_services(current, definition)
         )
         if not problems:
             problems = self._forms.problems(kind, name, definition, current)
@@ -1340,17 +1360,29 @@ class Requests:
         return replace(found, prepare=self._preparation(row, found.state)) if who.admin else found
 
     def _preparation(self, row: Mapping[str, Any], state: str) -> str:
-        """既存のサブスクリプションを使う払い出しで、承認の前の準備のコマンド。要らなければ、空。
+        """承認の前の準備のコマンド。要らなければ、空。
 
-        済んだかは、ここでは読まない（開くたびに、Azure と Entra ID を読むことになる）。
-        承認するときに確かめる（`_prepared`）。
+        既存のサブスクリプションを使う払い出しは、済んだかを、ここでは読まない（開くたびに、
+        Azure と Entra ID を読むことになる）。承認するときに確かめる（`_prepared`）。
+        初めてのデータの一式は、Fabric の管理者でないと、済んだかを読めない。済んでいなくて
+        適用が止まった後も、出しておく。
         """
+        if row["Kind"] == "data_service" and state in (CHECKING, WAITING, APPLY_FAILED):
+            return "" if self._used_fabric(row["LandingZone"]) else ALLOW_WORKSPACES
         if self._targets is None or row["Kind"] != "subscription":
             return ""
         if state not in (CHECKING, WAITING):
             return ""
         subscription = (json.loads(row.get("After") or "null") or {}).get("subscription_id")
         return self._targets.preparation(subscription) if subscription else ""
+
+    def _used_fabric(self, name: str) -> bool:
+        """`name` のほかに、データの一式があるか。あれば、最初の 1 回の設定は済んでいる。"""
+        return any(
+            "data" in definition.get("services", {})
+            for owner, definition in self._landing_zones().items()
+            if owner != name
+        )
 
     def _row(self, number: str) -> dict[str, Any] | None:
         return self._records.get(REQUEST, number) if _ID.fullmatch(number) else None
@@ -2110,6 +2142,77 @@ def _fixed_networks(
                         ),
                     }
                 )
+    return problems
+
+
+def _fixed_services(
+    current: Mapping[str, Any] | None, definition: Mapping[str, Any]
+) -> list[dict[str, str]]:
+    """サービスの一式を外す申請、会社で共有するものと専用のものを入れ替える申請と、
+    チームのデータの場所をなくす申請。
+
+    外すと、中のデータが消える（plan の検査も、削除の許可がなければ止める）。
+    入れ替えると、使っているチームの場所が、いったん全部消える。
+    """
+    problems = []
+    names = {
+        "ai": (
+            t("AI の一式", "The AI services"),
+            t("会話、ファイル、索引", "Conversations, files and indexes"),
+        ),
+        "data": (
+            t("データの一式", "The data services"),
+            t("ためたデータとレポート", "Stored data and reports"),
+        ),
+    }
+    before = (current or {}).get("services", {})
+    after = definition.get("services", {})
+    for service, (name, contents) in names.items():
+        if service not in before:
+            continue
+        if service not in after:
+            problems.append(
+                {
+                    "location": f"/services/{service}",
+                    "message": t(
+                        f"{name}は、申請では外せません。{contents}も消えるので、"
+                        "中身を片付けてから、基盤管理者に頼んでください",
+                        f"{name} cannot be removed with a request. {contents} would be deleted "
+                        "too, so clean them up, then ask a platform administrator",
+                    ),
+                }
+            )
+        elif after[service].get("shared", False) != before[service].get("shared", False):
+            problems.append(
+                {
+                    "location": f"/services/{service}/shared",
+                    "message": t(
+                        "共有のものと専用のものは、作った後は入れ替えられません"
+                        "（使っているチームの場所が消えるため）。新しい払い出しに作ってください",
+                        "A shared one and a dedicated one cannot be switched after creation (the "
+                        "places of the teams that use it would be deleted). Create it in a new "
+                        "landing zone",
+                    ),
+                }
+            )
+    kept = {user["team"] for user in after.get("data", {}).get("users", [])}
+    gone = [
+        user["team"] for user in before.get("data", {}).get("users", []) if user["team"] not in kept
+    ]
+    stopped = bool((current or {}).get("data")) and not definition.get("data")
+    if stopped or (gone and not problems):
+        problems.append(
+            {
+                "location": "/data" if stopped else "/services/data/users",
+                "message": t(
+                    "チームのデータの場所は、申請ではなくせません。中のデータとレポートが消えるので、"
+                    "中身を片付けてから、基盤管理者に頼んでください",
+                    "The data workspace of a team cannot be removed with a request. The data and "
+                    "reports in it would be deleted, so clean them up, then ask a platform "
+                    "administrator",
+                ),
+            }
+        )
     return problems
 
 

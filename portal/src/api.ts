@@ -1484,6 +1484,44 @@ export function useTeams() {
   return useQuery({ queryKey: ["teams"], queryFn: () => get<Team[]>("/api/teams") });
 }
 
+/** チームが使える AI の一式と、その接続先。まだ作られていなければ空、その一式にないものは null。 */
+export type TeamAi = {
+  landing_zone: string;
+  display_name: string;
+  shared: boolean;
+  monthly_limit_usd: number;
+  models: string[];
+  project: string;
+  gateway: string | null;
+  registry: string | null;
+};
+
+export function useTeamAi(name: string) {
+  return useQuery({
+    queryKey: ["teams", name, "ai"],
+    queryFn: () => get<TeamAi[]>(`/api/teams/${encodeURIComponent(name)}/ai`),
+  });
+}
+
+/** チームが使えるデータの一式（Microsoft Fabric）と、そのワークスペース。 */
+export type TeamData = {
+  landing_zone: string;
+  display_name: string;
+  shared: boolean;
+  capacity: string;
+  /** 平日に動かす時間（日本時間の、始めと終わりの時）。いつも動かすなら null。 */
+  hours: [number, number] | null;
+  workspace: string;
+  state: "active" | "paused" | "waiting" | "changing";
+};
+
+export function useTeamData(name: string) {
+  return useQuery({
+    queryKey: ["teams", name, "data"],
+    queryFn: () => get<TeamData[]>(`/api/teams/${encodeURIComponent(name)}/data`),
+  });
+}
+
 export function useTeam(name: string) {
   return useQuery({
     queryKey: ["teams", name],

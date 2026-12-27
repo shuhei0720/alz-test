@@ -81,6 +81,8 @@ TOP_LEVEL = re.compile(r"^[a-z]")
 TRANSPORT = "module.config.retry.transport"
 # モジュールの中で共通の設定（local.retry）から作るものは、もとの local.retry が確かめられる。
 DERIVED = "local.retry.error_message_regex"
+# スタックから受け取るモジュール。渡す側（スタック）が、共通の設定から作る。
+PASSED = "var.retry_errors"
 
 
 def _local(repo: RepoPaths, name: str) -> str:
@@ -193,7 +195,7 @@ def test_every_retry_includes_transport_errors(repo: RepoPaths) -> None:
                 if not re.search(r"\berror_message_regex\s*=", line):
                     continue
                 statement = _statement(lines, index)
-                if TRANSPORT in statement or DERIVED in statement:
+                if any(text in statement for text in (TRANSPORT, DERIVED, PASSED)):
                     included += 1
                 else:
                     missing.append(f"{repo.relative(path)}:{index + 1}")
@@ -323,6 +325,14 @@ def test_first_resources_of_a_registered_provider_wait_for_the_registration(
     assert unguarded == []
     # 探し方が合っていることの確認（2026-12-24 の時点で、待つものが 21）。
     assert guarded >= 20
+
+
+def test_retry_errors_passed_to_the_ai_service_include_transport_errors(repo: RepoPaths) -> None:
+    """渡す側（スタック）が、共通の設定を含めること。modules/ai-service は、受け取るだけ。"""
+    text = (repo.root / "stacks" / "landing-zones" / "services.tf").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if re.match(r"^\s+retry_errors\s*=", line))
+    assert TRANSPORT in _statement(lines, start)
 
 
 def test_shared_retry_in_a_module_includes_transport_errors(repo: RepoPaths) -> None:

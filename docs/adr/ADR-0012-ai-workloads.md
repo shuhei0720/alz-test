@@ -2,7 +2,7 @@
 id: ADR-0012
 title: AI ワークロードは既存の管理グループ階層に載せる
 status: approved
-updated: 2026-12-20
+updated: 2026-12-27
 ---
 
 # ADR-0012: AI ワークロードは既存の管理グループ階層に載せる
@@ -24,7 +24,7 @@ Microsoft の AI ランディングゾーンは、基盤とは別のものでは
   - エージェント用のサブネットと、MCP サーバー用のサブネットを用意する。
   - AI サービスの Private DNS ゾーンを基盤側で用意する。
   - DNS Private Resolver のルールセットを、スポークにリンクする。
-- AI Gateway（API Management によるモデルの共有）は基盤に含めない。必要なチームが、払い出しの中で作る。
+- AI の一式（Foundry、API Management の AI ゲートウェイなど）は、申請で選んだ払い出しの中に、基盤が作る（[ADR-0053](ADR-0053-ai-service.md)）。
 
 ## 理由
 

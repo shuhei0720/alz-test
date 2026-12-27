@@ -227,6 +227,328 @@
       },
       "$ref": "firewall-rules.schema.json"
     },
+    "services": {
+      "title": "基盤が作るサービス",
+      "description": "サブスクリプションの中に、基盤が作って保つ一式。",
+      "x-en": {
+        "title": "Services built by the platform",
+        "description": "Sets of resources that the platform creates and keeps in the subscription."
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "ai": {
+          "title": "AI の一式",
+          "description": "AI の一式。Microsoft Foundry（モデルとエージェント）、会話・ファイル・検索の保存先（Cosmos DB、ストレージ、AI Search）、鍵、監視、閉域の入口を、この払い出しのサブスクリプションに作る。corp に、「AI ワークロード用」を付けた VNet（networks の ai: true）が 1 つ要る。設定は基盤が保つ。",
+          "x-cost": "使っていなくても、月 3.7 万円ほど（検索 2 台と、プライベートエンドポイント）。モデルと、会話やファイルの保存は、使った分だけ。",
+          "x-en": {
+            "title": "AI services",
+            "description": "A complete set of AI resources in the subscription of this landing zone: Microsoft Foundry (models and agents), stores for conversations, files and search (Cosmos DB, Storage, AI Search), keys, monitoring and private entry points. Needs one VNet in corp marked \"For AI workloads\" (ai: true in networks). The platform keeps the configuration.",
+            "x-cost": "About 37,000 yen a month even when idle (two search units and private endpoints). Models and the storage of conversations and files are billed per use."
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "models"
+          ],
+          "properties": {
+            "shared": {
+              "title": "会社で共有する",
+              "description": "会社で 1 つだけ置ける、共有の AI サービスにする。どのチームも、ポータルのチームの申請（「AI を使う」）で使い始められる。付けないと、この払い出しに専用の一式になり、使うチームをここに書く。共有のものでは、検索の索引を、ほかのチームのエージェントからも技術的には読める。機密の高いデータを扱うなら、専用にする。作った後は、入れ替えられない。",
+              "x-en": {
+                "title": "Shared in the company",
+                "description": "Makes this the shared AI service, of which the company can have only one. Any team can start using it with a team request in the portal (\"Use AI\"). Without it, the set is dedicated to this landing zone, and the teams that use it are written here. With the shared one, agents of other teams can technically read the search indexes. Use a dedicated one for highly confidential data. It cannot be switched after creation."
+              },
+              "type": "boolean",
+              "default": false
+            },
+            "models": {
+              "title": "モデル",
+              "description": "置いておくモデル。使った分だけの課金で、置いておくだけなら費用はかからない。置けるのは、基盤の設定（ai_models）で認めたもの。作ったばかりのサブスクリプションは、モデルの枠が小さく、置けないものが多い（適用の始めに確かめて、置けるものを知らせる）。版は Azure の既定に任せ、新しい既定が出たら自動で上がる。",
+              "x-en": {
+                "title": "Models",
+                "description": "Models to deploy. They are billed per use, so a deployed model costs nothing by itself. Only models allowed in the platform settings (ai_models) can be deployed. A newly created subscription has small model quotas, and many models cannot be deployed in it (this is checked at the start of the apply, and the models that fit are shown). The version is left to the Azure default and moves up automatically when a new default is released."
+              },
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "title": "モデルの名前",
+                    "description": "OpenAI のモデルの名前（例: gpt-6-luna）。呼ぶときの名前（配置の名前）も同じになる。",
+                    "x-en": {
+                      "title": "Model name",
+                      "description": "Name of an OpenAI model (example: gpt-6-luna). The name used in calls (the deployment name) is the same."
+                    },
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9.-]{0,62}[a-z0-9]$"
+                  },
+                  "processing": {
+                    "title": "処理する場所",
+                    "description": "呼び出しの内容（プロンプトと答え）を処理する場所。global は世界のどこか、data-zone はアジア太平洋の中、region はリージョンの中だけ。global がいちばん安く、置けるモデルも多い。保存する場所は、どれを選んでも、このサブスクリプションの中。",
+                    "x-en": {
+                      "title": "Where data is processed",
+                      "description": "Where the content of calls (prompts and responses) is processed: global is anywhere in the world, data-zone is within Asia Pacific, region is only within the region. global is the cheapest and has the most models. Stored data stays in this subscription in every case."
+                    },
+                    "enum": [
+                      "global",
+                      "data-zone",
+                      "region"
+                    ],
+                    "default": "global"
+                  },
+                  "capacity": {
+                    "title": "1 分あたりの枠",
+                    "description": "1 分あたりに処理できるトークン数（千単位）。費用は変わらない。サブスクリプションの割り当てを超えると、適用が失敗する。",
+                    "x-en": {
+                      "title": "Capacity per minute",
+                      "description": "Tokens per minute, in thousands. It does not change the cost. Applying fails if it exceeds the quota of the subscription."
+                    },
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "default": 100
+                  }
+                }
+              }
+            },
+            "gateway": {
+              "title": "AI の入口（API Management）",
+              "description": "アプリがモデルを呼ぶ入口を作る。鍵を配らず、チームごとに量を数えて抑える。Foundry の画面で作るエージェントだけなら、なくてよい。",
+              "x-cost": "月 11 万円ほど。",
+              "x-en": {
+                "title": "AI gateway (API Management)",
+                "description": "Creates the entry point through which apps call the models. No keys are handed out, and use is counted and limited per team. Not needed if only agents built in the Foundry portal are used.",
+                "x-cost": "About 110,000 yen a month."
+              },
+              "type": "boolean",
+              "default": true
+            },
+            "registry": {
+              "title": "コンテナーの置き場（Container Registry）",
+              "description": "エージェントやアプリのコンテナーを置く場所を作る。",
+              "x-cost": "月 9,000 円ほど。",
+              "x-en": {
+                "title": "Container registry",
+                "description": "Creates a place for the containers of agents and apps.",
+                "x-cost": "About 9,000 yen a month."
+              },
+              "type": "boolean",
+              "default": true
+            },
+            "tool_hosts": {
+              "title": "外のツールの接続先",
+              "description": "エージェントが使ってよい、外のツール（MCP サーバーなど）のホスト名（例: learn.microsoft.com）。書いたものだけにつながる。ファイアウォールのルールも、一緒に足す。",
+              "x-en": {
+                "title": "Hosts of external tools",
+                "description": "Host names of external tools (such as MCP servers) that agents may use (for example learn.microsoft.com). Agents can connect only to the hosts written here. The firewall rule is added too."
+              },
+              "type": "array",
+              "maxItems": 50,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+                "maxLength": 253
+              }
+            },
+            "users": {
+              "title": "使うチーム",
+              "description": "専用の一式を使うチーム。チームごとに、専用の場所（Foundry のプロジェクト）、メンバーの権限、月の費用の上限ができる。会社で共有するものには書かない（チームの申請「AI を使う」で使い始める）。",
+              "x-en": {
+                "title": "Teams that use it",
+                "description": "Teams that use the dedicated set. Each team gets its own place (a Foundry project), roles for its members and a monthly cost limit. Not written for the shared service (teams start using it with the team request \"Use AI\")."
+              },
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "team",
+                  "monthly_limit_usd"
+                ],
+                "properties": {
+                  "team": {
+                    "title": "チーム",
+                    "description": "チームの名前（config/teams/<名前>.yaml）。",
+                    "x-en": {
+                      "title": "Team",
+                      "description": "Name of the team (config/teams/<name>.yaml)."
+                    },
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+                  },
+                  "monthly_limit_usd": {
+                    "title": "月の費用の上限（米ドル）",
+                    "description": "モデルを使った費用が、この額に達したら、翌月まで、そのチームの呼び出しを止める。アプリとエージェントの合計で数える。Azure の都合で、米ドルで書く。",
+                    "x-en": {
+                      "title": "Monthly cost limit (US dollars)",
+                      "description": "When the cost of model use reaches this amount, calls from the team are blocked until the next month. Apps and agents are counted together. Azure takes the amount in US dollars."
+                    },
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "callers": {
+                    "title": "モデルを呼ぶアプリ",
+                    "description": "AI の入口（API Management）から、モデルを呼んでよいアプリ。チームのアプリの登録（<チーム>/<アプリ>）か、マネージド ID のオブジェクト ID で書く。",
+                    "x-en": {
+                      "title": "Apps that call models",
+                      "description": "Apps allowed to call the models through the AI gateway (API Management). Write an app registration of a team (<team>/<app>) or the object ID of a managed identity."
+                    },
+                    "type": "array",
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^([a-z][a-z0-9-]{1,18}[a-z0-9]/[a-z][a-z0-9-]{0,18}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                    }
+                  },
+                  "builders": {
+                    "title": "コンテナーを置くアプリ",
+                    "description": "コンテナーのイメージを置いてよいアプリ。GitHub Actions から使う、チームのアプリの登録（<チーム>/<アプリ>）を書く。",
+                    "x-en": {
+                      "title": "Apps that store containers",
+                      "description": "Apps allowed to store container images. Write the app registration of a team that GitHub Actions uses (<team>/<app>)."
+                    },
+                    "type": "array",
+                    "maxItems": 10,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^([a-z][a-z0-9-]{1,18}[a-z0-9]/[a-z][a-z0-9-]{0,18}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "data": {
+          "title": "データの一式",
+          "description": "データの一式。Microsoft Fabric の容量と、チームごとの場所（ワークスペース）を作る。取り込み、加工、保存（OneLake）、データウェアハウス、レポートを、1 か所でできる。Fabric は SaaS なので、VNet の中には入らない。使えるのは、Entra ID でサインインした、使うチームのメンバーだけ。容量と権限は基盤が保ち、中に作るものはチームのもの。",
+          "x-cost": "いちばん小さい F2 で、平日の 9 時から 18 時なら月 1.3 万円ほど、いつも動かすと月 4.9 万円ほど（大きさに比例）。保存したデータは、別に、使った分だけ。",
+          "x-en": {
+            "title": "Data services",
+            "description": "A complete set for data: a Microsoft Fabric capacity and a place (workspace) for each team. Ingestion, transformation, storage (OneLake), data warehouse and reports are all in one place. Fabric is SaaS, so it is not inside a VNet. Only members of the teams that use it can work with it, signed in with Entra ID. The platform keeps the capacity and the roles; what is created inside belongs to the teams.",
+            "x-cost": "With the smallest size, F2: about 13,000 yen a month when it runs on weekdays from 9:00 to 18:00, about 49,000 yen when it always runs (in proportion to the size). Stored data is billed separately, per use."
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "capacity"
+          ],
+          "properties": {
+            "shared": {
+              "title": "会社で共有する",
+              "description": "会社で 1 つだけ置ける、共有のデータの一式にする。どのチームも、ポータルのチームの申請（「データを使う」）で使い始められる。容量（計算の力）を、使うチームで分け合う。付けないと、この払い出しに専用の一式になり、使うチームをここに書く。作った後は、入れ替えられない。",
+              "x-en": {
+                "title": "Shared in the company",
+                "description": "Makes this the shared data service, of which the company can have only one. Any team can start using it with a team request in the portal (\"Use data\"). The teams share the capacity (computing power). Without it, the set is dedicated to this landing zone, and the teams that use it are written here. It cannot be switched after creation."
+              },
+              "type": "boolean",
+              "default": false
+            },
+            "capacity": {
+              "title": "容量の大きさ",
+              "description": "計算の力。数字が 2 倍なら、力も費用も 2 倍。いつでも変えられる（中のデータは変わらない）。F64 より小さいと、レポートを見るだけの人にも、Power BI Pro のライセンスが要る。",
+              "x-en": {
+                "title": "Capacity size",
+                "description": "Computing power. Twice the number means twice the power and twice the cost. It can be changed at any time (the data inside does not change). Below F64, people who only view reports also need a Power BI Pro license."
+              },
+              "type": "string",
+              "enum": [
+                "F2",
+                "F4",
+                "F8",
+                "F16",
+                "F32",
+                "F64",
+                "F128"
+              ]
+            },
+            "hours": {
+              "title": "動かす時間",
+              "description": "平日の、この時間だけ動かす（日本時間）。ほかの時間は止まり、費用がかからない代わりに、レポートも見られない。書かないと、いつも動かす。",
+              "x-en": {
+                "title": "Running hours",
+                "description": "Runs only during these hours on weekdays (Japan time). At other times it is paused: no cost, but reports cannot be viewed either. If not written, it always runs."
+              },
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "stop"
+              ],
+              "properties": {
+                "start": {
+                  "title": "動かし始める（時）",
+                  "description": "0 から 22 まで。",
+                  "x-en": {
+                    "title": "Start (hour)",
+                    "description": "From 0 to 22."
+                  },
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 22
+                },
+                "stop": {
+                  "title": "止める（時）",
+                  "description": "1 から 23 まで。動かし始める時刻より後。",
+                  "x-en": {
+                    "title": "Stop (hour)",
+                    "description": "From 1 to 23, after the start."
+                  },
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 23
+                }
+              }
+            },
+            "users": {
+              "title": "使うチーム",
+              "description": "専用の一式を使うチーム。チームごとに、専用のワークスペースができ、メンバーがその管理者になる。会社で共有するものには書かない（チームの申請「データを使う」で使い始める）。",
+              "x-en": {
+                "title": "Teams that use it",
+                "description": "Teams that use the dedicated set. Each team gets its own workspace, and its members become the administrators of it. Not written for the shared service (teams start using it with the team request \"Use data\")."
+              },
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "team"
+                ],
+                "properties": {
+                  "team": {
+                    "title": "チーム",
+                    "description": "チームの名前（config/teams/<名前>.yaml）。",
+                    "x-en": {
+                      "title": "Team",
+                      "description": "Name of the team (config/teams/<name>.yaml)."
+                    },
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{1,18}[a-z0-9]$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "exemptions": {
       "title": "ポリシーの適用除外",
       "description": "基盤のポリシーのうち、このサブスクリプションでは掛けないもの。期限は付けても付けなくてもよい。期限を付けたものは、期限が来ると消え、ポリシーがまた掛かる。期限のないものは、外す申請をするまで効く。",

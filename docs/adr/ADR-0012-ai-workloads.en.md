@@ -2,8 +2,8 @@
 id: ADR-0012
 title: Place AI workloads in the existing management group hierarchy
 status: approved
-updated: 2026-12-20
-source_hash: "b080138c3158"
+updated: 2026-12-27
+source_hash: "ee51e217eeeb"
 ---
 
 # ADR-0012: Place AI workloads in the existing management group hierarchy
@@ -25,7 +25,7 @@ What the platform side has to do is meet the network, name resolution and policy
   - A subnet for agents and a subnet for MCP servers are provided.
   - The platform side provides the Private DNS zones of the AI services.
   - The DNS Private Resolver ruleset is linked to the spoke.
-- AI Gateway (sharing models through API Management) is not part of the platform. Teams that need it build it inside their vending.
+- The set of AI services (Foundry, the AI gateway of API Management and so on) is built by the platform inside a landing zone that chose it in a request ([ADR-0053](ADR-0053-ai-service.en.md)).
 
 ## Reasons
 

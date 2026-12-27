@@ -2,7 +2,7 @@
 id: ADR-0045
 title: AI ワークロード用の VNet は、DNS を Azure の既定に残し、ゾーンとルールセットに直接リンクする
 status: approved
-updated: 2026-12-20
+updated: 2026-12-27
 ---
 
 # ADR-0045: AI ワークロード用の VNet は、DNS を Azure の既定に残し、ゾーンとルールセットに直接リンクする
@@ -36,7 +36,8 @@ DNS プロキシに向ける（[DES-006](../design/DES-006-vending.md) の 7.1�
   |:--|:--|:--|
   | `snet-agents` | /24 | `Microsoft.App/environments`（Agent Service） |
   | `snet-mcp` | /26 | `Microsoft.App/environments`（MCP サーバーを置く Container Apps の環境） |
-  | `snet-pe` | /26 | なし（Foundry、AI Search、Cosmos DB、ストレージのプライベートエンドポイント） |
+  | `snet-pe` | /26 | なし（Foundry、AI Search、Cosmos DB、ストレージなどのプライベートエンドポイント） |
+  | `snet-gateway` | /27 | `Microsoft.Web/serverFarms`（AI の入口の API Management から、閉域の Foundry への出口） |
 
 - AI ワークロード用の VNet の DNS サーバーは、ファイアウォールがあっても Azure の既定（168.63.129.16）のままにする。
   名前は、次の 2 つで引けるようにする。
@@ -60,7 +61,8 @@ DNS プロキシに向ける（[DES-006](../design/DES-006-vending.md) の 7.1�
 - AI ワークロード用の VNet の名前の解決は、ファイアウォールの DNS のログに出ない（ゾーンへのリンクと、ルールセットのリンクで引く）。
   通信は、ファイアウォールのログに出る。
 - 利用者が、DNS サーバーを自分で変えても、次の実行で基盤が既定に戻す（ほかの `corp` と同じく、基盤が書き続ける）。
-- Foundry のリソース、AI Search、Cosmos DB、ストレージ、プライベートエンドポイントは、利用者が作る。基盤が作るのは、ネットワークの器まで。
+- `ai: true` だけでは、できるのはネットワークの器まで。Foundry のリソース、AI Search、Cosmos DB、ストレージ、
+  プライベートエンドポイントは、利用者が自分で作るか、AI の一式を申請して基盤に作らせる（[ADR-0053](ADR-0053-ai-service.md)）。
 
 ## 検討した案
 

@@ -2,8 +2,8 @@
 id: GUIDE-001
 title: Using the portal
 status: approved
-updated: 2026-12-24
-source_hash: "1a2e8dec03cf"
+updated: 2026-12-27
+source_hash: "8c19959e6357"
 ---
 
 # Using the portal
@@ -172,6 +172,8 @@ When a platform administrator approves a request, it is applied to Azure automat
 |:--|:--|:--|
 | Subscription vending | You want a subscription for a new system | Anyone |
 | VNet vending and expansion | You want a VNet. You want to add subnets | Owners and Contributors of that subscription |
+| AI services | You want an environment for models and agents that is ready to use ("Use AI" below) | Same as above |
+| Data services | You want an environment to store data, transform it, and turn it into reports that is ready to use ("Use data" below) | Same as above |
 | Grant permissions | You want to add or remove people, or change roles | Same as above |
 | Change the budget | You want to change the monthly budget | Same as above |
 | Change the display name and owner | You want to change the display name in the portal. You want to change the owner (the recipient of notifications such as budget alerts) | Same as above |
@@ -184,6 +186,8 @@ When a platform administrator approves a request, it is applied to Azure automat
 | Create a team | You want to create a team for the people you work with ("Use teams" below) | Anyone |
 | Change a team | You want to change the display name, description, or team administrators of a team | The administrators of that team |
 | App registration | You want to add or change a team's app registrations (Entra ID) | The administrators of that team |
+| Use AI | You want your team to use the AI service shared by the company ("Use AI" below) | The administrators of that team |
+| Use data | You want your team to use the data services shared by the company ("Use data" below) | The administrators of that team |
 | Create an account | You want to create a tenant account for a person joining the team ("Use teams" below) | The administrators of that team |
 | Reserve and release addresses | You want to keep a range used outside Azure (such as at an office) from being assigned to VNets. You want to remove a reservation | Anyone |
 | Platform settings | You want to change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models, or common tags | Platform administrators |
@@ -459,6 +463,136 @@ When the traffic you want to allow is not in the common rules, request an openin
 3. For traffic from outside into the VNet (such as from the company network), set the direction to "inbound" and write the source addresses (network only).
 4. On approval, the vending pipeline puts the rules into the firewalls of all regions. The status in the ledger becomes "In effect".
 
+### Use AI
+
+You can use models (such as GPT) and agents only inside the company network. No keys or passwords are handed out.
+There are two ways to use it.
+
+| Way | When | Request to submit |
+|:--|:--|:--|
+| Use the one shared by the company | The usual choice. You can use it without a subscription | "Use AI" (a team request) |
+| Create a dedicated one | You handle highly confidential data. You want to be separate from other teams | "AI services" (a subscription request) |
+
+#### Use the one shared by the company
+
+1. If you have no team, first request "Create a team".
+2. Request "Use AI". You write the following three items.
+   - The monthly cost limit (US dollars). When it is reached, the calls of the team are blocked until the next month (it takes about 15 minutes to take effect).
+   - The apps that call models (if any): the name of an app registration of the team, or the object ID of a managed identity.
+   - The apps that store container images (if any): the name of the app registration of the team that GitHub Actions uses.
+3. On approval, a place only for the team (a Foundry project) is created.
+
+#### Create a dedicated one
+
+1. Request "AI services". If you do not have a subscription yet, you can request it together in "Subscription vending".
+2. One VNet of /21 or larger with "For AI workloads" checked is needed. You can add it in the same request.
+3. Write the models to deploy and the teams that use it. The AI gateway and the container registry can be left out if you do not need them (the fixed cost goes down).
+4. After approval, it takes one to two hours until you can use it.
+
+If you check "Shared in the company", it becomes the one shared by the company. Only one can be created, and only in a configuration with a firewall.
+
+#### When it is ready
+
+- For people: from the company network (through VPN or ExpressRoute, or a machine connected with Bastion), open the Foundry portal
+  (https://ai.azure.com) and choose the project with the name of your team. You can try models and build agents.
+  You see only what belongs to your team.
+- For apps: set the endpoint to `https://<AI gateway>/openai/v1` and use the OpenAI SDK as is.
+  Instead of a key, pass a token obtained with a managed identity (or an app registration). The scope is `https://ai.azure.com/.default`.
+  Apps not written in the request are refused with 403.
+- To run agents as containers: build the image in GitHub Actions and import it into the registry of the AI services ("Store a container image" below).
+- When something goes wrong: open "Traces" of the agent in the Foundry portal to see what it did and why it failed. You see only what belongs to your team.
+
+#### Store a container image
+
+The registry (Azure Container Registry) can be reached only from inside the company network. From GitHub Actions, instead of pushing to it
+directly, build the image into the registry of GitHub (GHCR), then ask the registry of the AI services to import it. The registry fetches the
+image itself, so it stays closed.
+
+1. With "App registration", add an app of the team, and write the GitHub repository that uses it.
+2. Write the name of that app in "Apps that store containers" of "Use AI".
+3. Put the following workflow in the repository.
+
+```yaml
+name: Image
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write # Sign in to Azure (no key needed)
+  packages: write # Build into the registry of GitHub
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$SOURCE" .
+          docker push "$SOURCE"
+      - run: |
+          token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)"
+          az login --service-principal --username <application (client) ID> \
+            --tenant <tenant ID> --federated-token "$token" --output none
+          az acr import --name <name of the registry> --source "$SOURCE" \
+            --image "<team>/<name>:${{ github.sha }}" \
+            --username "${{ github.actor }}" --password "${{ github.token }}"
+```
+
+If the name of the repository has capital letters, write `SOURCE` in lower case (a rule of GHCR). Start the image name with `<team>/`.
+Creating an agent from the stored image is done from inside the company network (the Foundry portal or the SDK).
+
+#### Things to note
+
+- The cost limit counts the calls of apps and of agents together.
+- With the shared one, agents of other teams can technically read the search indexes. Azure permissions cannot limit container imports to the
+  place of each team either. If you handle highly confidential data, use a dedicated one.
+- If you change the settings of the parts the platform created, the next run puts them back. It does not touch the agents, indexes, and files you created.
+- If you remove "Use AI", the place of the team and the agents in it are deleted. The set of AI services itself cannot be removed with a request
+  (conversations and files would be deleted; ask a platform administrator).
+
+### Use data
+
+In Microsoft Fabric, you can ingest, transform, and store data, and use a data warehouse and reports, all on one screen.
+There are two ways to use it.
+
+| Way | When | Request to submit |
+|:--|:--|:--|
+| Use the one shared by the company | The usual choice. You can use it without a subscription | "Use data" (a team request) |
+| Create a dedicated one | You do not want to share the compute with other teams | "Data services" (a subscription request) |
+
+#### Use the one shared by the company
+
+1. If you have no team, first request "Create a team".
+2. Check "Use data" and submit the request.
+3. On approval, a place only for the team (a workspace) is created. All members of the team are its administrators.
+
+#### Create a dedicated one
+
+1. Request "Data services". If you do not have a subscription yet, you can request it together in "Subscription vending". No VNet is needed.
+2. Write the size of the capacity and the teams that use it. Start with the smallest, F2; when it is not enough, change it with the same request.
+3. If you check "Running hours" and write the hours on weekdays, it is paused at other times. With 9:00 to 18:00 on weekdays, the cost is about 30% of always running it.
+
+If you check "Shared in the company", it becomes the one shared by the company. Only one can be created.
+
+#### When it is ready
+
+1. Open https://app.fabric.microsoft.com with your work account. It also opens from the internet. Only the members of the team can enter.
+2. From "Workspaces" on the left, choose the one with the name of your team (the name is also shown under "Data" on the team page).
+3. Create a "Lakehouse" from "New item", and put files and tables in it. From there, you can go straight to transformation (notebooks and dataflows),
+   queries (SQL), and reports (Power BI).
+
+#### Things to note
+
+- Outside the running hours, data cannot be transformed and reports cannot be viewed. The data is not deleted.
+- With the shared one, the compute is shared with other teams. When another team runs something heavy, it can become slow.
+- If the capacity is smaller than F64, people who only view reports also need a Power BI Pro license.
+- To ingest from a database inside the company network, put a Fabric data gateway in your VNet or on a server in the company.
+- The place of the team and the services cannot be removed with a request (the stored data would be deleted; ask a platform administrator).
+
 ### Use a VNet for AI workloads
 
 When you want to run the Microsoft Foundry Agent Service (agents) inside your own VNet, have a VNet vended for AI workloads.
@@ -471,9 +605,11 @@ It can be chosen only for internal (corp) subscriptions.
 |:--|:--|:--|
 | `snet-agents` | /24 | Agents (specify this subnet when you create a Foundry resource; one per Foundry resource) |
 | `snet-mcp` | /26 | The Container Apps environment for MCP servers |
-| `snet-pe` | /26 | Private endpoints for Foundry, AI Search, Cosmos DB, and storage |
+| `snet-pe` | /26 | Private endpoints for Foundry, AI Search, Cosmos DB, storage, and so on |
+| `snet-gateway` | /27 | The way out from the AI gateway (API Management) to the private Foundry |
 
 - You create the Foundry resource, AI Search, Cosmos DB, and storage. Create them in the same region and the same subscription as the VNet.
+  To have the platform create them, see "Create a dedicated one" in "Use AI" above.
 - The platform provides name resolution (DNS). The names of private endpoints are registered in the platform's Private DNS zones
   (the policies register them automatically). Do not change the DNS servers of the VNet (the platform sets them back. The same holds for other VNets).
 - In configurations with a firewall, the platform adds the destinations that agents use to sign in to the rules (`ai-entra-id` and `ai-identity` in the ledger).

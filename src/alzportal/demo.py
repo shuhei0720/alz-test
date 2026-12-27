@@ -30,7 +30,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa, utils
 from fastapi import Request
 
-from alzkit import config, exemptions, firewall, naming, roles
+from alzkit import config, exemptions, firewall, naming, roles, services
 from alzkit.config import Hierarchy, Platform, Stack
 from alzkit.paths import RepoPaths
 from alzportal import demo_access
@@ -610,9 +610,9 @@ class DemoAzure:
         today = exemptions.today()
         return [
             {"name": name.lower(), "subscription_id": definition["subscription_id"]}
-            for definition in definitions.values()
+            for owner, definition in definitions.items()
             if definition.get("subscription_id")
-            for item in exemptions.active(definition, today)
+            for item in exemptions.active(services.with_exemptions(owner, definition), today)
             for name in exemptions.names(item)
         ]
 
@@ -799,6 +799,10 @@ class DemoAzure:
                 return _json({"data": self._placed(query)})
             if "alzportal:network-group-resources" in query:
                 return _json({"data": self.network_group_resources(query)})
+            if "alzportal:ai-resources" in query:
+                return _json({"data": self.ai_resources(query)})
+            if "alzportal:data-capacities" in query:
+                return _json({"data": self.data_capacities(query)})
             for mark, rows in (
                 ("network", self.network),
                 ("dns", self.dns),
@@ -901,6 +905,38 @@ class DemoAzure:
             rows += self.in_networks
         asked = query.lower()
         return [row for row in rows if f"'{row['group_id']}'" in asked]
+
+    def data_capacities(self, query: str) -> list[dict[str, str]]:
+        """データの一式のリソースグループ（問い合わせに並べたもの）にある、Fabric の容量。"""
+        if not self._has("landing-zones"):
+            return []
+        return [
+            {"name": "fabric0a1b2c3d", "state": "Active", "resource_group": group}
+            for name, definition in sorted({**LANDING_ZONES, **self.applied}.items())
+            if "data" in definition.get("services", {})
+            and f"'{(group := naming.data_resource_group(name))}'" in query
+        ]
+
+    def ai_resources(self, query: str) -> list[dict[str, str]]:
+        """AI の一式のリソースグループ（問い合わせに並べたもの）にある、つなぐ先。"""
+        if not self._has("landing-zones"):
+            return []
+        rows = []
+        for name, definition in sorted({**LANDING_ZONES, **self.applied}.items()):
+            group = naming.ai_resource_group(name)
+            ai = definition.get("services", {}).get("ai")
+            if ai is None or f"'{group}'" not in query:
+                continue
+            made = {"microsoft.cognitiveservices/accounts": "aif-0a1b2c3d"}
+            if ai.get("gateway", True):
+                made["microsoft.apimanagement/service"] = "apim-ai-0a1b2c3d"
+            if ai.get("registry", True):
+                made["microsoft.containerregistry/registries"] = "crai0a1b2c3d"
+            rows += [
+                {"name": resource, "type": kind, "resource_group": group}
+                for kind, resource in made.items()
+            ]
+        return rows
 
     def _placed(self, query: str) -> list[dict[str, str]]:
         """最上位の管理グループの下にある、そのサブスクリプション。見本では、準備の前のもの

@@ -124,7 +124,7 @@ def build(
         vault, table = demo.DemoVault(), demo.DemoTable()
         # チームは、見本の GitHub の `main` にあるもの。グループとメンバーは、見本の Graph が
         # 答える。
-        forms = Forms(repo, platform, teams=hub.teams)
+        forms = Forms(repo, platform, teams=hub.teams, landing_zones=hub.definitions)
         graph = demo.DemoGraph(platform, hub.teams)
         # 見本のパイプラインは、数秒で 1 段進む。読み取り結果を覚えておく時間を、それに合わせる。
         quick = demo.PACE / 2

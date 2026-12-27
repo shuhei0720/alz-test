@@ -16,11 +16,12 @@ from typing import Any
 import defender_checks
 import flow_log_checks
 import pytest
+import service_checks
 import subscription_checks
 from conftest import benchmark_members, exemptions_from_platform_policies
 from policy_checks import would_be_denied
 
-from alzkit import config, exemptions, naming, roles, seed
+from alzkit import config, exemptions, naming, roles, seed, services
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform, Stack
 from alzkit.paths import RepoPaths
@@ -40,6 +41,7 @@ TAGS_API = "2024-03-01"
 
 ROLES = {"owner": roles.OWNER, "contributor": roles.CONTRIBUTOR, "reader": roles.READER}
 DEFINITIONS = config.read_landing_zones(PATHS.config)
+TEAMS = config.read_teams(PATHS.config)
 REMOVED = sorted(set(config.read_landing_zone_files(PATHS.config)) - set(DEFINITIONS))
 
 
@@ -66,7 +68,9 @@ def subscription_id(name: str, landing_zone_subscriptions: dict[str, str]) -> st
 @pytest.fixture
 def zone(platform: Platform, name: str, definition: dict, subscription_id: str) -> dict[str, Any]:
     """払い出しのリソースの名前と ID（命名規則から決まる、あるべき姿）。"""
-    return naming.landing_zone(platform, name, definition, subscription_id)
+    return naming.landing_zone(
+        platform, name, services.with_exemptions(name, definition), subscription_id
+    )
 
 
 def _platform_subnets(network: dict[str, Any]) -> list[dict[str, Any]]:
@@ -625,17 +629,19 @@ def test_what_the_platform_made_passes_the_enforced_guardrails(
 @pytest.mark.req("FR-GOV-04")
 def test_exemptions_are_exactly_what_the_definition_says(
     arm: ArmClient,
+    name: str,
     definition: dict,
     subscription_id: str,
     zone: dict[str, Any],
     eventually: Callable[..., Any],
 ) -> None:
-    """基盤のポリシーの適用除外が、定義にあって効いているもの（期限内か、期限なし）と、過不足なく一致すること。
+    """基盤のポリシーの適用除外が、定義にあって効いているもの（期限内か、期限なし）と、
+    基盤が作るサービスに要るものに、過不足なく一致すること。
 
     定義を通さずに作ったものがあれば、失敗する。期限を過ぎたものと、廃止した払い出しのものは、残らない。
     期限を書いたものだけに、Azure の期限が付く。
     """
-    written = exemptions.active(definition, exemptions.today())
+    written = exemptions.active(services.with_exemptions(name, definition), exemptions.today())
     # MCSB のポリシー（mcsb）を書いたものは、版ごとの割り当てに分かれる。
     # どの版に入っているかを読む。
     members = (
@@ -925,6 +931,35 @@ def test_ai_networks_follow_the_forwarding_rules(
             link["properties"]["virtualNetwork"]["id"].lower()
             == network["virtual_network_id"].lower()
         )
+
+
+@pytest.mark.req("FR-VND-11", "FR-VND-12", "FR-VND-13")
+def test_ai_services_are_closed_and_follow_the_definition(
+    arm: ArmClient, name: str, definition: dict, subscription_id: str
+) -> None:
+    """AI の一式が、閉域だけで、鍵を使わずにつながり、定義のモデルと、チームの場所があるか。"""
+    ai = definition.get("services", {}).get("ai")
+    if ai is None:
+        pytest.skip("AI の一式がある払い出しだけ")
+    group = f"/subscriptions/{subscription_id}/resourceGroups/{naming.ai_resource_group(name)}"
+    limits = {
+        team: use["monthly_limit_usd"] for team, use in services.ai_users(definition, TEAMS).items()
+    }
+    problems = service_checks.closed_problems(arm, group, ai)
+    problems += service_checks.ai_problems(arm, group, ai, limits)
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.req("FR-VND-14")
+def test_data_services_follow_the_definition(
+    arm: ArmClient, name: str, definition: dict, subscription_id: str
+) -> None:
+    data = definition.get("services", {}).get("data")
+    if data is None:
+        pytest.skip("データの一式がある払い出しだけ")
+    group = f"/subscriptions/{subscription_id}/resourceGroups/{naming.data_resource_group(name)}"
+    problems = service_checks.data_problems(arm, group, data)
+    assert not problems, "\n".join(problems)
 
 
 @pytest.mark.req("FR-NET-17")

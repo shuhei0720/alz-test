@@ -3,7 +3,7 @@ id: OPS-004
 title: Vending procedures
 status: approved
 updated: 2026-12-24
-source_hash: "23bf599bb0a3"
+source_hash: "4a9663efa66a"
 ---
 
 # Vending procedures
@@ -28,6 +28,8 @@ Normally, users request in the portal and platform administrators approve in the
 | It became "Apply failed" | The request screen shows what failed, why, and what to do next (it also arrives as a GitHub Issue). First press "Retry what failed". If the failure was temporary, it goes on from where it stopped and becomes "Done". If it fails at the same place again, read the reason, and if the content of the request is the cause, submit a corrected request for the same target and approve it. Even without a retry, when the daily scheduled run (03:37) succeeds, it is applied and becomes "Done" |
 | Approval shows "Could not merge the PR" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
 | A vending request that uses an existing subscription | Before approval, run the two commands shown under "Prepare the subscription before you approve" on the request page in Azure Cloud Shell (the values are filled in; they are the same as steps 1 and 2 of "Vend (use an existing subscription)" below). If they are not done, the portal refuses the approval and tells what is not done (the management group, or the owner assignment). Do them, then press "Approve" again |
+| The first request for "Data services" in the company | Before approval, do what "Set up Microsoft Fabric once before you approve" on the request page says. A Global Administrator or a Fabric Administrator with a work account opens Fabric once, and runs the command shown there in Azure Cloud Shell. A personal Microsoft account cannot do it. If you approve before this is done, applying stops when it creates the workspaces. Do the setup, then press "Retry what failed" |
+| A request for the AI services shared by the company | It can be created only in a configuration with a firewall. The fixed cost is about 160,000 yen a month (113,000 for the AI gateway, 9,000 for the registry, 37,000 for the core), so check with the requester whether some parts can be left out. It takes one to two hours until it can be used |
 
 Do not merge or close request PRs directly in GitHub. If you merge one, the portal's records do not show who approved it.
 If you close one, the portal treats it as rejected.
@@ -174,7 +176,7 @@ happens when they change are in chapters 2 and 7 of [DES-008](../design/DES-008-
 Creating and changing teams, and adding and changing app registrations, are normally requested by users in the portal (on approval, it proceeds from step 3 below).
 A platform administrator may also submit a PR. To end a team or an app registration, a platform administrator submits a PR.
 
-1. Submit a PR that adds or changes the team file. Team administrators are written as the UPNs of people in the tenant.
+1. Submit a PR that adds or changes the team file. Team administrators are written as the UPNs or object IDs of people in the tenant.
 2. To give a team permissions on a vending, write `team: <name>` in `access` of the landing zone definition (it can be the same PR).
    To give them to a team app (such as deployment from GitHub Actions), write `application: <team>/<app>`.
 3. When the checks pass, merge. The workflow "Vending" creates the groups and app registrations with the `entra` stack, and
@@ -265,7 +267,7 @@ uv run pytest --live tests/spec/test_landing_zones.py --instance <name>    # jus
 | A purchase plan check fails with "cannot get the reservation price" | The SKU is not in the catalog, or a term or payment option that cannot be chosen for that SKU is written. Fix it as the message says |
 | A purchase plan check fails with "exceeds the limit" | The total of the new purchases exceeds the limit. Reduce the quantity, or change the limit in the platform configuration |
 | A purchase plan check fails with "items that have been bought can neither be changed nor deleted" | An item that was bought was changed or deleted. Put it back. To buy more, add a new item |
-| The team plan fails with "some people are not in the tenant" | A UPN that is not in the tenant is written as a team administrator. Fix the spelling, or create the account first |
+| The team plan fails with "some people are not in the tenant" | Someone who is not in the tenant is written as a team administrator. Fix the spelling, or create the account first |
 | Creating an app registration keeps failing with "Another object with the same value for property uniqueName already exists" | An app registration that the platform created was deleted by hand in the Microsoft Entra admin center (it remains in the deleted items, and the same name cannot be created). In "App registrations" → "Deleted applications", permanently delete `<root_id>-app-<team>-<app>`, and rerun the job |
 | The apply of teams fails with 403 (`Authorization_RequestDenied`) on `DELETE …/directory/deletedItems/<ID>` | An app registration that an earlier platform deleted remains in the deleted items. When the platform is removed completely and built again, the directory identity is new and cannot delete what the earlier identity owned. Run seeding again and it deletes them (`uv run alzkit seed apply`). In a hurry, permanently delete it by hand as in the row above. Then rerun the job |
 | A team group that the platform created was deleted by hand in the Entra admin center | The next apply recreates it with the same name (the object ID is new). The next apply of the vending assigns the roles of the vending to the new group. The members do not come back, so the team admins add them again in the portal |

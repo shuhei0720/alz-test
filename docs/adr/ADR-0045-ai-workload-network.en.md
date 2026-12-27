@@ -2,8 +2,8 @@
 id: ADR-0045
 title: VNets for AI workloads keep the Azure default DNS and link directly to the zones and the ruleset
 status: approved
-updated: 2026-12-20
-source_hash: "ab4c0128faab"
+updated: 2026-12-27
+source_hash: "b9eaa34e28d6"
 ---
 
 # ADR-0045: VNets for AI workloads keep the Azure default DNS and link directly to the zones and the ruleset
@@ -38,7 +38,8 @@ range, that is, inside `10.0.0.0/8`, so it hits the DNS rule above.
   |:--|:--|:--|
   | `snet-agents` | /24 | `Microsoft.App/environments` (Agent Service) |
   | `snet-mcp` | /26 | `Microsoft.App/environments` (the Container Apps environment that hosts MCP servers) |
-  | `snet-pe` | /26 | None (private endpoints of Foundry, AI Search, Cosmos DB and storage) |
+  | `snet-pe` | /26 | None (private endpoints of Foundry, AI Search, Cosmos DB, storage and so on) |
+  | `snet-gateway` | /27 | `Microsoft.Web/serverFarms` (the way out from the API Management of the AI gateway to the private Foundry) |
 
 - The DNS server of an AI workload VNet stays at the Azure default (168.63.129.16), even when there is a firewall.
   Names are resolved in the following two ways.
@@ -71,8 +72,9 @@ range, that is, inside `10.0.0.0/8`, so it hits the DNS rule above.
   The traffic appears in the firewall logs.
 - If users change the DNS server themselves, the platform sets it back to the default on the next run (as with
   other `corp` VNets, the platform keeps writing it).
-- Users create the Foundry resources, AI Search, Cosmos DB, storage and private endpoints. The platform creates only
-  the network container.
+- `ai: true` alone gives only the network container. Users either create the Foundry resources, AI Search, Cosmos DB,
+  storage and private endpoints themselves, or request the set of AI services and have the platform build it
+  ([ADR-0053](ADR-0053-ai-service.en.md)).
 
 ## Alternatives considered
 

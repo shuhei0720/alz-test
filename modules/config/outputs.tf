@@ -212,6 +212,11 @@ output "ai_network" {
   value       = local.ai_network
 }
 
+output "ai_gateway_exemption" {
+  description = "AI の一式の、AI の入口（API Management）に要る適用除外。払い出しの定義の exemptions の 1 件と同じ形。"
+  value       = local.ai_gateway_exemption
+}
+
 output "primary_region" {
   description = "primary のリージョン名。"
   value       = one(local.primary_regions)

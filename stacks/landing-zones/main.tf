@@ -48,10 +48,16 @@ locals {
   # 使う人。チームは、チームのグループに、アプリ（<チーム>/<アプリ>）は、そのサービスプリンシパルに割り当てる。
   # キーは、割り当てる相手とロールから決める。
   access_items = try(local.definition.access, [])
-  access_teams = toset([for item in local.access_items : item.team if can(item.team)])
-  access_applications = toset([
-    for item in local.access_items : item.application if !can(item.team) && can(item.application)
-  ])
+  # サービスを使うチームとアプリ（services.tf、data-service.tf）も、同じように読む。
+  access_teams = toset(concat(
+    [for item in local.access_items : item.team if can(item.team)],
+    keys(local.ai_users),
+    local.data_users,
+  ))
+  access_applications = toset(concat(
+    [for item in local.access_items : item.application if !can(item.team) && can(item.application)],
+    local.ai_applications,
+  ))
   team_groups = {
     for team, found in data.msgraph_resource.team : team => one(found.output.ids)
     if length(found.output.ids) > 0

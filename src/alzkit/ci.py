@@ -64,6 +64,10 @@ def environment(platform: Platform, client_id: str) -> dict[str, str]:
         # 実環境テスト（alzkit.credential）が読む。
         "AZURE_TENANT_ID": platform.tenant_id,
         "AZURE_CLIENT_ID": client_id,
+        # データの一式（Microsoft Fabric）を作るプロバイダー。OIDC のトークンは、自分で取りに行く。
+        "FABRIC_TENANT_ID": platform.tenant_id,
+        "FABRIC_CLIENT_ID": client_id,
+        "FABRIC_USE_OIDC": "true",
     }
 
 

@@ -357,9 +357,11 @@ function Fixed({ schema, path }: FieldProps) {
   );
 }
 
-/** する、しない。 */
+/** する、しない。書いていなければ、既定の値。既定と同じなら、書かないでおく。 */
 function Switch({ schema, value, onChange, path, problems }: FieldProps) {
   const id = fieldId(path);
+  const usual = schema.default === true;
+  const on = typeof value === "boolean" ? value : usual;
   const found = problems.filter((problem) => problem.location === path);
   return (
     <div className="form__field" data-invalid={found.length > 0}>
@@ -367,11 +369,13 @@ function Switch({ schema, value, onChange, path, problems }: FieldProps) {
         <input
           id={id}
           type="checkbox"
-          checked={value === true}
+          checked={on}
           // 選べない項目でも、いま有効なら、外せるようにする。
-          disabled={schema.readOnly === true || (!!schema["x-unavailable"] && value !== true)}
+          disabled={schema.readOnly === true || (!!schema["x-unavailable"] && !on)}
           aria-describedby={schema.description ? `${id}-help` : undefined}
-          onChange={(event) => onChange(event.target.checked ? true : undefined)}
+          onChange={(event) =>
+            onChange(event.target.checked === usual ? undefined : event.target.checked)
+          }
         />
         {schema.title ?? path.split("/").pop()}
       </label>
@@ -393,6 +397,8 @@ function Group({ schema, value, onChange, path, required, problems }: FieldProps
   // 書くと必ず要る項目があるまとまりは、書くかどうかを、先に選ぶ。
   const optional = !required && (schema.required?.length ?? 0) > 0;
   const included = value !== undefined;
+  // 選べないまとまりでも、いま書いてあるものは、外せるようにする。
+  const closed = !!schema["x-unavailable"] && !included;
   return (
     <fieldset className="form__group" data-invalid={found.length > 0}>
       <legend className="form__legend">
@@ -402,6 +408,7 @@ function Group({ schema, value, onChange, path, required, problems }: FieldProps
               id={id}
               type="checkbox"
               checked={included}
+              disabled={closed}
               onChange={(event) => onChange(event.target.checked ? {} : undefined)}
             />
             {schema.title ?? path.split("/").pop()}
@@ -411,6 +418,7 @@ function Group({ schema, value, onChange, path, required, problems }: FieldProps
         )}
       </legend>
       {schema.description && <p className="form__help">{schema.description}</p>}
+      <Notes schema={schema} />
       <Problems id={id} found={found} />
       {(!optional || included) && (
         <Properties

@@ -3,7 +3,7 @@ id: ADR-0002
 title: Use only the azapi provider for Terraform
 status: approved
 updated: 2026-12-19
-source_hash: "d67639b591e9"
+source_hash: "bf2bfcb47e77"
 ---
 
 # ADR-0002: Use only the azapi provider for Terraform
@@ -19,6 +19,8 @@ When they are mixed, even resources of the same type differ in how they are writ
 - The exception is the `alz` provider. It is used only as a data source that reads the ALZ policy library. It does not create resources.
 - Another exception is the `msgraph` provider (made by Microsoft). It is used only to create and read Entra ID objects (team groups, app registrations)
   ([ADR-0038](ADR-0038-teams-in-entra.en.md)). It is not used for Azure resources.
+- One more exception is the `fabric` provider (made by Microsoft). It is used only to create Microsoft Fabric workspaces and their roles
+  ([ADR-0054](ADR-0054-data-service.en.md)). The Fabric capacity is an Azure resource, so it is created with `azapi`.
 - External modules such as AVM are not used.
 
 ## Reasons

@@ -17,3 +17,13 @@ variable "platform_deployed" {
   type        = bool
   default     = true
 }
+
+variable "fabric_readable" {
+  description = <<-EOT
+    データの一式（Microsoft Fabric）の中を読めるか。PR の plan の ID（読み取り専用）は、読めない。Fabric には、
+    「設定だけを読む」権限がなく、読めるようにすると、チームのデータまで読めるため。パイプラインが、plan のジョブで
+    false を渡し、実環境は読まずに（-refresh=false）、前の適用の控えと比べる。
+  EOT
+  type        = bool
+  default     = true
+}

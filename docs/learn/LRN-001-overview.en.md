@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-21
 summary: What this platform is, and why it has this shape. The always-on part, stacks, profiles, and principles
 minutes: 30
-source_hash: "47c7426bb8b3"
+source_hash: "289f9ed55e0c"
 ---
 
 # Overview and philosophy
@@ -269,8 +269,9 @@ From here, we look at the principles that apply all over the platform. When you 
 ### Use only azapi
 
 For Terraform providers, only `azapi` is used to create and read resources.
-There are two exceptions. The `alz` provider is used only as a data source that reads the ALZ policy library.
+There are three exceptions. The `alz` provider is used only as a data source that reads the ALZ policy library.
 The `msgraph` provider is used only for Entra ID objects (team groups, app registrations).
+The `fabric` provider is used only for Microsoft Fabric workspaces and their roles.
 External modules such as AVM are not used.
 
 This was decided in [ADR-0002](../adr/ADR-0002-azapi-only.en.md), for three reasons.
