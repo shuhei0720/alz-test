@@ -269,7 +269,8 @@ output "retry" {
     # 「見つからない」を待つのは、書き込み（PUT、POST、PATCH）のときだけにする、正規表現の前置き。
     # エラーの文面は、メソッドで始まる（例: `PUT https://management.azure.com/…`）。
     # 読み取り（GET）でも待つと、手で消されたものを、plan が時間切れ（5 分）まで待って失敗し、
-    # 作り直せない（実環境で確認）。作った直後の読み取りは、azapi が自分で待つ。
+    # 作り直せない（実環境で確認）。作った直後の読み取りは、azapi が自分で待つか、待たずに失敗したときは、
+    # パイプラインが続きからやり直す（src/alzkit/reapply.py）。
     # plan の読み取りは、state に保存済みの設定を使う。ここを変えても、効くのは次の apply の後から。
     # ないものを読んだときに返るコードのうち、ResourceGroupNotFound、PolicyDefinitionNotFound、
     # PolicySetDefinitionNotFound は、必ずこれを前に付ける（tests/unit/test_terraform_retry.py が確かめる）。

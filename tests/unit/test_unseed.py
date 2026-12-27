@@ -227,6 +227,32 @@ def test_identities_of_the_agents_are_deleted_and_nothing_else(
 
 
 @pytest.mark.req("FR-SET-05")
+def test_identities_left_by_deleted_ai_services_are_deleted(
+    platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, seeded, fake_graph
+) -> None:
+    """AI の一式で作ったエージェントの ID は、その Foundry がもうないものだけを消すこと。"""
+    names = {
+        "gone": "aif-0123abcd-sales-memo-AgentIdentity",
+        "running": "aif-89abcdef-sales-memo-AgentIdentity",
+        "other": "aif-marketing-sales-memo-AgentIdentity",
+    }
+    for key, name in names.items():
+        fake_graph.agent_objects[f"/servicePrincipals/{key}"] = {
+            "id": key,
+            "displayName": name,
+            "@odata.type": "#microsoft.graph.agentIdentity",
+        }
+    seeded.rows = [{"name": "aif-89ABCDEF"}]
+
+    unseed.run(platform, arm_writer, graph, apply=True, sleep=_no_wait)
+
+    assert set(fake_graph.agent_objects) == {
+        "/servicePrincipals/running",
+        "/servicePrincipals/other",
+    }
+
+
+@pytest.mark.req("FR-SET-05")
 def test_management_group_settings_of_someone_else_stay(
     platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, seeded
 ) -> None:

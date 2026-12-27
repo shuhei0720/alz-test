@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-22
 summary: A map of the repository, how settings connect to deployment, the test layers, and examples of changes
 minutes: 40
-source_hash: "4d7d97d51213"
+source_hash: "0d0a0884eec3"
 ---
 
 # Finding your way around the code
@@ -146,7 +146,7 @@ The list of commands is in [src/alzkit/__main__.py](../../src/alzkit/__main__.py
 | `ci landing-zones [--changed-from]` | The names of the landing zones to handle |
 | `ci new-subscription <landing zone> [--wait]` | Whether a new subscription is created first, and the wait until it can be used |
 | `ci annotate-terraform` | Turns the errors in Terraform's output into GitHub Actions annotations |
-| `ci retry-databricks` | Goes on from where it stopped, only when a newly created Databricks refuses a call |
+| `ci reapply` | Goes on from where it stopped, only for Terraform failures that waiting solves (a read right after creation, a newly created Databricks) |
 | `ci release build` / `upload` / `evaluation`, `ci portal-url`, `ci agents-changed` | The portal's release, URL, and the evaluation of the agents |
 | `policy remediate`, `policy exemptions` | Policy remediation, exemptions that are close to or past expiry |
 | `amba cleanup`, `vm-monitoring cleanup`, `detach <side>` | Cleanup when a part is removed, and the steps that let go of it ([ADR-0047](../adr/ADR-0047-detach-before-removal.en.md)) |

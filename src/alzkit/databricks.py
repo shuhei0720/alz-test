@@ -6,15 +6,13 @@ Databricks のアカウントは、会社に 1 つ。Azure が、初めてのワ
 2 回目からは、もう済んでいるので、待たない。
 
 作ったばかりのワークスペースでは、通信の決まりが行き渡るまで、同じ呼び出しが断られたり通ったりする。
-一度通っても、その後に断られることがあるので、断られたときだけ、続きからやり直す（`retry`）。
+一度通っても、その後に断られることがあるので、断られたときだけ、続きからやり直す（alzkit.reapply）。
 """
 
 import json
 import re
-import subprocess
-import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,9 +37,6 @@ WORKSPACE_POLLS = 120
 """
 REFUSED = "ingress network policy"
 """通信の決まりに断られたときのエラーに、必ず入っている言葉。"""
-RETRY_WAIT = 60.0
-RETRY_LIMIT = 3600.0
-"""断られたときに、やり直すまでの間隔と、あきらめるまでの時間（秒）。1 時間。"""
 REMOVAL_POLLS = 20
 """消したワークスペースから、通信の決まりが離れるのを待つ回数。間隔は同じで、10 分。"""
 
@@ -242,32 +237,3 @@ def remove_policies(
             if attempt < REMOVAL_POLLS - 1:
                 sleep(POLL)
     return left
-
-
-def retry(
-    command: Sequence[str],
-    *,
-    again: Sequence[str] = (),
-    sleep: Callable[[float], None] = time.sleep,
-    clock: Callable[[], float] = time.monotonic,
-) -> int:
-    """コマンドを動かし、通信の決まりに断られたときだけ、やり直す。終了コードを返す。
-
-    やり直しでは、`again` があれば、代わりにそれを動かす。標準エラー出力には、最後の回のものだけを
-    書く（ジョブの注釈にするため）。途中の回のものは、標準出力に書く。
-    """
-    deadline = clock() + RETRY_LIMIT
-    while True:
-        done = subprocess.run(list(command), stderr=subprocess.PIPE, text=True, check=False)
-        refused = done.returncode != 0 and REFUSED in done.stderr
-        if not refused or clock() >= deadline:
-            sys.stderr.write(done.stderr)
-            return done.returncode
-        print(done.stderr, flush=True)
-        print(
-            "Databricks の通信の決まりが、まだ行き渡っていない（作ってから 1 時間ほどは、断られたり"
-            f"通ったりする）。{RETRY_WAIT:.0f} 秒後に、続きからやり直す。",
-            flush=True,
-        )
-        sleep(RETRY_WAIT)
-        command = again or command

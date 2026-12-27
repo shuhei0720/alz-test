@@ -74,6 +74,8 @@ AGENT_OBJECTS = (
         "#microsoft.graph.agentIdentityBlueprint",
     ),
 )
+# 払い出しの AI の一式（modules/ai-service）で、エージェントに付く名前。前の部分が、Foundry の名前。
+SERVICE_AGENT = re.compile(r"(aif-[0-9a-f]{8})-.+")
 CONTROL_GROUP = re.compile(r"rg-(?P<root>[a-z][a-z0-9]+)-control-[a-z0-9]+")
 
 
@@ -388,21 +390,33 @@ class Remover:
         """エージェントが Entra に持つ ID と、そのブループリント。
 
         Foundry がエージェントごとに作り、置き場所の名前で始まる名前を付ける。払い出しの
-        プロジェクトに利用者が作ったエージェントの分も、同じ。ID を先に消す（ブループリントを
-        消しても、ID は残る）。
+        プロジェクトに利用者が作ったエージェントの分も、同じ。AI の一式の中で作ったものは、
+        その Foundry がもうないときだけ消す（ほかの基盤のものを、消さない）。
+        ID を先に消す（ブループリントを消しても、ID は残る）。
         """
-        prefix = f"{self._portal.foundry_name}-"
+        portal = f"{self._portal.foundry_name}-"
+        running = {
+            row["name"].lower()
+            for row in self._arm.graph(
+                "resources | where type =~ 'microsoft.cognitiveservices/accounts' | project name"
+            )
+        }
+
+        def ours(name: str) -> bool:
+            service = SERVICE_AGENT.fullmatch(name)
+            return name.startswith(portal) or (service is not None and service[1] not in running)
+
         for title, path, kind in AGENT_OBJECTS:
             found = [
                 item
                 for item in self._graph.list(
                     path,
                     **{
-                        "$filter": f"startswith(displayName,'{prefix}')",
+                        "$filter": "startswith(displayName,'aif-')",
                         "$select": "id,displayName",
                     },
                 )
-                if item.get("@odata.type") == kind
+                if item.get("@odata.type") == kind and ours(item["displayName"])
             ]
             if not found:
                 self.result.add(Change(NONE, title, path))

@@ -3,7 +3,7 @@ id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
 updated: 2026-12-23
-source_hash: "4107856495ca"
+source_hash: "87f8ae39ef6f"
 ---
 
 # Detailed design (base of the always-on part)
@@ -317,6 +317,14 @@ flowchart LR
   re-creates the plan, and waits until the role of the creating identity has taken effect
   (chapter 4 of [DES-006](DES-006-vending.en.md)). This apply alone does not go through the plan checks (its targets
   are only the operation that creates the alias and the record of the creation time; it deletes and changes nothing).
+- When an apply fails for a reason that waiting solves, and only then, the apply job waits a minute and goes on from where it stopped
+  (the plan, the checks and the apply; `uv run alzkit ci reapply`, for up to an hour from the first failure). Any other failure stops it at once.
+  - The read right after Azure accepted a write answers "not found" (404) or "not visible" (403). The resource exists, but `azapi` does not
+    wait on the reads that check whether a creation has finished, and reports a failure. What was created may then be missing from the state,
+    and every later deployment would be refused with "already exists", so it is put in the state before going on.
+    It happened to 1 of more than 1,000 policy definitions when deploying to a new tenant (2026-12-27). It can happen to any kind of resource.
+  - A newly created Databricks refuses a call (chapter 7 of [DES-006](DES-006-vending.en.md)).
+  - Only purchases of reservations are never repeated automatically. A person checks whether the purchase went through before trying again.
 - Only `main` is applied. Running manually from another branch produces a plan.
 - On pull requests from forks and Dependabot, jobs that connect to Azure are not run.
 - In the connectivity stack, before apply, the sides that use costly parts detach from them (`uv run alzkit detach`;
