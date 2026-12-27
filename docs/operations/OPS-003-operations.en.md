@@ -3,7 +3,7 @@ id: OPS-003
 title: Operations design
 status: approved
 updated: 2026-12-23
-source_hash: "7249974efafc"
+source_hash: "24b3d637008f"
 ---
 
 # Operations design
@@ -155,7 +155,7 @@ Issue notifications are received through GitHub's notification settings (Watch o
 
 | Notification | Meaning | What to do |
 |:--|:--|:--|
-| Failure issue | Apply, remediation or the live specs failed | Read the run record linked in the issue. If it is a temporary failure, rerun the failed job. If it is a mistake in the settings, fix it with a pull request. Remediation failures are mostly caused by the roles of the remediation identity, or the state of the target resource. The issue is closed when the next run succeeds |
+| Failure issue | Apply, remediation or the live specs failed | Read the run record linked in the issue. If it is a temporary failure, rerun the failed job. If it is a mistake in the settings, fix it with a pull request. Remediation failures are mostly caused by the roles of the remediation identity, or the state of the target resource (failures in vended subscriptions do not fail the run; the run record shows a warning). The issue is closed when the next run succeeds |
 | Failure issue (the live specs fail with "no setting that sends the activity log", "the plan is not enabled", "the notification contact differs from the settings" and so on) | Among the per-subscription settings, those placed by overwriting (the setting that sends the activity log, the Defender for Cloud plans and notification contacts) were deleted or changed from outside. The "Sensitive data discovery" extension of a plan stays disabled, without an error, when the identity that places it cannot assign roles (fixed by making the CI identities Owner. [ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)). This does not show as a difference in the plan, so it is not put back automatically | If someone changed it, tell them to change settings by request. Open a pull request that increases the placement number (`placement`) in `modules/subscription-settings/main.tf` by one, and merge it. All subscriptions are placed again on the next run |
 | Drift issue | The scheduled run found a mismatch between the settings and the live environment, and put it back to the settings | Check what had changed in the plan in the run record. If someone changed it by hand, tell them to change the settings (by pull request). If the same difference appears every day, it is a change on the Azure side, so align the settings with it. The issue is closed when there are no more differences |
 | Update pull request | There is a new version | If the checks pass, merge it. If not, read the results of the pull request checks |

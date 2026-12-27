@@ -449,17 +449,20 @@ AI_NETWORK: Mapping[str, Any] = {
 
 # AI の一式（定義の services.ai。docs/adr/ADR-0053）の、AI の入口（API Management）に要る適用除外。
 # Standard v2 は、VNet への統合もプライベートエンドポイントも使えるが、組み込みポリシーが認める
-# SKU の一覧（パラメーターでも足せない）にまだない。AI のリソースグループで、これだけを外す。
+# SKU の一覧（パラメーターでも足せない）にまだない。もう 1 本は、昔からある管理用の口を閉じる
+# 自動修復で、Standard v2 にはその口がなく、修復が毎回失敗する。AI のリソースグループで、
+# この 2 本だけを外す。
 # Terraform の modules/config と同じ内容。
 AI_GATEWAY_EXEMPTION: Mapping[str, Any] = {
     "name": "ai-gateway-standard-v2",
     "assignment": "landingzones/Enforce-GR-APIM0",
-    "policies": ("Deny-Apim-Sku-Vnet",),
+    "policies": ("Deny-Apim-Sku-Vnet", "Dine-Apim-Public-NetworkAccess"),
     "category": "mitigated",
     "reason": (
         "AI の入口に使う API Management の Standard v2 は、VNet への統合と"
         "プライベートエンドポイントを使えますが、"
-        "このポリシーが認める SKU の一覧に、まだ入っていません。"
+        "ポリシーが認める SKU の一覧に、まだ入っていません。"
+        "古い管理用の口を閉じる修復は、Standard v2 にその口がないので、外します。"
     ),
 }
 

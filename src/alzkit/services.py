@@ -24,6 +24,9 @@ NAMES = {
 }
 """サービスの種類と、文に書くときの呼び名（日本語と英語）。"""
 
+BUILT_IN_CATALOGS = ("hive_metastore", "samples", "system")
+"""Databricks に初めからあるカタログ。同じ名前では作れない。"""
+
 
 def shared_owners(definitions: Mapping[str, Mapping[str, Any]], service: str) -> list[str]:
     """会社で共有する一式がある払い出し（正しい設定なら 1 つまで）。`service` は NAMES のキー。"""
@@ -140,6 +143,64 @@ def check(
                 "グローバル IP アドレスの範囲を、/16 か、それより狭く書いてください",
                 english="Write a range of public IP addresses, /16 or narrower",
             )
+
+
+def _check_catalogs(
+    definitions: Mapping[str, Mapping[str, Any]], teams: Mapping[str, Mapping[str, Any]]
+) -> Iterator[Problem]:
+    """Databricks のデータの場所（カタログ）の名前。会社の中で 1 つなので、重なると作れない。
+
+    払い出し sales のチーム portal と、共有の一式を使うチーム sales-portal は、同じ名前になる。
+    """
+    taken = set(BUILT_IN_CATALOGS)
+    owner = shared(definitions, "databricks")
+    # 共有のものを先に見る。重なったときに、専用のほうを直してもらう。
+    for name in sorted(definitions, key=lambda name: (name != owner, name)):
+        if definitions[name].get("removed"):
+            continue
+        for index, team in enumerate(team_users("databricks", definitions[name], teams)):
+            catalog = naming.databricks_catalog(name, team, shared=name == owner)
+            if catalog in taken:
+                file, pointer = (
+                    (f"teams/{team}", "/databricks")
+                    if name == owner
+                    else (f"landing-zones/{name}", f"/services/databricks/users/{index}/team")
+                )
+                yield Problem(
+                    f"config/{file}.yaml",
+                    pointer,
+                    f"チーム {team} のデータの場所の名前（{catalog}）は、Databricks で"
+                    "もう使われています。別の名前のチームか、別の払い出しにしてください",
+                    english=(
+                        f"The name of the place for data of team {team} ({catalog}) is already "
+                        "used in Databricks. Use a team or a landing zone with another name"
+                    ),
+                )
+            taken.add(catalog)
+
+
+def _check_workspaces(
+    definitions: Mapping[str, Mapping[str, Any]], teams: Mapping[str, Mapping[str, Any]]
+) -> Iterator[Problem]:
+    """Fabric のワークスペースの名前。チームの表示名で作るので、同じ表示名では作れない。"""
+    for name, definition in sorted(definitions.items()):
+        if definition.get("removed"):
+            continue
+        taken: dict[str, str] = {}
+        for team in team_users("data", definition, teams):
+            written = str(teams.get(team, {}).get("display_name", team))
+            other = taken.setdefault(naming.data_workspace(name, written).casefold(), team)
+            if other != team:
+                yield Problem(
+                    f"config/teams/{team}.yaml",
+                    "/display_name",
+                    f"表示名「{written}」は、同じデータの一式を使うチーム {other} と同じです。"
+                    "どちらかを変えてください（ワークスペースの名前になります）",
+                    english=(
+                        f"The display name '{written}' is the same as that of team {other}, which "
+                        "uses the same data service. Change one (it becomes the workspace name)"
+                    ),
+                )
 
 
 def _is_public_range(written: str) -> bool:
@@ -333,6 +394,8 @@ def check_shared(
                         f"(shared in services.{service} of a landing zone)"
                     ),
                 )
+    yield from _check_catalogs(definitions, teams)
+    yield from _check_workspaces(definitions, teams)
     owner = shared(definitions, "ai")
     if owner is None:
         return

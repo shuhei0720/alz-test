@@ -17,7 +17,10 @@ AMBA の割り当ての修復は、AMBA のアラートの置き場所（リソ�
 前の記録は 1 日ほど残る。その記録に修復タスクを作ると、失敗する。
 
 同じリソースを書き換える修復タスクは、同時に動かさない（`rounds`）。直せなかったものは、
-1 本ずつ、もう一度だけ直す。それでも直らなければ、失敗として返す。
+1 本ずつ、もう一度だけ直す。それでも直らなければ、基盤のサブスクリプションのものは失敗、
+払い出したサブスクリプションのものは警告にする。利用者のリソースの作り方が理由で直せないこと
+（ほかのポリシーが断る、ロックがある、など）があり、それで基盤の実行全体を止めないため。
+非準拠のままのものは、ポータルのポリシーの画面に出る。
 """
 
 from __future__ import annotations
@@ -214,6 +217,13 @@ class Outcome:
     results: list[Result]
     held_back: list[Target]
     """次の実行に回した修復（AMBA の置き場所が、まだないサブスクリプション）。"""
+
+    def failures(self, platform: Platform) -> tuple[list[Result], list[Result]]:
+        """直せなかった修復。基盤のサブスクリプションのものと、払い出したもの。"""
+        own = {subscription_id.lower() for subscription_id in platform.subscriptions.values()}
+        failed = [result for result in self.results if not result.succeeded]
+        mine = [result for result in failed if result.target.subscription_id.lower() in own]
+        return mine, [result for result in failed if result not in mine]
 
 
 def run(

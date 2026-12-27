@@ -891,6 +891,22 @@ def test_release_is_put_in_storage_before_apply(repo: RepoPaths) -> None:
         assert steps[names.index(name)]["if"] == "inputs.release != ''"
 
 
+@pytest.mark.req("FR-VND-16")
+def test_a_repeated_apply_goes_through_the_plan_checks_again(repo: RepoPaths) -> None:
+    """Databricks に断られてやり直すときも、作り直した plan を、削除の検査に通してから適用する。"""
+    steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
+    run = {step.get("name"): step.get("run", "") for step in steps}
+
+    assert "ci retry-databricks -- terraform plan" in run["Plan"]
+    apply = run["Apply"]
+    assert 'ci retry-databricks --again "bash -c again" -- ' in apply
+    again = apply[: apply.index("export -f again")]
+    assert again.index("terraform plan ") < again.index("pytest tests/plan")
+    assert again.index("pytest tests/plan") < again.index("terraform apply ")
+    # 削除のときは、作り直す plan も削除のもので、検査も削除のもの。
+    assert "args+=(-destroy); checks+=(--destroy)" in again
+
+
 @pytest.mark.req("NFR-OPS-01")
 def test_users_of_a_part_detach_it_before_the_connectivity_apply(repo: RepoPaths) -> None:
     """接続のスタックの apply の前に、使っている側が手放すこと（ADR-0047）。
@@ -1816,10 +1832,12 @@ def test_databricks_account_is_waited_for_before_the_rest_is_planned(repo: RepoP
         ("databricks_workspace_network_option", "this"),
     ):
         assert f'resource "{kind}" "{name}" {{' in text
-    # 削除では、待たない。通信の決まりは、最後に消す。
-    assert run.index('"$MODE" = destroy') < run.index(order[0])
-    cleanup = steps[names.index("Clean up what the destroy leaves behind")]["run"]
-    assert "alzkit databricks remove-policies" in cleanup
+    # 削除では、待たない。通信の決まりは、最後に消す。一式だけを外した適用でも、消す。
+    assert run.index('[ "$MODE" = destroy ] || [ "$step" = remove ]') < run.index(order[0])
+    cleanup = steps[names.index("Clean up the network rules of Databricks")]
+    assert names.index("Apply") < steps.index(cleanup)
+    assert cleanup["if"] == "env.TF_VAR_databricks_account_id != ''"
+    assert "alzkit databricks remove-policies" in cleanup["run"]
 
 
 def test_new_subscription_command_prints_the_step(

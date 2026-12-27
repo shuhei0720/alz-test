@@ -123,12 +123,13 @@ def test_users_are_read_from_the_place_they_are_written() -> None:
 
 
 @pytest.mark.req("FR-VND-11", "FR-GOV-04")
-def test_the_gateway_exemption_covers_one_policy_in_the_ai_resource_group() -> None:
-    """AI の入口に要る適用除外は、AI のリソースグループの、1 本のポリシーだけであること。"""
+def test_the_gateway_exemption_covers_two_policies_in_the_ai_resource_group() -> None:
+    """AI の入口に要る適用除外は、AI のリソースグループの、2 本のポリシーだけであること。"""
     zone = _zone({"users": [_user()]}, exemptions=[{"name": "mine"}])
     [exemption] = services.exemptions("shop", zone)
     assert exemption["resource_group"] == naming.ai_resource_group("shop") == "rg-shop-ai"
-    assert len(exemption["policies"]) == 1
+    # 1 本は SKU の一覧にない。もう 1 本は、この SKU にない口を閉じる修復で、毎回失敗する。
+    assert exemption["policies"] == ["Deny-Apim-Sku-Vnet", "Dine-Apim-Public-NetworkAccess"]
     assert [item["name"] for item in services.with_exemptions("shop", zone)["exemptions"]] == [
         "mine",
         exemption["name"],
@@ -212,3 +213,48 @@ def test_the_shared_data_service_works_without_a_firewall() -> None:
     assert services.team_users("data", _data(users=[{"team": "factory"}]), teams) == ["factory"]
     assert services.team_users("data", {}, teams) == []
     assert naming.data_workspace("shop", "営業") == "営業 (shop)"
+
+
+@pytest.mark.req("FR-VND-16")
+def test_two_places_for_data_in_databricks_never_have_the_same_name() -> None:
+    """カタログの名前は、会社の中で 1 つ。払い出しとチームの名前の組み合わせで重なる。"""
+
+    def zone(**databricks: Any) -> dict[str, Any]:
+        return {"services": {"databricks": databricks}}
+
+    def found(definitions: dict[str, Any], **teams: Any) -> list[str]:
+        written = {name.replace("_", "-"): team for name, team in teams.items()}
+        return [
+            str(problem) for problem in services.check_shared(definitions, written, firewall=False)
+        ]
+
+    using = {"databricks": True}
+    dedicated = zone(users=[{"team": "portal"}])
+    common = zone(shared=True)
+    assert found({"lake": common, "shop": dedicated}, sales_portal=using, portal={}) == []
+
+    [problem] = found({"lake": common, "sales": dedicated}, sales_portal=using, portal={})
+    assert "config/landing-zones/sales.yaml" in problem and "sales_portal" in problem
+    assert "/services/databricks/users/0/team" in problem
+    # 取り消した払い出しの名前は、また使える。
+    gone = {**dedicated, "removed": True}
+    assert found({"lake": common, "sales": gone}, sales_portal=using, portal={}) == []
+
+    # 初めからあるもの。
+    [problem] = found({"lake": common}, system=using)
+    assert "config/teams/system.yaml" in problem
+
+
+@pytest.mark.req("FR-VND-15")
+def test_teams_with_the_same_display_name_cannot_share_the_data_service() -> None:
+    """Fabric のワークスペースの名前になる。同じ名前では作れない。"""
+    teams = {
+        "sales": {"display_name": "営業", "data": True},
+        "sales-2": {"display_name": "営業", "data": True},
+        "sales-3": {"display_name": "営業"},
+    }
+    definitions = {"lake": _data(shared=True), "shop": _data(users=[{"team": "sales-3"}])}
+    [problem] = services.check_shared(definitions, teams, firewall=False)
+    assert "config/teams/sales-2.yaml" in str(problem) and "/display_name" in str(problem)
+    teams["sales-2"]["display_name"] = "営業 2"
+    assert list(services.check_shared(definitions, teams, firewall=False)) == []
