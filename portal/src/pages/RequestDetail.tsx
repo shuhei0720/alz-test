@@ -136,9 +136,11 @@ const TEXT = defineText(
     databricksAdmin: (link: ReactNode) => (
       <>
         {link}
-        を開き、基盤を管理者にします。左の「User management」→「Service principals」→「Add service
-        principal」と進み、「Microsoft Entra ID managed」を選んで、下の 2
-        つを入れて足します。足したものを一覧から開き、「Roles」の「Account admin」をオンにします。
+        を開き、基盤を管理者にします。左の「User management」→「Service
+        principals」と進み、下のアプリケーション ID のものを開いて、「Roles」の「Account
+        admin」をオンにします（基盤がつなぎに来ると、自動で一覧に載ります。名前にも、この ID
+        が出ます）。一覧になければ、「Add service principal」で「Microsoft Entra ID
+        managed」を選び、下の 2 つを入れて足してから、開きます。
       </>
     ),
     databricksAdminLink: "Databricks のアカウントの画面",
@@ -149,8 +151,8 @@ const TEXT = defineText(
         同じ画面で、基盤からの接続を許します。左の「Security」→「Networking」→「Context-based
         ingress &amp; egress control」→「account-policy」と開き、「Public Network Access
         (Ingress)」の「＋ Add Allow Rules」を押します。「Identities」を「Selected
-        identities」に変えて {name}{" "}
-        を選び、ほかは変えずに「Confirm」、最後にページの下の「Save」を押します。
+        identities」に変えて {name}（2 で開いたもの。名前の代わりに、アプリケーション ID
+        が出ることがあります）を選び、ほかは変えずに「Confirm」、最後にページの下の「Save」を押します。
       </>
     ),
     databricksUnread:
@@ -316,9 +318,10 @@ const TEXT = defineText(
     databricksAdmin: (link: ReactNode) => (
       <>
         Open {link} and make the platform an administrator. On the left, go to “User management” →
-        “Service principals” → “Add service principal”, choose “Microsoft Entra ID managed”, and add
-        it with the two values below. Open it from the list and turn on “Account admin” under
-        “Roles”.
+        “Service principals”, open the one with the application ID below, and turn on “Account
+        admin” under “Roles” (it is listed by itself once the platform has tried to connect; its
+        name is also the ID). If it is not in the list, press “Add service principal”, choose
+        “Microsoft Entra ID managed”, add it with the two values below, and then open it.
       </>
     ),
     databricksAdminLink: "the Databricks account console",
@@ -329,8 +332,9 @@ const TEXT = defineText(
         In the same screen, allow connections from the platform. On the left, open “Security” →
         “Networking” → “Context-based ingress &amp; egress control” → “account-policy”, and press
         “＋ Add Allow Rules” under “Public Network Access (Ingress)”. Change “Identities” to
-        “Selected identities” and choose {name}. Leave the rest as it is, press “Confirm”, and
-        finally press “Save” at the bottom of the page.
+        “Selected identities” and choose {name} (the one you opened in step 2; the application ID
+        may be shown instead of the name). Leave the rest as it is, press “Confirm”, and finally
+        press “Save” at the bottom of the page.
       </>
     ),
     databricksUnread:

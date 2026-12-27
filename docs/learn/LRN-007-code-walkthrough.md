@@ -145,6 +145,7 @@ module "config" {
 | `ci landing-zones [--changed-from]` | 扱う払い出しの名前 |
 | `ci new-subscription <払い出し> [--wait]` | 新しく作るサブスクリプションを、先に作るか。作った後に、使えるようになるまで待つ |
 | `ci annotate-terraform` | Terraform の出力のエラーを、GitHub Actions の注釈にする |
+| `ci retry-databricks` | 作ったばかりの Databricks に断られたときだけ、続きからやり直す |
 | `ci release build` / `upload` / `evaluation`、`ci portal-url`、`ci agents-changed` | ポータルの配布物、URL、エージェントの評価 |
 | `policy remediate`、`policy exemptions` | ポリシーの修復、期限が近いか過ぎた適用除外 |
 | `amba cleanup`、`vm-monitoring cleanup`、`detach <側>` | 部品を外すときの後片付けと、手放す手順（[ADR-0047](../adr/ADR-0047-detach-before-removal.md)） |

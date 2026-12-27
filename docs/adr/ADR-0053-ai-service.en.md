@@ -3,7 +3,7 @@ id: ADR-0053
 title: Build a complete set of AI services from the landing zone definition. Share one in the company, and place dedicated ones where needed
 status: approved
 updated: 2026-12-27
-source_hash: "8e69f31234e5"
+source_hash: "7f00175d6534"
 ---
 
 # ADR-0053: Build a complete set of AI services from the landing zone definition. Share one in the company, and place dedicated ones where needed
@@ -105,10 +105,13 @@ it costs money even when nobody uses it.
 
 ### Relation to the guardrails
 
-- There is only one exemption. Standard v2 of API Management is not in the list of the built-in policy that allows only
-  SKUs that can use a virtual network (and it cannot be added with a parameter). Only that one policy in
-  `Enforce-GR-APIM0` is exempted, only in the resource group of the AI services.
-  Standard v2 can use VNet integration and private endpoints, so the aim of the policy is met.
+- There is only one exemption. Only the following two policies in `Enforce-GR-APIM0` are exempted, only in the resource
+  group of the AI services.
+  - "Allow only SKUs that can use a virtual network". Standard v2 of API Management is not in its list (and it cannot be
+    added with a parameter). Standard v2 can use VNet integration and private endpoints, so the aim of the policy is met.
+  - The automatic remediation that closes the management endpoint (`tenant/access`). Standard v2 does not have that
+    endpoint. There is nothing to close, yet the remediation always fails with `MethodNotAllowedInPricingTier` and stops
+    the daily run (confirmed live on 2026-12-27).
 
 ## Reasons
 

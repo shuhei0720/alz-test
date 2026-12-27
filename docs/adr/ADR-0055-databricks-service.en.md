@@ -3,7 +3,7 @@ id: ADR-0055
 title: Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone
 status: approved
 updated: 2026-12-27
-source_hash: "b4e86f7850f5"
+source_hash: "cc8b07bf6c34"
 ---
 
 # ADR-0055: Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone
@@ -70,6 +70,9 @@ it in a request.
   | 2 | Follow the steps on the request page: make the platform an administrator and allow its connections (the pipeline waits up to an hour) | A Global Administrator of Entra ID (with a work account) |
   | 3 | Create the rest | Pipeline |
 
+- Until the network rules have taken effect everywhere, the same call is refused at one time and accepted at another. Waiting
+  for the first success is not enough: a call was refused 3 minutes after it (confirmed live on 2026-12-27). Only when it is
+  refused, the pipeline goes on from where it stopped by itself (for up to an hour).
 - The identity used for the plan of a pull request cannot read inside Databricks (reading needs a role that can also write).
   For landing zones that already have the set, the plan compares the state with the definition. The real resources are read
   again when the change is applied after approval.

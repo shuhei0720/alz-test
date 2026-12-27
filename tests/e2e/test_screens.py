@@ -2127,7 +2127,7 @@ def test_shared_databricks_is_requested_with_its_first_setup_and_a_team_starts_t
         "href", "https://accounts.azuredatabricks.net"
     )
     expect(steps.nth(1)).to_contain_text("d0000000-0000-4000-8000-000000000001")
-    expect(steps.nth(2)).to_contain_text("id-alz-cicd-vending を選び")
+    expect(steps.nth(2)).to_contain_text("id-alz-cicd-vending（2 で開いたもの。")
     page.unroute(f"**/api/requests/{number}")
     page.reload()
     _approve_vending(page)

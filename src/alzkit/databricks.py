@@ -4,11 +4,17 @@ Databricks のアカウントは、会社に 1 つ。Azure が、初めてのワ
 その管理者を決められるのは、人（Entra ID のグローバル管理者）だけで、Azure の権限では代われない。
 そこで、適用は、ワークスペースを作ったところで、パイプラインの ID が管理者になるのを待つ。
 2 回目からは、もう済んでいるので、待たない。
+
+作ったばかりのワークスペースでは、通信の決まりが行き渡るまで、同じ呼び出しが断られたり通ったりする。
+一度通っても、その後に断られることがあるので、断られたときだけ、続きからやり直す（`retry`）。
 """
 
+import json
 import re
+import subprocess
+import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,6 +37,11 @@ WORKSPACE_POLLS = 120
 
 2026-12-27 に実環境で測ったときは、4〜5 分だった。Databricks の文書には、ふつうは 1 時間以内とある。
 """
+REFUSED = "ingress network policy"
+"""通信の決まりに断られたときのエラーに、必ず入っている言葉。"""
+RETRY_WAIT = 60.0
+RETRY_LIMIT = 3600.0
+"""断られたときに、やり直すまでの間隔と、あきらめるまでの時間（秒）。1 時間。"""
 REMOVAL_POLLS = 20
 """消したワークスペースから、通信の決まりが離れるのを待つ回数。間隔は同じで、10 分。"""
 
@@ -70,17 +81,36 @@ def workspace(state: Mapping[str, Any]) -> Workspace | None:
 def step(definition: Mapping[str, Any], state: Mapping[str, Any]) -> str:
     """適用の前にすること。
 
-    none（一式がない）、first（通信の決まりを、まだ付けていない）、ready（付けてある）。
-    定義にはないが、まだ作ったものが残っているときも、ready（消すのに、アカウントが要る）。
+    none（一式がない）、first（通信の決まりを、まだ付けていない）、ready（付けてある）、
+    remove（定義から外したが、まだ残っている。最初の設定が済む前に外したときも、待たずに消せる）。
     """
-    if any(
+    if "databricks" not in definition.get("services", {}):
+        return "none" if workspace(state) is None else "remove"
+    attached = any(
         resource["type"] == "databricks_workspace_network_option"
         for resource in state.get("resources", [])
         if str(resource.get("module", "")).startswith(MODULE)
-    ):
-        return "ready"
-    wanted = "databricks" in definition.get("services", {})
-    return "first" if wanted or workspace(state) is not None else "none"
+    )
+    return "ready" if attached else "first"
+
+
+def tainted(state: Mapping[str, Any]) -> list[str]:
+    """作りかけの印が付いた、Databricks の中のもののアドレス。
+
+    作った直後の読み取りだけが断られても、Terraform は、作りかけの印を付け、次に消して作り直そうと
+    する。できているものなので、印を外して使う（足りない設定があれば、次の適用が足す）。チームの
+    データの場所（カタログ）では、作り直しを、削除ガードが止めてしまう。
+    """
+    return [
+        f"{resource['module']}.{resource['type']}.{resource['name']}"
+        + (f"[{json.dumps(instance['index_key'])}]" if "index_key" in instance else "")
+        for resource in state.get("resources", [])
+        if resource.get("mode") == "managed"
+        and str(resource.get("module", "")).startswith(MODULE)
+        and resource["type"].startswith("databricks_")
+        for instance in resource["instances"]
+        if instance.get("status") == "tainted"
+    ]
 
 
 class Databricks:
@@ -212,3 +242,32 @@ def remove_policies(
             if attempt < REMOVAL_POLLS - 1:
                 sleep(POLL)
     return left
+
+
+def retry(
+    command: Sequence[str],
+    *,
+    again: Sequence[str] = (),
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """コマンドを動かし、通信の決まりに断られたときだけ、やり直す。終了コードを返す。
+
+    やり直しでは、`again` があれば、代わりにそれを動かす。標準エラー出力には、最後の回のものだけを
+    書く（ジョブの注釈にするため）。途中の回のものは、標準出力に書く。
+    """
+    deadline = clock() + RETRY_LIMIT
+    while True:
+        done = subprocess.run(list(command), stderr=subprocess.PIPE, text=True, check=False)
+        refused = done.returncode != 0 and REFUSED in done.stderr
+        if not refused or clock() >= deadline:
+            sys.stderr.write(done.stderr)
+            return done.returncode
+        print(done.stderr, flush=True)
+        print(
+            "Databricks の通信の決まりが、まだ行き渡っていない（作ってから 1 時間ほどは、断られたり"
+            f"通ったりする）。{RETRY_WAIT:.0f} 秒後に、続きからやり直す。",
+            flush=True,
+        )
+        sleep(RETRY_WAIT)
+        command = again or command

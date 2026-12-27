@@ -19,6 +19,7 @@ uv run alzkit capacity wake <払い出し>  適用に要るなら、止まって
 uv run alzkit capacity sleep <容量>  適用のために動かしたデータの容量を止める
 uv run alzkit databricks step|account <払い出し>  Databricks の、設定の段階と、会社のアカウント
 uv run alzkit databricks wait-account|wait-workspace <払い出し>  Databricks を使えるまで待つ
+uv run alzkit databricks tainted <払い出し>  作った直後の読み取りだけを断られたもの
 uv run alzkit databricks remove-policies <払い出し>  消した一式の、通信の決まりを消す
 uv run alzkit detach <対象>         費用のかかる部品を外す前に、使っている側から手放す
 uv run alzkit seed plan             種まきで何が変わるかを表示する（読み取りだけ）
@@ -38,6 +39,7 @@ ci vending-mode                     払い出しのパイプラインが、今�
 ci landing-zones                    扱う払い出しの名前
 ci new-subscription <払い出し>      新しいサブスクリプションを先に作るか。作った後、使えるまで待つ
 ci annotate-terraform               Terraform の出力のエラーを、GitHub Actions の注釈にする
+ci retry-databricks -- <コマンド>   作ったばかりの Databricks に断られたときだけ、やり直す
 ci portal-url                       ポータルの URL
 ci agents-changed --changed-from <コミット>  エージェントを評価するか
 ci release build <ファイル>         ポータルの配布物を作る
@@ -50,6 +52,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -67,6 +70,10 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
         for line in annotations.lines(annotations.terraform_errors(text), args.title):
             print(line)
         return 0
+    if args.ci_command == "retry-databricks":
+        from alzkit import databricks
+
+        return databricks.retry(args.run, again=shlex.split(args.again))
 
     platform = config.load(paths.config)
 
@@ -314,10 +321,18 @@ def _remediate(paths: RepoPaths, *, skip_evaluation: bool) -> int:
         print(f"{result.state:<10} {result.target.label}（{count}）")
     for target in outcome.held_back:
         print(f"{'後回し':<10} {target.label}（{target.resources} 件。AMBA の置き場所がまだない）")
-    failed = [result for result in results if not result.succeeded]
-    later = len(outcome.held_back)
-    print(f"\n修復タスク: {len(results)} 件（失敗 {len(failed)} 件、次の実行に回す {later} 件）")
-    return 1 if failed else 0
+    ours, others = outcome.failures(platform)
+    for result in others:
+        print(
+            "::warning title=払い出したサブスクリプションの修復::"
+            f"ポリシーの修復で直せないものがありました: {result.target.label}。"
+            "基盤の実行は、このまま進めます。"
+            "理由は、Azure portal の「ポリシー」→「修復」で読めます。"
+            "利用者のリソースの作り方が理由なら、ポータルのポリシーの画面を見て、利用者が直します。"
+        )
+    failed, later = len(ours) + len(others), len(outcome.held_back)
+    print(f"\n修復タスク: {len(results)} 件（失敗 {failed} 件、次の実行に回す {later} 件）")
+    return 1 if ours else 0
 
 
 def _capacity(paths: RepoPaths, args: argparse.Namespace) -> int:
@@ -349,7 +364,11 @@ def _databricks(paths: RepoPaths, args: argparse.Namespace) -> int:
     from alzkit import databricks
     from alzkit.credential import default_credential
 
+    # まだ何も適用していない払い出しの state は、空。
+    state = json.loads(sys.stdin.read() or "{}")
     if args.databricks_command == "remove-policies":
+        if databricks.workspace(state) is not None:
+            return 0  # 一式は、まだある。
         platform = config.load(paths.config)
         credential = default_credential(platform.tenant_id)
         if left := databricks.remove_policies(credential, args.account, args.instance):
@@ -358,11 +377,13 @@ def _databricks(paths: RepoPaths, args: argparse.Namespace) -> int:
                 f"（{', '.join(left)}）。残っても、何にも効きません。"
             )
         return 0
-    # まだ何も適用していない払い出しの state は、空。
-    state = json.loads(sys.stdin.read() or "{}")
     if args.databricks_command == "step":
         definition = config.read_landing_zones(paths.config).get(args.instance, {})
         print(databricks.step(definition, state))
+        return 0
+    if args.databricks_command == "tainted":
+        for address in databricks.tainted(state):
+            print(address)
         return 0
     found = databricks.workspace(state)
     if found is None:
@@ -697,11 +718,19 @@ def _parser() -> argparse.ArgumentParser:
     )
     databricks_parser.add_argument(
         "databricks_command",
-        choices=("step", "account", "wait-account", "wait-workspace", "remove-policies"),
+        choices=(
+            "step",
+            "account",
+            "wait-account",
+            "wait-workspace",
+            "tainted",
+            "remove-policies",
+        ),
         help="step: 適用の前にすること。account: 会社のアカウントの ID。"
         "wait-account: パイプラインの ID が、アカウントの管理者になるまで待つ。"
         "wait-workspace: 通信の決まりが、ワークスペースに行き渡るまで待つ。"
-        "remove-policies: 消した払い出しの、通信の決まりを消す（state は読まない）",
+        "tainted: 作りかけの印が付いたもの（作った直後の読み取りを断られたもの）のアドレス。"
+        "remove-policies: 一式を消した後に、残った通信の決まりを消す",
     )
     databricks_parser.add_argument("instance", help="払い出しの名前")
     databricks_parser.add_argument(
@@ -830,6 +859,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     ci_annotate.add_argument("file", type=Path, help="Terraform の標準エラーを書いたファイル")
     ci_annotate.add_argument("--title", required=True, help="注釈の見出し")
+    ci_retry = ci_commands.add_parser(
+        "retry-databricks",
+        help="コマンドを動かし、作ったばかりの Databricks に断られたときだけ、やり直す",
+    )
+    ci_retry.add_argument("--again", default="", help="やり直しで、代わりに動かすコマンド")
+    ci_retry.add_argument("run", nargs="+", help="動かすコマンド（-- の後に書く）")
     ci_zones = ci_commands.add_parser(
         "landing-zones", help="パイプラインが扱う払い出しの名前を JSON で出す"
     )

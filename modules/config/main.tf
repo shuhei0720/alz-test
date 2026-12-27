@@ -289,14 +289,16 @@ locals {
 
   # AI の一式（払い出しの定義の services.ai。docs/adr/ADR-0053）の、AI の入口（API Management）に要る適用除外。
   # Standard v2 は、VNet への統合もプライベートエンドポイントも使えるが、組み込みポリシーが認める SKU の一覧
-  # （パラメーターでも足せない）にまだない。AI のリソースグループだけ、このポリシー 1 本だけを外す。
+  # （パラメーターでも足せない）にまだない。もう 1 本は、昔からある管理用の口（tenant/access）を閉じる自動修復で、
+  # Standard v2 にはその口がなく、修復が毎回失敗する（MethodNotAllowedInPricingTier。2026-12-27、実環境で確認）。
+  # AI のリソースグループだけ、この 2 本だけを外す。
   # Python の alzkit.naming.AI_GATEWAY_EXEMPTION と同じ内容（tests/unit/test_terraform_parity.py が確かめる）。
   ai_gateway_exemption = {
     name       = "ai-gateway-standard-v2"
     assignment = "landingzones/Enforce-GR-APIM0"
-    policies   = ["Deny-Apim-Sku-Vnet"]
+    policies   = ["Deny-Apim-Sku-Vnet", "Dine-Apim-Public-NetworkAccess"]
     category   = "mitigated"
-    reason     = "AI の入口に使う API Management の Standard v2 は、VNet への統合とプライベートエンドポイントを使えますが、このポリシーが認める SKU の一覧に、まだ入っていません。"
+    reason     = "AI の入口に使う API Management の Standard v2 は、VNet への統合とプライベートエンドポイントを使えますが、ポリシーが認める SKU の一覧に、まだ入っていません。古い管理用の口を閉じる修復は、Standard v2 にその口がないので、外します。"
   }
 
   # AI ワークロード用の VNet（払い出しの定義の networks.<リージョン>.ai。docs/adr/ADR-0045）。基盤が、利用者のサブネットより

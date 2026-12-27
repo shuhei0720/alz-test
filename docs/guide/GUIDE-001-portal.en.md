@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-27
-source_hash: "18ee9fb20ec6"
+source_hash: "8282c0c6b299"
 ---
 
 # Using the portal
@@ -638,7 +638,7 @@ If you check "Shared in the company", it becomes the one shared by the company. 
 - **Databricks has no way to stop at a spending limit.** The SQL compute stops after 5 minutes without use. Notebooks and jobs are billed for as long
   as they run, so do not leave them running.
 - The languages you can use in notebooks are Python and SQL. R and Scala cannot be used.
-- For about 10 minutes after it is created, reading and writing data can be refused. Wait a little and run it again.
+- For about an hour after it is created (usually about 10 minutes), reading and writing data can be refused. Wait a little and run it again.
 - It cannot connect to databases inside the company network. Ingest them with the data gateway of "Use data".
 - The place of the team and the services cannot be removed with a request (the stored data would be deleted; ask a platform administrator).
 

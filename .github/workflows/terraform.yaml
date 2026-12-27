@@ -409,7 +409,8 @@ jobs:
           databricks() { terraform state pull | uv run alzkit databricks "$1" "$INSTANCE"; }
           first() {
             set +e
-            terraform apply -auto-approve -lock-timeout=30m -target="module.databricks[0].$1" 2> "$RUNNER_TEMP/create.err"
+            uv run alzkit ci retry-databricks -- \
+              terraform apply -auto-approve -lock-timeout=30m -target="module.databricks[0].$1" 2> "$RUNNER_TEMP/create.err"
             code=$?
             set -e
             cat "$RUNNER_TEMP/create.err" >&2
@@ -419,16 +420,18 @@ jobs:
               exit "$code"
             fi
           }
-          # none（一式がない）、first（通信の決まりを、まだ付けていない）、ready（付けてある）
+          # none（一式がない）、first（通信の決まりを、まだ付けていない）、ready（付けてある）、remove（定義から外した）
           step=$(databricks step)
           if [ "$step" = none ]; then exit 0; fi
-          if [ "$MODE" = destroy ]; then databricks account >> "$GITHUB_ENV"; exit 0; fi
+          if [ "$MODE" = destroy ] || [ "$step" = remove ]; then databricks account >> "$GITHUB_ENV"; exit 0; fi
           if [ "$step" = first ]; then first azapi_resource.workspace; fi
           account=$(databricks wait-account)
           echo "$account" >> "$GITHUB_ENV"
           export "${account?}"
           if [ "$step" = first ]; then first databricks_workspace_network_option.this; fi
           databricks wait-workspace
+          # 前の回に、作った直後の読み取りだけを断られたもの。作り直さずに使う（alzkit.databricks.tainted）。
+          databricks tainted | xargs -r -d '\n' -n 1 terraform untaint -lock-timeout=30m
 
       # plan のジョブの後に実環境が変わっているかもしれない。ここで作り直した plan を検査し、それを適用する。
       - name: Plan
@@ -438,7 +441,8 @@ jobs:
           if [ "$MODE" = destroy ]; then args+=(-destroy); fi
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面に出す。
-          terraform plan "${args[@]}" 2> "$RUNNER_TEMP/plan.err"
+          # 作ったばかりの Databricks は、断られたり通ったりする。断られたときだけ、やり直す（alzkit ci retry-databricks）。
+          uv run alzkit ci retry-databricks -- terraform plan "${args[@]}" 2> "$RUNNER_TEMP/plan.err"
           code=$?
           set -e
           cat "$RUNNER_TEMP/plan.err" >&2
@@ -514,9 +518,25 @@ jobs:
         if: steps.archive.outputs.locked != 'true'
         working-directory: stacks/${{ inputs.stack }}
         run: |
+          # 途中まで進んだ plan は、もう使えない。Databricks に断られて続きからやり直すときは、plan を作り直し、同じ検査を通す。
+          # shellcheck disable=SC2317,SC2329 # 下の bash -c から呼ぶ
+          again() {
+            args=(-lock-timeout=30m -out="$RUNNER_TEMP/tfplan")
+            checks=(--plan-json "$RUNNER_TEMP/tfplan.json" --stack "$STACK" --instance "$INSTANCE")
+            if [ "$MODE" = destroy ]; then args+=(-destroy); checks+=(--destroy); fi
+            # 作った直後の読み取りだけを断られたものは、作り直さずに使う。
+            terraform state pull | uv run alzkit databricks tainted "$INSTANCE" |
+              xargs -r -d '\n' -n 1 terraform untaint -lock-timeout=30m &&
+              terraform plan "${args[@]}" &&
+              terraform show -json "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/tfplan.json" &&
+              (cd "$GITHUB_WORKSPACE" && uv run pytest tests/plan "${checks[@]}") &&
+              terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan"
+          }
+          export -f again
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面と、申請の画面に出す。
-          terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan" 2> "$RUNNER_TEMP/apply.err"
+          uv run alzkit ci retry-databricks --again "bash -c again" -- \
+            terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan" 2> "$RUNNER_TEMP/apply.err"
           code=$?
           set -e
           cat "$RUNNER_TEMP/apply.err" >&2
@@ -532,15 +552,19 @@ jobs:
           WOKEN: ${{ steps.capacity.outputs.woken }}
         run: uv run alzkit capacity sleep "$WOKEN"
 
-      # Defender for Cloud が有料のプランの間に自分で作ったもの、払い出しのタグ、Databricks のアカウントにある
-      # 通信の決まり。スタックを消しても残る。
+      # Defender for Cloud が有料のプランの間に自分で作ったものと、払い出しのタグ。スタックを消しても残る。
       - name: Clean up what the destroy leaves behind
         if: inputs.mode == 'destroy'
+        run: uv run alzkit leftovers after "$STACK" --instance "$INSTANCE"
+
+      # Databricks の通信の決まりは、会社のアカウントにあり、一式だけを外しても、払い出しごと消しても残る。
+      # ワークスペースがまだあれば、何もしない。
+      - name: Clean up the network rules of Databricks
+        if: env.TF_VAR_databricks_account_id != ''
+        working-directory: stacks/${{ inputs.stack }}
         run: |
-          uv run alzkit leftovers after "$STACK" --instance "$INSTANCE"
-          if [ -n "${TF_VAR_databricks_account_id:-}" ]; then
+          terraform state pull |
             uv run alzkit databricks remove-policies "$INSTANCE" --account "$TF_VAR_databricks_account_id"
-          fi
 
       # 割り当てより前からあるリソース（サブスクリプションそのものを含む）を、修復タスクで直す。
       - name: Remediate

@@ -298,3 +298,18 @@ def test_amba_waits_until_terraform_makes_its_resource_group(platform: config.Pl
 
     assert len(outcome.results) == 2
     assert outcome.held_back == []
+
+
+@pytest.mark.req("FR-GOV-07", "NFR-OPS-07")
+def test_what_a_team_made_does_not_stop_the_platform(platform: config.Platform) -> None:
+    """払い出したサブスクリプションで直せないものは、基盤の失敗と分けて返す。"""
+
+    def result(subscription_id: str, state: str = "Failed") -> remediate.Result:
+        target = remediate.Target(subscription_id, "/x/Deploy-VM-Monitoring", "vm", 1, "/d/vm")
+        return remediate.Result(target, state, failed=0 if state == "Succeeded" else 1)
+
+    own = next(iter(platform.subscriptions.values()))
+    mine, theirs = result(own.upper()), result("99999999-9999-9999-9999-999999999999")
+    outcome = remediate.Outcome([mine, theirs, result(own, "Succeeded")], [])
+
+    assert outcome.failures(platform) == ([mine], [theirs])

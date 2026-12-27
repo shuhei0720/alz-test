@@ -3,7 +3,7 @@ id: DES-003
 title: Detailed design (management groups and policies)
 status: approved
 updated: 2026-12-23
-source_hash: "a3df381df040"
+source_hash: "9fb6c43a5e8a"
 ---
 
 # Detailed design (management groups and policies)
@@ -369,7 +369,10 @@ remediation.
    the DDoS protection plan is used by two assignments. When two tasks write the same VNet at the same time, the one that
    arrives later is refused). A task that left resources unfixed is run once more, one at a time, after all the others have
    finished (a remediation task ends as "Succeeded" even when it fails for some resources, so the number of unfixed
-   resources is checked as well as the state). If it still cannot fix them, the job fails.
+   resources is checked as well as the state). If it still cannot fix them, the job fails for the platform subscriptions;
+   for vended subscriptions it gives a warning and goes on. Something can be unfixable because of the way a team made its
+   resource (another policy denies the change, there is a lock and so on), and that must not stop the platform run of the
+   whole company. What stays non-compliant is shown on the policy screen of the portal.
    AMBA assignments, however, are not remediated in subscriptions that do not have the AMBA location
    (`rg-<root_id>-amba-<region>`) yet; they are left to the next run ([ADR-0044](../adr/ADR-0044-amba.en.md))
 

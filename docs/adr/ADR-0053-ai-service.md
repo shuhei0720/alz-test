@@ -90,9 +90,11 @@ API Management の AI ゲートウェイ、Container Registry、監視）を、�
 
 ### ガードレールとの関係
 
-- 適用除外は 1 つだけ。API Management の Standard v2 が、組み込みポリシー「仮想ネットワークを使える SKU だけを認める」の一覧に
-  ない（パラメーターでも足せない）。`Enforce-GR-APIM0` のうち、この 1 本だけを、AI のリソースグループだけで外す。
-  Standard v2 は、VNet への統合とプライベートエンドポイントを使えるので、ポリシーの狙いは満たしている。
+- 適用除外は 1 つだけ。`Enforce-GR-APIM0` のうち、次の 2 本だけを、AI のリソースグループだけで外す。
+  - 「仮想ネットワークを使える SKU だけを認める」。API Management の Standard v2 が一覧にない（パラメーターでも足せない）。
+    Standard v2 は、VNet への統合とプライベートエンドポイントを使えるので、ポリシーの狙いは満たしている。
+  - 「管理用の口（`tenant/access`）を閉じる」自動修復。Standard v2 には、その口がない。閉じるものがないのに、修復が毎回
+    `MethodNotAllowedInPricingTier` で失敗し、毎日の実行が止まる（2026-12-27、実環境で確認）。
 
 ## 理由
 
