@@ -138,7 +138,12 @@ class FakeArm:
 
     @property
     def writes(self) -> list[httpx.Request]:
-        return [request for request in self.requests if request.method != "GET"]
+        """変える要求。Resource Graph の検索は、POST でも、読むだけ。"""
+        return [
+            request
+            for request in self.requests
+            if request.method != "GET" and "Microsoft.ResourceGraph" not in request.url.path
+        ]
 
     def find(self, suffix: str) -> dict[str, Any]:
         """ID の末尾が `suffix` のリソース。ちょうど 1 つあること。"""

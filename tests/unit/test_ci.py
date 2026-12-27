@@ -893,13 +893,13 @@ def test_release_is_put_in_storage_before_apply(repo: RepoPaths) -> None:
 
 @pytest.mark.req("FR-VND-16")
 def test_a_repeated_apply_goes_through_the_plan_checks_again(repo: RepoPaths) -> None:
-    """Databricks に断られてやり直すときも、作り直した plan を、削除の検査に通してから適用する。"""
+    """続きからやり直すときも、作り直した plan を、削除の検査に通してから適用する。"""
     steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
     run = {step.get("name"): step.get("run", "") for step in steps}
 
-    assert "ci retry-databricks -- terraform plan" in run["Plan"]
+    assert "ci reapply -- terraform plan" in run["Plan"]
     apply = run["Apply"]
-    assert 'ci retry-databricks --again "bash -c again" -- ' in apply
+    assert 'ci reapply --again "bash -c again" -- ' in apply
     again = apply[: apply.index("export -f again")]
     assert again.index("terraform plan ") < again.index("pytest tests/plan")
     assert again.index("pytest tests/plan") < again.index("terraform apply ")

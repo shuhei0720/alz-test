@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "8fc78b4d8372"
+source_hash: "dac1137f617b"
 ---
 
 # Pipelines and identities
@@ -202,6 +202,9 @@ The GitHub environment is the name of `identity` (for example, `governance`).
 1. It makes the plan again with the stack's identity (`-lock-timeout=30m`).
 2. It passes the same plan checks once more.
 3. It runs `terraform apply` on that plan.
+4. Only for a failure that waiting solves (for example, Azure still answers "not found" for something just created), it waits a minute and
+   repeats 1 to 3. What was already created is put in the state first. Otherwise the next apply is refused with "already exists"
+   ([reapply.py](../../src/alzkit/reapply.py)).
 
 The plan file is not saved as an artifact, because in a public repository anyone can download artifacts.
 So the apply job makes the plan on the spot, passes the same checks, and then applies it.
