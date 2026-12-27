@@ -28,3 +28,4 @@ services:
     hosts:
     - pypi.org
     - files.pythonhosted.org
+removed: true
