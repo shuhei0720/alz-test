@@ -21,3 +21,7 @@ services:
       capacity: 50
     tool_hosts:
     - learn.microsoft.com
+  databricks:
+    sql_size: 2X-Small
+    users:
+    - team: check
