@@ -2,7 +2,7 @@
 id: LRN-006
 title: パイプラインと ID
 status: approved
-updated: 2026-12-24
+updated: 2026-12-27
 summary: 変更が Azure に届くまで。ワークフロー、plan と apply、CI 用の ID、種まき
 minutes: 40
 ---
@@ -149,7 +149,7 @@ flowchart LR
 - 削除しないのは、`bootstrap`、`portal`（常設部分）と、`purchases`（`destroy: never`）です。`entra` と `log-archive`（`destroy: on_request`）は、
   「ふだんは残すものも消す」を選んだときだけ、`landing-zones` の後と `management` の後で消します。
 - Terraform が作っていないのに Azure に残るもの（Defender for Cloud が自分で置いた設定など）は、それぞれの apply のジョブが、
-  スタックを消した後に探して消します（`alzkit leftovers`）。
+  スタックを消した後に探して消します（`alzkit leftovers`）。払い出しを 1 つだけ取り消したときも、同じように消します。
   削除のジョブの並びが、削除するスタックの逆順であることも、`test_landing_zone_workflow_follows_the_stack_list` が確かめます。
 - ポリシーを先に消すのは、ポリシーが基盤のリソースを削除から守っているからです（[ADR-0024](../adr/ADR-0024-policy-after-platform-resources.md)）。
 - 払い出しがなければ、最初のジョブは飛ばされます。後ろのジョブは `!cancelled() && !failure()` を条件にして、

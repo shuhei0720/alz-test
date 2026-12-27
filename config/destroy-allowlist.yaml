@@ -50,18 +50,4 @@
 #       until: 2027-01-31
 #       reason: 営業チームをやめる
 
-allow:
-  - address: azapi_resource.root_pool
-    until: 2026-12-31
-    reason: 全リージョンをまとめるプールをなくす（リージョンが 1 つだと、Azure が断る）
-  - address: module.data[0]
-    landing_zone: vending-check
-    until: 2027-01-10
-    reason: データの一式の確認が終わったので、消す
-  - address: msgraph_resource.team["check"]
-    until: 2027-01-10
-    reason: 確認用のチームを消す
-  - address: module.databricks[0]
-    landing_zone: vending-check
-    until: 2027-01-10
-    reason: Databricks の一式の確認が終わったので、消す
+allow: []

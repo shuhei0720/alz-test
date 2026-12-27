@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "b0b7fb5e3757"
+source_hash: "8fc78b4d8372"
 ---
 
 # Pipelines and identities
@@ -150,7 +150,7 @@ flowchart LR
 - What is not destroyed: `bootstrap` and `portal` (the always-on part), and `purchases` (`destroy: never`). `entra` and `log-archive` (`destroy: on_request`) are
   destroyed after `landing-zones` and after `management`, only when "Also delete what normally stays" is chosen.
 - What remains in Azure although Terraform did not create it (such as the settings Defender for Cloud placed by itself) is looked for and deleted
-  by each apply job after it destroys the stack (`alzkit leftovers`).
+  by each apply job after it destroys the stack (`alzkit leftovers`). The same happens when only one landing zone is withdrawn.
   `test_landing_zone_workflow_follows_the_stack_list` also checks that the order of the destroy jobs is the reverse of the stacks to destroy.
 - Policies are deleted first because they protect the platform's resources from deletion ([ADR-0024](../adr/ADR-0024-policy-after-platform-resources.en.md)).
 - If there are no landing zones, the first job is skipped. The later jobs use `!cancelled() && !failure()` as their condition,

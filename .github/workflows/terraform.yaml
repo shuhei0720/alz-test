@@ -239,7 +239,7 @@ jobs:
       - name: What the destroy leaves behind
         id: leftovers
         if: inputs.mode == 'destroy'
-        run: uv run alzkit leftovers after "$STACK" --instance "$INSTANCE" --dry-run --github-output
+        run: uv run alzkit leftovers after "$STACK" --instance "$INSTANCE" --destroy --dry-run --github-output
 
       - name: Find the identities for detach
         id: detach-identities
@@ -553,9 +553,13 @@ jobs:
         run: uv run alzkit capacity sleep "$WOKEN"
 
       # Defender for Cloud が有料のプランの間に自分で作ったものと、払い出しのタグ。スタックを消しても残る。
+      # 払い出しは、基盤を残したまま取り消したときも片付ける。取り消していなければ、何もしない。
       - name: Clean up what the destroy leaves behind
-        if: inputs.mode == 'destroy'
-        run: uv run alzkit leftovers after "$STACK" --instance "$INSTANCE"
+        if: inputs.mode == 'destroy' || inputs.stack == 'landing-zones'
+        run: |
+          args=()
+          if [ "$MODE" = destroy ]; then args+=(--destroy); fi
+          uv run alzkit leftovers after "$STACK" --instance "$INSTANCE" "${args[@]}"
 
       # Databricks の通信の決まりは、会社のアカウントにあり、一式だけを外しても、払い出しごと消しても残る。
       # ワークスペースがまだあれば、何もしない。

@@ -21,7 +21,7 @@ import subscription_checks
 from conftest import benchmark_members, exemptions_from_platform_policies
 from policy_checks import would_be_denied
 
-from alzkit import config, exemptions, naming, roles, seed, services
+from alzkit import ci, config, exemptions, leftovers, naming, roles, seed, services
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform, Stack
 from alzkit.paths import RepoPaths
@@ -1075,12 +1075,18 @@ def test_removed_landing_zone_keeps_no_subscription_setting(
     landing_zone_subscriptions: dict[str, str],
     eventually: Callable[..., Any],
 ) -> None:
-    """取り消した払い出しに、アクティビティログを送る設定と、サービス正常性の通知が残っていないこと。"""
+    """取り消した払い出しの、サブスクリプションの設定が残っていないこと。
+
+    アクティビティログを送る設定、サービス正常性の通知、Defender が自分で作ったもの、名前のタグ。
+    """
     if removed not in landing_zone_subscriptions:
         pytest.skip("サブスクリプションが作られる前に取り消した")
     subscription_id = landing_zone_subscriptions[removed]
+    files = config.read_landing_zone_files(PATHS.config)
 
     def check() -> None:
+        left = leftovers.after(arm, platform, ci.LANDING_ZONES_STACK, removed, files)
+        assert [step.description for step in left] == []
         assert subscription_checks.leftovers(arm, platform, subscription_id) == []
 
     eventually(check, timeout=subscription_checks.SETTLES_WITHIN, interval=60)
