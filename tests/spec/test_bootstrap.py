@@ -365,7 +365,7 @@ def test_vending_identity_has_exactly_the_designed_roles(
     共有のリソースには、払い出した VNet を結び付けるロールと、ワークスペースをログの送り先に、
     ストレージをフローログの書き込み先に指定するロールだけ。ほかに持つのは、カスタムの
     Private DNS ゾーンの置き場所で接続のスタックが渡すものと、払い出したサブスクリプションの
-    所有者だけ。
+    所有者と、その中の AI の一式を作るためのロールだけ。
     """
     principal_id = _identity(arm, platform, "vending")["properties"]["principalId"]
     custom_roles = naming.custom_role_ids(platform)
@@ -389,13 +389,8 @@ def test_vending_identity_has_exactly_the_designed_roles(
     def check() -> None:
         found = {item.key for item in granted(principal_id)}
         assert expected <= found
-        # ほかに持つのは、払い出したサブスクリプションの所有者だけ
-        # （作成者として得るか、人が割り当てる）。
-        # 基盤用と常設部分のサブスクリプションには、持たない。
-        for scope, role in found - expected - delegated:
-            assert role == roles.OWNER, (scope, role)
-            assert scope.count("/") == 2 and scope.startswith("/subscriptions/"), scope
-            assert scope not in reserved, scope
+        others = found - expected - delegated
+        assert role_designs.unexpected_vending_roles(others, reserved) == []
 
     eventually(check)
 
