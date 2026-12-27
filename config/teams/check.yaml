@@ -10,5 +10,3 @@ ai:
   monthly_limit_usd: 1
   callers:
   - web
-data: true
-databricks: true
