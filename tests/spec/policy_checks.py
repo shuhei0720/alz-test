@@ -495,6 +495,35 @@ class PolicySpec:
 
         eventually(check)
 
+    @pytest.mark.req("FR-NET-09", "FR-IAM-04")
+    def test_private_endpoints_can_be_registered_in_every_zone(
+        self,
+        arm: ArmClient,
+        platform: Platform,
+        assigned: dict[tuple[str, str], Assigned],
+        eventually: Callable[..., Any],
+    ) -> None:
+        """プライベートエンドポイントの名前を登録する ID が、どのゾーンにも登録できること。
+
+        ライブラリは一部のゾーンの分しかロールを出さないので、基盤が、ゾーンの置き場所を範囲にして
+        与える（modules/policy の dns_registration_role_assignments）。検証用の階層では与えない。
+        """
+        group = naming.platform_resources(platform)["dns_resource_group_id"].lower()
+        items = [item for (_, name), item in assigned.items() if name == "Deploy-Private-DNS-Zones"]
+        assert items
+        expected = {
+            (item.principal_id.lower(), PRIVATE_DNS_ZONE_CONTRIBUTOR, group)
+            for item in items
+            if item.principal_id
+        }
+        assert len(expected) == len(items)
+
+        def check() -> None:
+            held = held_on(arm, platform, items, {group})
+            assert held == (expected if self.hierarchy_key == "root" else set())
+
+        eventually(check)
+
     @pytest.mark.req("FR-GOV-06")
     def test_untagged_platform_resources_are_audited(
         self, platform: Platform, assigned: dict[tuple[str, str], Assigned]

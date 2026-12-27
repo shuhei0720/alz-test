@@ -3,7 +3,7 @@ id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
 updated: 2026-12-23
-source_hash: "a47acfea9512"
+source_hash: "4107856495ca"
 ---
 
 # Detailed design (base of the always-on part)
@@ -156,7 +156,7 @@ job_workflow_ref: <owner>/<repository>/.github/workflows/terraform.yaml@refs/hea
 | connectivity | Storage Blob Data Contributor | `tfstate-connectivity` | |
 | vending | Management Group Contributor | `alz` | To move subscriptions between management groups |
 | vending | `alz-policy-exemption` (a role this stack creates) | `alz` | 3 operations. Reads policy assignments and initiatives, and specifies an assignment as the target of an exemption (3.8 of [DES-003](DES-003-governance.en.md)) |
-| vending | `alz-vending-network` (a role this stack creates) | Connectivity subscription | 31 operations. Allocation from pools, membership in network groups, DNS links (Private DNS zones and forwarding rulesets), making the hub VNet the other side of a link, syncing hub-side peerings, firewall routes and rules, joining the DDoS protection plan (chapter 10 of [DES-006](DES-006-vending.en.md)) |
+| vending | `alz-vending-network` (a role this stack creates) | Connectivity subscription | 32 operations. Allocation from pools, membership in network groups, DNS links (Private DNS zones and forwarding rulesets), registering the names of private endpoints, making the hub VNet the other side of a link, syncing hub-side peerings, firewall routes and rules, joining the DDoS protection plan (chapter 10 of [DES-006](DES-006-vending.en.md)) |
 | vending | `alz-vending-dns` (a role this stack creates) | The place for custom Private DNS zones (`rg-alz-dns-custom-jpe`) | 9 operations. Creating, changing and deleting zones and links. Granted by connectivity (6.2 of [DES-005](DES-005-network.en.md)) |
 | vending | Role Based Access Control Administrator | Same as above | Can assign only `alz-dns-records` and Reader (condition). Lets the people who use it register records in their own zones. Granted by connectivity |
 | vending | `alz-log-destination` (a role this stack creates) | Management subscription | Same as above |

@@ -34,6 +34,7 @@ _VENDING_NETWORK_PREFIXES = (
 )
 # ファイアウォール、そのポリシー、経路表、転送ルールセットそのものは、読むだけ。
 # DDoS 保護プランは、ポリシーが VNet に付けるので、参加するだけ。
+# Private DNS ゾーンは、プライベートエンドポイントの名前を登録するために、参加するだけ。
 # ハブの VNet のピアリングは、広げた VNet のアドレス空間を同期するために、読み書きする。
 _VENDING_NETWORK_ACTIONS = {
     "Microsoft.Network/virtualNetworks/read",
@@ -43,6 +44,7 @@ _VENDING_NETWORK_ACTIONS = {
     "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/read",
     "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/write",
     "Microsoft.Network/ddosProtectionPlans/join/action",
+    "Microsoft.Network/privateDnsZones/join/action",
     "Microsoft.Network/dnsForwardingRulesets/read",
     "Microsoft.Network/locations/dnsResolverOperationResults/read",
     "Microsoft.Network/locations/dnsResolverOperationStatuses/read",
@@ -124,6 +126,10 @@ def custom_role_problems(key: str, actions: Sequence[str], toggles: Mapping[str,
             for action in actions
             if not action.startswith(_VENDING_NETWORK_PREFIXES)
             and action not in _VENDING_NETWORK_ACTIONS
+        ]
+        problems += [
+            f"{key}: 設計にある操作がない {action}"
+            for action in sorted(_VENDING_NETWORK_ACTIONS - set(actions))
         ]
     elif key in ("vending_dns", "dns_records"):
         problems += [

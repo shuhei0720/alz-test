@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-27
-source_hash: "be162997025a"
+source_hash: "032bfceda820"
 ---
 
 # Detailed design (vending)
@@ -694,15 +694,17 @@ The permissions held by the vending identity (vending). The `bootstrap` stack gi
   management group before and after the move.
   Even with a custom role, only delete could be removed, and the protection would hardly change.
 
-`alz-vending-network` has the following 31 operations. The first 6 are for linking AI workload VNets to forwarding
+`alz-vending-network` has the following 32 operations. The first 6 are for linking AI workload VNets to forwarding
 rulesets (7.2).
 The next 13 are for the configuration with a firewall (7.1). Of the 9 after that, the first 8 were verified live to
 allow creation, change and deletion.
 The 9th is for linking custom Private DNS zones to hub VNets.
 The 2 after that are for syncing the hub-side peering of an expanded VNet (chapter 7).
-The last one is for the configuration with a DDoS protection plan. A policy (Modify) attaches the plan to VNets being
+The next one is for the configuration with a DDoS protection plan. A policy (Modify) attaches the plan to VNets being
 created, and
 Azure checks joining the attached plan with the permissions of the identity that creates the VNet.
+The last one is for registering the names of the AI service's private endpoints in the Private DNS zones
+(it does not allow writing records in the zones directly).
 
 ```text
 Microsoft.Network/dnsForwardingRulesets/read
@@ -736,6 +738,7 @@ Microsoft.Network/virtualNetworks/join/action
 Microsoft.Network/virtualNetworks/virtualNetworkPeerings/read
 Microsoft.Network/virtualNetworks/virtualNetworkPeerings/write
 Microsoft.Network/ddosProtectionPlans/join/action
+Microsoft.Network/privateDnsZones/join/action
 ```
 
 - Owner is needed because moving a subscription between management groups requires permission for role assignments

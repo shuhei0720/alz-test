@@ -3,7 +3,7 @@ id: DES-007
 title: Detailed design (portal)
 status: approved
 updated: 2026-12-24
-source_hash: "3b22eff5e45a"
+source_hash: "fd0a3483f3f5"
 ---
 
 # Detailed design (portal)
@@ -482,8 +482,8 @@ An element has one state. When more than one applies, the one higher in the tabl
 
 | State | How it is decided |
 |:--|:--|
-| Destroying | A platform destroy job is running in the stack that creates the element |
-| Deploying | An apply job is running in the stack that creates the element (for vending, that one landing zone) |
+| Destroying | A platform destroy job is running in the stack that creates the element. Or it is being deleted in Azure |
+| Deploying | An apply job is running in the stack that creates the element (for vending, that one landing zone). Or it is being created or changed in Azure |
 | Failed | A job of that stack failed, and later runs have not yet fixed that stack. Or creating or changing it in Azure remains failed |
 | Drifted | The difference check of that stack found differences in a deployed environment, and an apply has not yet succeeded |
 | Healthy | It is in Azure, and none of the above applies |
@@ -501,7 +501,7 @@ An element has one state. When more than one applies, the one higher in the tabl
   Canary stacks are shown by name only in the stacks view, and get a state only when the pipeline has reported something.
   The portal's own stack is not shown.
 - If there are management groups or subscriptions under the top-level management group that are not in the settings, they are drawn with "Not in settings".
-- While GitHub cannot be asked (no GitHub App yet, GitHub does not answer), the state is decided only from whether things are in Azure,
+- While GitHub cannot be asked (no GitHub App yet, GitHub does not answer), the state is decided only from what Azure says,
   and the screen says so.
 - What is shown: the shared parts of the platform (management groups, hubs, shared parts, stacks) are shown to everyone.
   Subscriptions and what is inside them are shown only if the person can see them (the same check as chapter 4). Platform administrators see everything.

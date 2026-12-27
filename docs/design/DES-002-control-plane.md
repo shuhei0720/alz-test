@@ -155,7 +155,7 @@ job_workflow_ref: <所有者>/<リポジトリ>/.github/workflows/terraform.yaml
 | connectivity | ストレージ BLOB データ共同作成者 | `tfstate-connectivity` | |
 | vending | 管理グループ共同作成者 | `alz` | サブスクリプションを、管理グループの間で動かすため |
 | vending | `alz-policy-exemption`（このスタックが作るロール） | `alz` | 操作は 3 個。ポリシーの割り当てとイニシアティブを読み、割り当てを適用除外の対象に指定する（[DES-003](DES-003-governance.md) の 3.8） |
-| vending | `alz-vending-network`（このスタックが作るロール） | 接続用のサブスクリプション | 操作は 31 個。プールからの割り当て、ネットワークグループの所属、DNS のリンク（Private DNS ゾーンと転送ルールセット）、ハブの VNet をリンクの相手にする、ハブ側のピアリングの同期、ファイアウォールの経路とルール、DDoS 保護プランへの参加（[DES-006](DES-006-vending.md) の 10 章） |
+| vending | `alz-vending-network`（このスタックが作るロール） | 接続用のサブスクリプション | 操作は 32 個。プールからの割り当て、ネットワークグループの所属、DNS のリンク（Private DNS ゾーンと転送ルールセット）、プライベートエンドポイントの名前の登録、ハブの VNet をリンクの相手にする、ハブ側のピアリングの同期、ファイアウォールの経路とルール、DDoS 保護プランへの参加（[DES-006](DES-006-vending.md) の 10 章） |
 | vending | `alz-vending-dns`（このスタックが作るロール） | カスタムの Private DNS ゾーンの置き場所（`rg-alz-dns-custom-jpe`） | 操作は 9 個。ゾーンとリンクの作成・変更・削除。connectivity が与える（[DES-005](DES-005-network.md) の 6.2） |
 | vending | ロールベースのアクセス制御の管理者 | 同上 | 割り当てられるのは `alz-dns-records` と閲覧者だけ（条件）。使う人に、自分のゾーンのレコードを登録させるため。connectivity が与える |
 | vending | `alz-log-destination`（このスタックが作るロール） | 管理用のサブスクリプション | 同上 |

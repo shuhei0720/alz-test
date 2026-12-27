@@ -26,6 +26,7 @@ from alzportal.diagram import (
     _levels,
     _reasons,
     _region_roles,
+    _unfinished_reasons,
 )
 from alzportal.directory import Directory
 from alzportal.pipeline import (
@@ -343,21 +344,44 @@ def test_failure_is_marked_on_what_the_stack_builds(
     assert shown.one("policy-canary")["state"] == FAILED
     assert shown.states("management") == {OK}
 
-    # Azure の側で失敗したままのリソースも、失敗。
+
+@pytest.mark.req("FR-PRT-21")
+@pytest.mark.parametrize(
+    ("azure_state", "state", "reason"),
+    [
+        ("Creating", DEPLOYING, "Azure で、作成か変更が進んでいます。"),
+        ("Updating", DEPLOYING, "Azure で、作成か変更が進んでいます。"),
+        ("Deleting", DESTROYING, "Azure で、削除が進んでいます。"),
+        ("Failed", FAILED, "Azure での作成か変更が、失敗したままになっています。"),
+    ],
+)
+def test_what_azure_has_not_finished_is_not_shown_as_healthy(
+    diagram: Diagram,
+    pipeline: Pipeline,
+    azure: demo.DemoAzure,
+    monkeypatch: pytest.MonkeyPatch,
+    azure_state: str,
+    state: str,
+    reason: str,
+) -> None:
+    """パイプラインが何も報告していなくても（GitHub に聞けない間も）、作りかけは正常と出さない。"""
     monkeypatch.setattr(pipeline, "activity", lambda: ({}, False))
-    rows = [row | {"state": "Failed"} if "hub-jpw" in row["id"] else row for row in azure.network()]
+    rows = [
+        row | {"state": azure_state} if "hub-jpw" in row["id"] else row for row in azure.network()
+    ]
     monkeypatch.setattr(azure, "network", lambda: rows)
 
     shown = see(diagram)
 
-    assert shown.one("vnet-alz-hub-jpw")["state"] == FAILED
+    west = shown.one("vnet-alz-hub-jpw")
+    assert (west["state"], west["reason"]) == (state, reason)
     assert shown.one("vnet-alz-hub-jpe")["state"] == OK
 
 
 def test_diagram_is_drawn_without_github(
     diagram: Diagram, hub: demo.DemoGitHub, github: Any
 ) -> None:
-    """GitHub App がまだなくても、Azure にあるものは見せる。状態は、あるかどうかだけ。"""
+    """GitHub App がまだなくても、Azure にあるものは見せる。状態は、Azure のものだけで決める。"""
     hub.installed = False
     github.forget()
 
@@ -419,7 +443,7 @@ def test_reasons_follow_the_language_of_the_screen(diagram: Diagram, azure: demo
 
 
 def test_every_state_and_label_has_both_languages() -> None:
-    for table in (_reasons, _region_roles, _levels):
+    for table in (_reasons, _unfinished_reasons, _region_roles, _levels):
         keys = []
         for language in i18n.LANGUAGES:
             with i18n.using(language):
