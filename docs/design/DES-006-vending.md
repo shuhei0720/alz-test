@@ -421,7 +421,7 @@ Microsoft Foundry の Agent Service を、利用者の VNet に入れて使う�
 | DNS サーバー | ファイアウォールがあれば、その DNS プロキシ | いつも Azure の既定（`10.0.0.0/8` の DNS サーバーを、エージェントが引けないことがあるため） |
 | Private DNS ゾーンのリンク | ファイアウォールがないときだけ | いつも、すべてのゾーンに直接リンクする |
 | 転送ルールセットのリンク `<払い出し>-<短縮名>` | なし（DNS プロキシが、DNS Private Resolver に転送する） | DNS Private Resolver があるとき、そのリージョンの `dnsfrs-<root_id>-<短縮名>` にリンクする。オンプレミスの名前も引ける |
-| ファイアウォールのルール | 利用者が書いたものだけ | 基盤が `ai-entra-id`（`AzureActiveDirectory` へ TCP 443）と `ai-identity`（`login.microsoftonline.com`、`<リージョン>.login.microsoft.com`、`control-<リージョン>.identity.azure.net`）を足す。ルールを書かなくても、ルールのまとまりと IP グループを作る |
+| ファイアウォールのルール | 利用者が書いたものだけ | 基盤が `ai-entra-id`（`AzureActiveDirectory` へ TCP 443）と `ai-identity`（`login.microsoftonline.com`、`<リージョン>.login.microsoft.com`、`control-<リージョン>.identity.azure.net`）と `ai-code`（`mcr.microsoft.com`、`*.data.mcr.microsoft.com`、`*.login.microsoft.com`。ソースコードからエージェントを作るとき）を足す。ルールを書かなくても、ルールのまとまりと IP グループを作る |
 
 - 作った後に、AI ワークロード用に変えたり、戻したりはできない。DNS の向きと、基盤が作るサブネットが変わり、動いているワークロードの名前の解決が変わるため。
   別のリージョンに、新しい VNet として足す。

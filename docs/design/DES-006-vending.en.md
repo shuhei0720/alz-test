@@ -3,7 +3,7 @@ id: DES-006
 title: Detailed design (vending)
 status: approved
 updated: 2026-12-27
-source_hash: "a1a1c760f5af"
+source_hash: "ef75563d9cdb"
 ---
 
 # Detailed design (vending)
@@ -510,7 +510,7 @@ Differences from other `corp` VNets:
 | DNS servers | The firewall's DNS proxy, if there is a firewall | Always the Azure default (because agents may not be able to resolve through a DNS server in `10.0.0.0/8`) |
 | Links to Private DNS zones | Only when there is no firewall | Always linked directly to all zones |
 | Forwarding ruleset link `<vending>-<short name>` | None (the DNS proxy forwards to the DNS Private Resolver) | When there is a DNS Private Resolver, linked to `dnsfrs-<root_id>-<short name>` of that region. On-premises names can also be resolved |
-| Firewall rules | Only those the user wrote | The platform adds `ai-entra-id` (TCP 443 to `AzureActiveDirectory`) and `ai-identity` (`login.microsoftonline.com`, `<region>.login.microsoft.com`, `control-<region>.identity.azure.net`). The rule collection group and the IP group are created even if the user writes no rules |
+| Firewall rules | Only those the user wrote | The platform adds `ai-entra-id` (TCP 443 to `AzureActiveDirectory`), `ai-identity` (`login.microsoftonline.com`, `<region>.login.microsoft.com`, `control-<region>.identity.azure.net`) and `ai-code` (`mcr.microsoft.com`, `*.data.mcr.microsoft.com`, `*.login.microsoft.com`; for agents built from source code). The rule collection group and the IP group are created even if the user writes no rules |
 
 - After creation, a VNet cannot be changed to or from one for AI workloads. The DNS direction and the subnets the
   platform creates would change, and name resolution of running workloads would change.

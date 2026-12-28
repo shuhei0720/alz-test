@@ -3,7 +3,7 @@ id: DES-005
 title: Detailed design (network)
 status: approved
 updated: 2026-12-24
-source_hash: "92f0cfde0623"
+source_hash: "e0f2f31d750c"
 ---
 
 # Detailed design (network)
@@ -407,7 +407,16 @@ Rules only allow. Traffic not written in the rules is denied by the firewall.
   and overlapping names are checked by the validation of the settings (`alzkit validate`). The request form in the portal uses the same rules.
 - Only one of the policy and its rule collection groups can be changed at a time (rejected with "the parent policy is being updated"). The operation is retried (chapter 12).
 
-The current common rules (`config/settings.yaml`) are only the 4 that any VM needs (Azure Monitor, Windows Update, Windows activation, time synchronization).
+The current common rules (`config/settings.yaml`) are only the 7 that any VM needs.
+
+| Rule | For whom |
+|:--|:--|
+| `azure-monitor`, `guest-configuration`, `attestation`, `defender-for-endpoint` | The agents that the platform's policies and Defender for Servers put in VMs. Without them, the agents are installed but cannot report |
+| `windows-update`, `windows-activation`, `time` | Windows updates, activation, time synchronization |
+
+The storage names of `guest-configuration` (`oaasguestconfig…`) differ by region (Microsoft's documentation, "Network requirements for Machine Configuration").
+The names written now are for Japan East and Japan West. When you use another region, add the names for that region.
+The service tag `Storage` is not used, because it reaches everyone's storage accounts.
 
 ### 8.3 Routing
 

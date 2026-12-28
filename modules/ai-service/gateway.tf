@@ -55,7 +55,7 @@ locals {
               <set-header name="Content-Type" exists-action="override">
                 <value>application/json</value>
               </set-header>
-              <set-body>{"error":{"code":"not_registered","message":"This identity is not registered for the AI service. Add it to the callers of your team."}}</set-body>
+              <set-body>{"error":{"code":"not_registered","message":"This identity is not registered for the AI service. Add it to the callers of your team. On a VM with several managed identities, name the client ID of the registered one when you get the token."}}</set-body>
             </return-response>
           </otherwise>
         </choose>
