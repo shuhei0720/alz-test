@@ -5,6 +5,8 @@ budget: 10000
 access:
 - team: platform-team
   role: contributor
+- team: platform-team
+  role: reader
 networks:
   japaneast:
     size: 24
