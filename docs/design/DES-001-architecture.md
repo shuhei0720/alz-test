@@ -79,7 +79,7 @@ flowchart TB
 | `portal/` | セルフサービスポータルの画面（TypeScript、React） |
 | `samples/` | 通しの確認に使うサンプルアプリ。基盤の一部ではない |
 | `docs/` | 文書 |
-| `.github/workflows/` | 静的検査の CI（`ci.yaml`）、基盤のパイプライン（`landing-zone.yaml`）、払い出しのパイプライン（`vending.yaml`）、ポータルのパイプライン（`portal.yaml`）、1 つのスタックを扱う共通の部品（`terraform.yaml`）、週次の確認（`updates.yaml`）、エージェントの評価（`agents.yaml`）、見本のアプリ（`samples.yaml`） |
+| `.github/workflows/` | 静的検査の CI（`ci.yaml`）、基盤のパイプライン（`landing-zone.yaml`）、払い出しのパイプライン（`vending.yaml`）、ポータルのパイプライン（`portal.yaml`）、1 つのスタックを扱う共通の部品（`terraform.yaml`）、週次の確認（`updates.yaml`）、失敗したジョブのやり直し（`retry.yaml`）、エージェントの評価（`agents.yaml`）、見本のアプリ（`samples.yaml`） |
 | `.github/actions/` | ワークフローが共通で使う手順（道具の準備、結果を Issue にする） |
 
 ### 単純に保つための決まり

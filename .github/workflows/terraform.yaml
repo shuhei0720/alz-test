@@ -411,7 +411,7 @@ jobs:
           databricks() { terraform state pull | uv run alzkit databricks "$1" "$INSTANCE"; }
           first() {
             set +e
-            uv run alzkit ci reapply -- \
+            uv run alzkit ci reapply --always -- \
               terraform apply -auto-approve -lock-timeout=30m -target="module.databricks[0].$1" 2> "$RUNNER_TEMP/create.err"
             code=$?
             set -e
@@ -445,8 +445,8 @@ jobs:
           if [ "$MODE" = destroy ]; then args+=(-destroy); fi
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面に出す。
-          # 作ったばかりの Databricks は、断られたり通ったりする。断られたときだけ、やり直す（src/alzkit/reapply.py）。
-          uv run alzkit ci reapply -- terraform plan "${args[@]}" 2> "$RUNNER_TEMP/plan.err"
+          # 失敗したら、2 回までやり直す（src/alzkit/reapply.py）。
+          uv run alzkit ci reapply --always -- terraform plan "${args[@]}" 2> "$RUNNER_TEMP/plan.err"
           code=$?
           set -e
           cat "$RUNNER_TEMP/plan.err" >&2
@@ -522,8 +522,11 @@ jobs:
         if: steps.archive.outputs.locked != 'true'
         working-directory: stacks/${{ inputs.stack }}
         run: |
-          # 待てば通る失敗（作った直後のものがまだ読めない、作ったばかりの Databricks に断られた）は、続きからやり直す
-          # （src/alzkit/reapply.py）。途中まで進んだ plan は、もう使えないので、作り直し、同じ検査を通す。
+          # 失敗したら、続きからやり直す。待てば通る失敗（作った直後のものがまだ読めない、作ったばかりの Databricks に
+          # 断られた）は 1 時間まで、ほかの失敗は 2 回まで（src/alzkit/reapply.py）。途中まで進んだ plan は、もう
+          # 使えないので、作り直し、同じ検査を通す。予約の購入は、二重に買わないよう、人が確かめてからやり直す。
+          always=(--always)
+          if [ "$STACK" = purchases ]; then always=(); fi
           # shellcheck disable=SC2317,SC2329 # 下の bash -c から呼ぶ
           again() {
             args=(-lock-timeout=30m -out="$RUNNER_TEMP/tfplan")
@@ -540,7 +543,7 @@ jobs:
           export -f again
           set +e
           # 落ちた理由を、ジョブの結果（注釈）にも書く。ポータルが、基盤の画面と、申請の画面に出す。
-          uv run alzkit ci reapply --again "bash -c again" -- \
+          uv run alzkit ci reapply "${always[@]}" --again "bash -c again" -- \
             terraform apply -lock-timeout=30m "$RUNNER_TEMP/tfplan" 2> "$RUNNER_TEMP/apply.err"
           code=$?
           set -e

@@ -182,7 +182,7 @@ resource "azapi_resource" "hub_nsg" {
     properties = { securityRules = each.value.kind == "bas" ? local.bastion_rules : [] }
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, local.retry_vnet_busy) }
 }
 
 # GatewaySubnet の経路表。オンプレミスからスポークへの通信を、ファイアウォールに通す。
@@ -203,7 +203,7 @@ resource "azapi_resource" "gateway_routes" {
     }
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, local.retry_vnet_busy) }
 
   # 経路は、払い出しのスタックが子として足す。ここで本体を書き直すと、経路が消える。
   # タグは、main.tf の hub_tags が持つ。
@@ -230,7 +230,7 @@ resource "azapi_resource" "public_ip" {
     )
   })
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, local.retry_vnet_busy) }
 }
 
 # --- Azure Firewall ---------------------------------------------------------------

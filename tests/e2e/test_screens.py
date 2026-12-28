@@ -577,6 +577,7 @@ def test_failed_deploy_tells_why_and_what_to_do(
     expect(reasons).to_contain_text("AnotherOperationInProgress")
     told = page.get_by_role("main").locator(".callout").filter(has_text="途中で失敗しました")
     expect(told).to_contain_text("できているものは、そのまま残っています")
+    expect(told).to_contain_text("自動のやり直しが始まります（2 回まで）")
     steps = told.get_by_role("listitem")
     expect(steps).to_have_count(3)
     expect(steps.nth(0)).to_contain_text("もう一度、デプロイを実行する")
@@ -902,7 +903,8 @@ def test_failed_apply_tells_why_and_is_retried_from_the_portal(
 
     # 適用が失敗すると、失敗したところと理由、次にすることが出る。GitHub を開かなくてよい。
     expect(main.get_by_text("適用の途中で、失敗しました")).to_be_visible(timeout=15_000)
-    expect(main.get_by_text("できているものは、そのまま残っています。")).to_be_visible()
+    told = main.get_by_text("できているものは、そのまま残っています。")
+    expect(told).to_contain_text("自動のやり直しが始まります（2 回まで）")
     expect(main.get_by_role("heading", name="失敗したところ")).to_be_visible()
     reasons = main.get_by_role("list", name="sales-portal / Apply の落ちた理由")
     expect(reasons).to_contain_text(

@@ -1,0 +1,73 @@
+# 失敗したパイプラインの、失敗したジョブだけを、自動で動かし直す（2 回まで）。
+#
+# 部品のダウンロード、ランナー、適用の直後の実環境テストなど、一時的な失敗のため。
+# Terraform の適用の失敗は、適用のジョブの中で、もうやり直してある（src/alzkit/reapply.py）。ここでは繰り返さない。
+# 予約の購入も、適用なので、ここでは動かし直さない（二重に買わないよう、人が確かめる）。
+#
+# リポジトリの内容は読まない。使う権限は、実行の状態を読むことと、動かし直すことだけ。
+name: Retry
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] リポジトリの内容も、PR の中身も、読まない
+    workflows:
+      - Landing zone
+      - Vending
+      - Portal
+    types:
+      - completed
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  retry:
+    name: Retry
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write # 実行の状態を読み、失敗したジョブを動かし直す
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUNS: repos/${{ github.repository }}/actions/runs
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+    steps:
+      - name: Re-run the failed jobs
+        run: |
+          applied=$(gh api --paginate "$RUNS/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[].steps[]? | select(.name == "Apply" and .conclusion == "failure") | .name')
+          if [ -n "$applied" ]; then
+            echo "Terraform の適用の失敗は、適用のジョブの中で、もうやり直してある。"
+            exit 0
+          fi
+          sleep 120
+          # 待つ間に、人がやり直したとき。
+          if [ "$(gh api "$RUNS/$RUN_ID" --jq '"\(.status) \(.run_attempt)"')" != "completed $ATTEMPT" ]; then
+            echo "もう、やり直してある。"
+            exit 0
+          fi
+          # 基盤とポータルは、起動したときのコミットで適用する。後の実行があれば、それが新しい内容を適用する。
+          # 古い実行を動かし直すと、巻き戻してしまう。払い出しは、いつも最新の内容で適用する（terraform.yaml）。
+          newest=$(gh api "${RUNS%/runs}/workflows/$WORKFLOW_ID/runs?branch=main&per_page=20" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0].id')
+          if [ "$WORKFLOW" != Vending ] && [ "$newest" != "$RUN_ID" ]; then
+            echo "後の実行があるので、動かし直さない。"
+            exit 0
+          fi
+          gh api --method POST "$RUNS/$RUN_ID/rerun-failed-jobs"
+          echo "失敗したジョブを、動かし直した（$ATTEMPT 回目の失敗）。"

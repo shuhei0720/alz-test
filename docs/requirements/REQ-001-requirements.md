@@ -232,6 +232,7 @@ Azure の基盤（管理グループ、ポリシー、共有ネットワーク�
 | FR-CICD-11 | 基盤管理者の変更は、1 本のパイプラインで、常設部分、検証用の階層、本番の基盤、すべての払い出しの順に適用する。前の段が失敗すると、後ろの段は動かない。常設部分は、基盤をデプロイしていなくても適用する |
 | FR-CICD-12 | ポータルの変更は、ポータル専用のパイプラインで適用する。基盤と払い出しのパイプラインを起動しない。デプロイの後、デプロイしたポータルを画面から操作するテストを通す |
 | FR-CICD-13 | リポジトリの設定が、まだ自分のものでない間（写したばかりのとき）は、パイプラインは Azure につながず、失敗もしない。静的検査と単体テストは動く |
+| FR-CICD-14 | デプロイ、削除、払い出しが途中で失敗したら、パイプラインが、続きから自動でやり直す。やり直しても通らなければ、2 回で止めて、理由を出す。予約の購入は、自動ではやり直さない |
 
 ### 4.11 初期設定と片付け
 
@@ -401,7 +402,7 @@ Azure の基盤（管理グループ、ポリシー、共有ネットワーク�
 テストのない要件は、対応するフェーズで実環境テストを先に書いて追加する。
 
 <!-- generated:traceability:start -->
-テストが対応している要件: 159 / 185
+テストが対応している要件: 160 / 186
 
 | 要件 | テスト |
 |:--|:--|
@@ -429,6 +430,7 @@ Azure の基盤（管理グループ、ポリシー、共有ネットワーク�
 | FR-CICD-11 | `tests/unit/test_ci.py::test_applies_to_one_state_wait_for_each_other`, `tests/unit/test_ci.py::test_control_plane_is_applied_first_and_never_destroyed`, `tests/unit/test_ci.py::test_control_plane_is_applied_whether_or_not_the_platform_is_deployed`, `tests/unit/test_ci.py::test_landing_zone_workflow_follows_the_stack_list`, `tests/unit/test_ci.py::test_requested_stacks_are_always_handled_at_the_newest_commit` |
 | FR-CICD-12 | `tests/e2e/test_deployed.py`, `tests/unit/test_ci.py::test_jobs_after_a_job_that_may_be_skipped_state_their_condition`, `tests/unit/test_ci.py::test_portal_changes_do_not_start_the_other_pipelines`, `tests/unit/test_ci.py::test_portal_workflow_deploys_what_the_screen_tests_checked`, `tests/unit/test_ci.py::test_release_is_put_in_storage_before_apply`, `tests/unit/test_release.py` |
 | FR-CICD-13 | `tests/unit/test_ci.py::test_copied_repository_is_not_ready_until_it_is_set_up`, `tests/unit/test_ci.py::test_every_sign_in_to_azure_waits_for_the_setup` |
+| FR-CICD-14 | `tests/unit/test_ci.py::test_failed_pipelines_on_main_are_run_again`, `tests/unit/test_ci.py::test_only_the_right_runs_are_run_again`, `tests/unit/test_ci.py::test_purchases_are_never_repeated_automatically`, `tests/unit/test_reapply.py::test_a_late_failure_is_not_tried_again`, `tests/unit/test_reapply.py::test_a_retry_that_passes_ends_the_job_without_a_failure`, `tests/unit/test_reapply.py::test_any_failure_is_tried_twice_more_when_asked` |
 | FR-DOC-02 | `tests/unit/test_docs.py::test_code_excerpts_must_match_the_lines_they_name`, `tests/unit/test_docs.py::test_files_that_requests_rewrite_are_not_named_by_line`, `tests/unit/test_docs.py::test_repository_documents_pass` |
 | FR-DOC-03 | `tests/unit/test_docs.py::test_generated_toggles_table_follows_schema_and_profiles` |
 | FR-GOV-01 | `tests/spec/hierarchy_checks.py::test_groups_carry_their_display_names`, `tests/spec/hierarchy_checks.py::test_hierarchy_is_exactly_what_the_config_says`, `tests/spec/test_management_groups.py::test_no_resource_sits_directly_in_groups_that_only_group_others`, `tests/spec/test_management_groups.py::test_platform_subscriptions_sit_in_their_groups`, `tests/unit/setup/test_session.py::test_name_already_used_by_a_management_group_with_contents_is_pointed_at`, `tests/unit/test_config.py::test_repository_hierarchy_follows_the_alz_architecture`, `tests/unit/test_library.py::test_architecture_lists_every_group_under_the_existing_top_group`, `tests/unit/test_library.py::test_assignment_names_fit_the_management_group_limit`, `tests/unit/test_naming.py::test_both_hierarchies_have_the_same_shape`, `tests/unit/test_seed.py::test_first_seeding_refuses_a_top_group_that_already_has_contents`, `tests/unit/test_seed.py::test_later_seedings_do_not_question_what_the_platform_put_under_the_top`, `tests/unit/test_validate.py::test_every_platform_subscription_is_placed_exactly_once`, `tests/unit/test_validate.py::test_identity_subscription_is_optional_but_needs_a_place_and_a_budget` |

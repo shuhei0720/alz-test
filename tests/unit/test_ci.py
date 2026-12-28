@@ -911,14 +911,106 @@ def test_a_repeated_apply_goes_through_the_plan_checks_again(repo: RepoPaths) ->
     steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
     run = {step.get("name"): step.get("run", "") for step in steps}
 
-    assert "ci reapply -- terraform plan" in run["Plan"]
+    assert "ci reapply --always -- terraform plan" in run["Plan"]
     apply = run["Apply"]
-    assert 'ci reapply --again "bash -c again" -- ' in apply
+    assert 'ci reapply "${always[@]}" --again "bash -c again" -- ' in apply
     again = apply[: apply.index("export -f again")]
     assert again.index("terraform plan ") < again.index("pytest tests/plan")
     assert again.index("pytest tests/plan") < again.index("terraform apply ")
     # 削除のときは、作り直す plan も削除のもので、検査も削除のもの。
     assert "args+=(-destroy); checks+=(--destroy)" in again
+
+
+@pytest.mark.req("FR-CICD-14")
+def test_purchases_are_never_repeated_automatically(repo: RepoPaths) -> None:
+    """予約の購入は、二重に買わないよう、人が確かめてからやり直す。"""
+    steps = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["steps"]
+    (apply,) = [step["run"] for step in steps if step.get("name") == "Apply"]
+
+    assert 'always=(--always)\nif [ "$STACK" = purchases ]; then always=(); fi\n' in apply
+
+
+@pytest.mark.req("FR-CICD-14")
+def test_failed_pipelines_on_main_are_run_again(repo: RepoPaths) -> None:
+    """Azure を変えるパイプラインが、全部、対象になっていること。PR の失敗は、やり直さない。"""
+    workflow = _workflow(repo, "retry.yaml")
+    applying = [
+        _workflow(repo, path.name)["name"]
+        for path in sorted((repo.root / ".github" / "workflows").glob("*.yaml"))
+        if path.name != "terraform.yaml" and _terraform_calls(_workflow(repo, path.name)["jobs"])
+    ]
+
+    assert sorted(workflow[True]["workflow_run"]["workflows"]) == sorted(applying)
+    job = workflow["jobs"]["retry"]
+    assert "workflow_run.event != 'pull_request'" in job["if"]
+    assert "workflow_run.run_attempt < 3" in job["if"]
+    assert job["permissions"] == {"actions": "write"}
+    assert not any("uses" in step for step in job["steps"])
+
+
+@pytest.mark.req("FR-CICD-14")
+@pytest.mark.parametrize(
+    ("workflow", "failed_step", "status", "newest", "rerun"),
+    [
+        ("Landing zone", "Live spec", "completed 1", "7", True),
+        # 適用の失敗は、適用のジョブの中で、もうやり直してある。予約の購入も、ここで止まる。
+        ("Landing zone", "Apply", "completed 1", "7", False),
+        # 待つ間に、人がやり直した。
+        ("Landing zone", "Live spec", "in_progress 2", "7", False),
+        # 後の実行がある。払い出しだけは、いつも最新の内容で適用するので、動かし直す。
+        ("Landing zone", "Live spec", "completed 1", "8", False),
+        ("Vending", "Live spec", "completed 1", "8", True),
+    ],
+)
+def test_only_the_right_runs_are_run_again(
+    repo: RepoPaths,
+    tmp_path: Path,
+    workflow: str,
+    failed_step: str,
+    status: str,
+    newest: str,
+    rerun: bool,
+) -> None:
+    (step,) = _workflow(repo, "retry.yaml")["jobs"]["retry"]["steps"]
+    jobs = {"jobs": [{"steps": [{"name": failed_step, "conclusion": "failure"}]}, {}]}
+    state = dict(zip(("status", "run_attempt"), status.split(), strict=True))
+    runs = {"workflow_runs": [{"id": 9, "event": "pull_request"}, {"id": newest, "event": "push"}]}
+    for name, answer in (("jobs", jobs), ("run", state), ("runs", runs)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(answer), encoding="utf-8")
+    fake = tmp_path / "gh"
+    fake.write_text(
+        f"""#!/bin/bash
+for argument in "$@"; do last=$argument; done
+case "$*" in
+  *POST*) echo "$last" > '{tmp_path}/posted' ;;
+  */jobs*) jq -r "$last" '{tmp_path}/jobs.json' ;;
+  */workflows/5/runs*) jq -r "$last" '{tmp_path}/runs.json' ;;
+  *) jq -r "$last" '{tmp_path}/run.json' ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    (tmp_path / "sleep").write_text("#!/bin/sh\n", encoding="utf-8")
+    (tmp_path / "sleep").chmod(0o755)
+
+    subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]],
+        check=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "RUNS": "repos/o/r/actions/runs",
+            "RUN_ID": "7",
+            "ATTEMPT": "1",
+            "WORKFLOW": workflow,
+            "WORKFLOW_ID": "5",
+        },
+    )
+
+    posted = tmp_path / "posted"
+    assert posted.exists() is rerun
+    if rerun:
+        assert posted.read_text().strip() == "repos/o/r/actions/runs/7/rerun-failed-jobs"
 
 
 @pytest.mark.req("NFR-OPS-01")

@@ -136,6 +136,13 @@ resource "azapi_resource" "ip_group" {
 
   # IP グループを変えると、参照しているポリシーも更新される。その間は変えられない。
   retry = { error_message_regex = concat(module.config.retry.transport, local.retry_policy_busy) }
+
+  # 下のルールのまとまりと同じ順番待ちに並ぶので、待つ長さもそろえる。
+  timeouts {
+    create = "60m"
+    update = "60m"
+    delete = "60m"
+  }
 }
 
 module "firewall_rules" {

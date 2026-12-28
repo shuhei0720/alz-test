@@ -102,7 +102,8 @@ const TEXT = defineText(
     recoveredBody:
       "このデプロイは途中で失敗しましたが、その後の実行が、main の内容を最後まで適用して、成功しました。もう一度デプロイする必要はありません。",
     failed: (action: string) => `${action}が、途中で失敗しました`,
-    failedLead: "できているものは、そのまま残っています。次の順に進めてください。",
+    failedLead:
+      "できているものは、そのまま残っています。一時的な失敗なら、数分待つと、自動のやり直しが始まります（2 回まで）。始まらないときは、次の順に進めてください。",
     failedRetry: (action: string) =>
       `もう一度、${action}を実行する。Azure や GitHub の一時的な失敗なら、続きから進んで終わります。`,
     failedSettings:
@@ -243,7 +244,8 @@ const TEXT = defineText(
     recoveredBody:
       "This deploy failed partway through, but a later run applied everything on main and succeeded. You do not need to deploy again.",
     failed: (action: string) => `${action} failed partway through`,
-    failedLead: "What is already done stays as it is. Go through these steps in order.",
+    failedLead:
+      "What was already made stays as it is. If the failure was temporary, an automatic retry starts within a few minutes (up to twice). If it does not start, go on in this order.",
     failedRetry: (action: string) =>
       `Run the ${action.toLowerCase()} again. If the failure was temporary on the Azure or GitHub side, it continues from where it stopped and finishes.`,
     failedSettings:

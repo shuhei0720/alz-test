@@ -191,7 +191,8 @@ const TEXT = defineText(
     doneNew:
       "サブスクリプションができて、Azure に適用されました。予算とその通知は、作ってから 48 時間たった後の、毎日の実行で付きます（それまでは、Azure が受け付けません）。",
     applyFailedTitle: "適用の途中で、失敗しました",
-    applyFailedLead: "できているものは、そのまま残っています。次の順に進めてください。",
+    applyFailedLead:
+      "できているものは、そのまま残っています。一時的な失敗なら、数分待つと、自動のやり直しが始まります（2 回まで）。始まらないときは、次の順に進めてください。",
     applyFailedRetry:
       "「失敗したところをやり直す」を押す。Azure や GitHub の一時的な失敗なら、続きから進んで終わり、この申請は完了になります。",
     applyFailedFix:
@@ -385,7 +386,8 @@ const TEXT = defineText(
     doneNew:
       "the new subscription was created and applied to Azure. The budget and its notifications are added by the daily run once 48 hours have passed since the creation (Azure does not accept them before that). ",
     applyFailedTitle: "Failed while applying",
-    applyFailedLead: "What was already made stays as it is. Go on in this order.",
+    applyFailedLead:
+      "What was already made stays as it is. If the failure was temporary, an automatic retry starts within a few minutes (up to twice). If it does not start, go on in this order.",
     applyFailedRetry:
       'Press "Retry what failed". If it was a temporary failure of Azure or GitHub, it goes on from where it stopped, and this request becomes done.',
     applyFailedFix:

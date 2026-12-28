@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-27
-source_hash: "765326a13dc2"
+source_hash: "dbe7276105c8"
 ---
 
 # Using the portal
@@ -444,13 +444,14 @@ everything else is not. "Firewall" at the top of the ledgers shows the list of r
 
 | Category | What kind of rule |
 |:--|:--|
-| Common rules | Traffic allowed from every system (Windows Update, time synchronization, Azure Monitor, and so on). Anyone can see them; only platform administrators can change them |
+| Common rules | Traffic allowed from every system (Windows Update, time synchronization, monitoring and checks of VMs, Defender, and so on). Anyone can see them; only platform administrators can change them |
 | Vending rules | Traffic added by request for your vending (openings). The source is that vending's VNets |
 
 When the status is "Not in effect", the platform has no Azure Firewall right now (the free configuration). The rules remain, and
 take effect when a platform administrator puts an Azure Firewall in place. Until then, internal spokes have no exit to the internet.
 
-When the traffic you want to allow is not in the common rules, request an opening.
+When the traffic you want to allow is not in the common rules, request an opening. Request OS updates of Linux too, because the source
+differs by distribution (for Ubuntu, `azure.archive.ubuntu.com` and `security.ubuntu.com` as application).
 
 1. Press "Request rules for <display name>" in the ledger, or open a rule row and press "Change the rules of this vending".
    At the top of the form, traffic already allowed by the common rules is shown. You do not need to request the same traffic.

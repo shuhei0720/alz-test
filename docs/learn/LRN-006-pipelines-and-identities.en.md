@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "890ebf73bd3e"
+source_hash: "1c500f6af3d4"
 ---
 
 # Pipelines and identities
@@ -37,6 +37,7 @@ The workflows are in `.github/workflows/`.
 | [terraform.yaml](../../.github/workflows/terraform.yaml) | Terraform | Called from the other workflows | Plan, apply, and live specs of one stack |
 | [updates.yaml](../../.github/workflows/updates.yaml) | Updates | Mondays 09:17 (Japan time), by hand | Checks how old the versions, models, and translations are, and reports in Issues |
 | [agents.yaml](../../.github/workflows/agents.yaml) | Agents | From the portal's pipeline, Mondays 10:41 (Japan time), by hand | Evaluates the agents with the real models |
+| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | When the platform, vending or portal pipeline fails on `main` | Runs only the failed jobs again, up to twice |
 | [samples.yaml](../../.github/workflows/samples.yaml) | Samples | By hand | Deploys, checks, and deletes the sample app with the permissions of a team's app (not a platform pipeline) |
 
 ### Split by who makes the change
@@ -397,6 +398,7 @@ Two applies must not change the same state at the same time. GitHub Actions' `co
 | `portal.yaml` | `portal-<PR number or branch>` | Only for PRs |
 | `ci.yaml` | `ci-<PR number or branch>` | Yes (does not touch the state) |
 | `updates.yaml` | `updates` | Yes (only reads) |
+| `retry.yaml` | `retry-<failed run>` | No |
 | `agents.yaml` | `agent-evaluation` | No |
 
 Stopping an apply midway leaves the state half-done. That is why anything that changes Azure has `cancel-in-progress: false`.

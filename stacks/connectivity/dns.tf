@@ -57,7 +57,7 @@ resource "azapi_resource" "hub_zone_link" {
     }
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, ["ResourceNotFound"]) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_vnet_busy, ["ResourceNotFound"]) }
 }
 
 # --- カスタムの Private DNS ゾーンの置き場所 -------------------------------------
