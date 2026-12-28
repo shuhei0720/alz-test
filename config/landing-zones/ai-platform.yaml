@@ -1,0 +1,21 @@
+display_name: AI
+owner: shuhei@testcojp596.onmicrosoft.com
+management_group: corp
+subscription_id: 29a5d329-371d-4d03-b24a-c39228ce8adb
+budget: 10000
+access:
+- team: platform-team
+  role: reader
+networks:
+  japaneast:
+    size: 21
+    ai: true
+services:
+  ai:
+    shared: true
+    models:
+    - name: gpt-5.4-mini
+      processing: global
+      capacity: 100
+    tool_hosts:
+    - learn.microsoft.com
