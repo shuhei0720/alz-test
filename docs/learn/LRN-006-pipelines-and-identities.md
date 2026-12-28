@@ -36,6 +36,7 @@ minutes: 40
 | [terraform.yaml](../../.github/workflows/terraform.yaml) | Terraform | ほかのワークフローから呼ばれる | 1 つのスタックの plan、apply、実環境テスト |
 | [updates.yaml](../../.github/workflows/updates.yaml) | Updates | 月曜 09:17（日本時間）、手動 | バージョン、モデル、訳の古さを確かめ、Issue で知らせる |
 | [agents.yaml](../../.github/workflows/agents.yaml) | Agents | ポータルのパイプラインから、月曜 10:41（日本時間）、手動 | エージェントを本物のモデルで評価する |
+| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | 基盤、払い出し、ポータルのパイプラインが `main` で失敗したとき | 失敗したジョブだけを、2 回まで動かし直す |
 | [samples.yaml](../../.github/workflows/samples.yaml) | Samples | 手動 | サンプルアプリを、チームのアプリの権限でデプロイ、確認、削除する（基盤のパイプラインではない） |
 
 ### だれの変更かで分ける
@@ -395,6 +396,7 @@ GitHub の環境（`plan` のほか）に承認者（Required reviewers）を設
 | `portal.yaml` | `portal-<PR の番号かブランチ>` | PR だけ止める |
 | `ci.yaml` | `ci-<PR の番号かブランチ>` | 止める（state に触れない） |
 | `updates.yaml` | `updates` | 止める（読むだけ） |
+| `retry.yaml` | `retry-<失敗した実行>` | 止めない |
 | `agents.yaml` | `agent-evaluation` | 止めない |
 
 apply の途中で止めると、state が中途半端になります。だから、Azure を変えるものは `cancel-in-progress: false` です。

@@ -1,6 +1,6 @@
-"""Terraform の失敗のうち、待てば通るものだけを、続きからやり直す。
+"""失敗した Terraform を、続きからやり直す。
 
-やり直すのは、次の 2 つだけ。ほかの失敗は、そのまま返す。
+待てば通ると分かっている失敗は、次の 2 つ。通るまで、1 分おきに、1 時間までやり直す。
 
 - 作ったばかりの Databricks に断られたとき（ADR-0055）。通信の決まりが行き渡るまで、同じ呼び出しが
   断られたり通ったりする。
@@ -12,6 +12,10 @@
 
 2 つ目では、できているのに、state に入っていないことがある。そのまま適用し直すと「もうある」と
 断られるので、先に state に入れる（`_adopt`）。
+
+ほかの失敗は、`always` のとき（適用のジョブ）だけ、間隔をあけて 2 回までやり直す。順番待ちや
+反映待ちは、Azure の断り方が多く、全部を前もって書いておけないため。設定の間違いや枠の不足は、
+やり直しても通らないので、2 回でやめる。
 """
 
 from __future__ import annotations
@@ -27,7 +31,16 @@ from alzkit import annotations, databricks
 
 WAIT = 60.0
 LIMIT = 3600.0
-"""やり直すまでの間隔と、最初の失敗からあきらめるまでの時間（秒）。1 時間。"""
+"""待てば通る失敗を、やり直すまでの間隔と、最初の失敗からあきらめるまでの時間（秒）。1 時間。"""
+
+WAITS = (120.0, 300.0)
+"""ほかの失敗を、やり直すまでの間隔（秒）。この数だけやり直す。"""
+
+LATEST = 5400.0
+"""始めてからこれだけたったら、ほかの失敗は、もうやり直さない（秒）。1 時間半。
+
+ジョブの時間の上限（3 時間）で、適用の途中に打ち切られないようにする。
+"""
 
 ONCE_ONLY = "Microsoft.BillingBenefits/"
 """自動ではやり直さないもの（予約と節約プランの購入）。買い物は、人が確かめてからやり直す。"""
@@ -102,22 +115,39 @@ def run(
     command: Sequence[str],
     *,
     again: Sequence[str] = (),
+    always: bool = False,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """コマンドを動かし、待てば通る失敗のときだけ、やり直す。終了コードを返す。
+    """コマンドを動かし、失敗したら、やり直す。終了コードを返す。
 
-    やり直しでは、`again` があれば、代わりにそれを動かす。標準エラー出力には、最後の回のものだけを
-    書く（ジョブの注釈にするため）。途中の回のものは、標準出力に書く。
+    `always` でなければ、やり直すのは、待てば通る失敗のときだけ。やり直しでは、`again` があれば、
+    代わりにそれを動かす。標準エラー出力には、最後の回のものだけを書く（ジョブの注釈にするため）。
+    途中の回のものは、標準出力に書く。
     """
+    started = clock()
     deadline = None
+    others = iter(WAITS if always else ())
     while True:
         done = subprocess.run(list(command), stderr=subprocess.PIPE, text=True, check=False)
         refused = done.returncode != 0 and databricks.REFUSED in done.stderr
         waiting = unread(done.stderr) if done.returncode != 0 else []
         now = clock()
+        if not (refused or waiting):
+            wait = next(others, None) if done.returncode and now - started < LATEST else None
+            if wait is None:
+                sys.stderr.write(done.stderr)
+                return done.returncode
+            print(done.stderr, flush=True)
+            print(
+                annotations.warning(f"失敗したので、{wait:.0f} 秒後に、続きからやり直す。"),
+                flush=True,
+            )
+            sleep(wait)
+            command = again or command
+            continue
         deadline = now + LIMIT if deadline is None else deadline
-        if not (refused or waiting) or now >= deadline:
+        if now >= deadline:
             sys.stderr.write(done.stderr)
             return done.returncode
         print(done.stderr, flush=True)

@@ -90,7 +90,7 @@ resource "azapi_resource" "hub" {
 
   response_export_values = ["properties.addressSpace.addressPrefixes"]
 
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, local.retry_vnet_busy) }
 
   # サブネット（hub.tf）は子として作る。VNet の本体を書き直すと、書いていないサブネットが消えるので、
   # 作ったあとは本体とタグを差分の対象にしない。DDoS 保護プランへの関連付けは、ポリシーが行う。

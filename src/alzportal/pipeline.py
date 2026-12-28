@@ -107,7 +107,7 @@ class Run:
     action: str
     state: str
     started: str
-    """いつ始めたか（UTC）。"""
+    """いつ始めたか（UTC）。やり直すと、やり直した時刻になる。"""
     url: str
     """GitHub での、この実行のページ。"""
     by: str = ""
@@ -256,7 +256,7 @@ class Pipeline:
 
     def steps(self, run: Run) -> list[Step]:
         """スタックごとの進み具合。実行する順に並べる。"""
-        key = ("steps", run.id, run.state)
+        key = ("steps", run.id, run.started, run.state)
         steps: list[Step] = self._remembered.get(key, lambda: self._steps(run))
         return steps
 
@@ -264,7 +264,7 @@ class Pipeline:
         """スタックのジョブでないところ（設定の検査など）で失敗したもの。失敗した実行だけ。"""
         if run.state != FAILED:
             return []
-        key = ("failures", run.id)
+        key = ("failures", run.id, run.started)
         failures: list[Failure] = self._remembered.get(key, lambda: self._failures(run))
         return failures
 

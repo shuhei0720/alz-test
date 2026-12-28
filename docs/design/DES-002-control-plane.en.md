@@ -3,7 +3,7 @@ id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
 updated: 2026-12-23
-source_hash: "87f8ae39ef6f"
+source_hash: "f82f621826bc"
 ---
 
 # Detailed design (base of the always-on part)
@@ -296,6 +296,7 @@ The list of stacks is in `config/stacks.yaml`. Stacks are deployed from the top 
 | `ci.yaml` | Static checks and unit tests. Runs on every pull request. Also checks what a pull request from the portal may change |
 | `updates.yaml` | Weekly checks (versions, agent models, English versions of the documents). Opens an issue when something differs |
 | `agents.yaml` | Agent evaluations. Runs weekly, and on merges that change the agents (before they are deployed) |
+| `retry.yaml` | When one of the pipelines above (`landing-zone.yaml`, `vending.yaml`, `portal.yaml`) fails on `main`, runs only the failed jobs again (up to twice) |
 | `samples.yaml` | Deploys and checks the sample app as a user (team). Started by hand |
 
 The flow of one stack:
@@ -317,14 +318,22 @@ flowchart LR
   re-creates the plan, and waits until the role of the creating identity has taken effect
   (chapter 4 of [DES-006](DES-006-vending.en.md)). This apply alone does not go through the plan checks (its targets
   are only the operation that creates the alias and the record of the creation time; it deletes and changes nothing).
-- When an apply fails for a reason that waiting solves, and only then, the apply job waits a minute and goes on from where it stopped
-  (the plan, the checks and the apply; `uv run alzkit ci reapply`, for up to an hour from the first failure). Any other failure stops it at once.
-  - The read right after Azure accepted a write answers "not found" (404) or "not visible" (403). The resource exists, but `azapi` does not
-    wait on the reads that check whether a creation has finished, and reports a failure. What was created may then be missing from the state,
-    and every later deployment would be refused with "already exists", so it is put in the state before going on.
-    It happened to 1 of more than 1,000 policy definitions when deploying to a new tenant (2026-12-27). It can happen to any kind of resource.
-  - A newly created Databricks refuses a call (chapter 7 of [DES-006](DES-006-vending.en.md)).
+- When an apply fails, in a deployment or a deletion, the apply job goes on from where it stopped by itself (the plan, the checks and
+  the apply; `uv run alzkit ci reapply`). It does inside the job what a person does with "Re-run failed jobs".
+  - Any failure is retried up to twice, after 2 and 5 minutes (within an hour and a half from the start). Azure has many ways to say
+    "another change is in progress" or "not propagated yet", and they cannot all be written in the `retry` of the resources. A mistake in
+    the settings, a missing quota or a denial by policy does not pass however often it is tried, so it stops after two and shows the reason.
+  - The following two always pass after a while, so they are retried every minute, for up to an hour from the first failure.
+    - The read right after Azure accepted a write answers "not found" (404) or "not visible" (403). The resource exists, but `azapi` does not
+      wait on the reads that check whether a creation has finished, and reports a failure. What was created may then be missing from the state,
+      and every later deployment would be refused with "already exists", so it is put in the state before going on.
+      It happened to 1 of more than 1,000 policy definitions when deploying to a new tenant (2026-12-27). It can happen to any kind of resource.
+    - A newly created Databricks refuses a call (chapter 7 of [DES-006](DES-006-vending.en.md)).
   - Only purchases of reservations are never repeated automatically. A person checks whether the purchase went through before trying again.
+- Failures outside the apply (downloads, the runner, the live specs and so on) are handled by `retry.yaml`. It waits 2 minutes and runs only
+  the failed jobs and the jobs after them again (up to twice). It does nothing when there is a later run, so that old content does not undo
+  newer changes (vendings are always applied from the latest content, so they are run again). It does not read the repository, and its only
+  permission is `actions: write`.
 - Only `main` is applied. Running manually from another branch produces a plan.
 - On pull requests from forks and Dependabot, jobs that connect to Azure are not run.
 - In the connectivity stack, before apply, the sides that use costly parts detach from them (`uv run alzkit detach`;

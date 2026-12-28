@@ -3,7 +3,7 @@ id: DES-001
 title: Architecture (overall design)
 status: approved
 updated: 2026-12-23
-source_hash: "d7f17c35abab"
+source_hash: "ac6540188b0b"
 ---
 
 # Architecture (overall design)
@@ -80,7 +80,7 @@ The whole is divided into two parts ([ADR-0014](../adr/ADR-0014-control-plane-ou
 | `portal/` | The screens of the self-service portal (TypeScript, React) |
 | `samples/` | Sample app used for the end-to-end check. Not part of the platform |
 | `docs/` | Documents |
-| `.github/workflows/` | Static check CI (`ci.yaml`), platform pipeline (`landing-zone.yaml`), vending pipeline (`vending.yaml`), portal pipeline (`portal.yaml`), the shared part that handles one stack (`terraform.yaml`), weekly checks (`updates.yaml`), agent evaluations (`agents.yaml`), the sample app (`samples.yaml`) |
+| `.github/workflows/` | Static check CI (`ci.yaml`), platform pipeline (`landing-zone.yaml`), vending pipeline (`vending.yaml`), portal pipeline (`portal.yaml`), the shared part that handles one stack (`terraform.yaml`), weekly checks (`updates.yaml`), retries of failed jobs (`retry.yaml`), agent evaluations (`agents.yaml`), the sample app (`samples.yaml`) |
 | `.github/actions/` | Steps shared by the workflows (setting up tools, turning results into issues) |
 
 ### Rules for keeping it simple

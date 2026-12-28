@@ -162,6 +162,29 @@ def test_transport_errors_are_retried(repo: RepoPaths, error: str) -> None:
     assert any(re.search(pattern, error) for pattern in _transport(repo))
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "FirewallPolicyUpdateNotAllowedWhenUpdatingOrDeleting",
+        "FirewallPolicyRuleCollectionGroupUpdateNotAllowedWhenUpdatingOrDeleting",
+        # 消すとき（2026-12-28 に、払い出しを 3 つ同時に消して、1 つが失敗した）。親のポリシーが
+        # 変わる途中と、ルールのまとまり自身が変わる途中で、コードが違う。
+        "FirewallPolicyRuleCollectionGroupDeleteNotAllowed",
+        "FirewallPolicyRuleCollectionGroupDeleteNotAllowedWhenUpdatingOrDeleting",
+        "AnotherOperationInProgress",
+    ],
+)
+def test_firewall_changes_wait_for_each_other(repo: RepoPaths, code: str) -> None:
+    """ファイアウォールのポリシーは、同時に 1 つしか変えられない。変えるときも消すときも待つ。"""
+    error = ERROR.format(method="DELETE").replace("ResourceGroupNotFound", code)
+
+    text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
+    found = re.search(r"^\s*policy_busy\s*=\s*\[(.*)\]$", text, re.MULTILINE)
+    assert found is not None
+
+    assert any(re.search(pattern, error) for pattern in re.findall(r'"([^"]+)"', found.group(1)))
+
+
 @pytest.mark.parametrize("method", ["GET", "PUT", "POST", "PATCH", "DELETE", "HEAD"])
 def test_responses_are_not_mistaken_for_transport_errors(repo: RepoPaths, method: str) -> None:
     """応答が返ったエラー（ない、権限がない、など）まで待つと、plan が時間切れまで待ってしまう。"""
@@ -573,3 +596,28 @@ def test_links_to_shared_network_resources_wait_for_other_changes(repo: RepoPath
     assert failing == set()
     # 探し方が合っていることの確認。
     assert waiting >= {"dns_link", "custom_dns_link", "forwarding_link", "member"}
+
+
+# ハブの VNet と、そこに付くもの。1 つを変えている途中は、ほかの変更と削除が断られることがある。
+ON_THE_HUB = re.compile(
+    r"Microsoft\.Network/(virtualNetworks|networkSecurityGroups|routeTables|publicIPAddresses"
+    r"|azureFirewalls|virtualNetworkGateways|bastionHosts|dnsResolvers/[a-z]+Endpoints"
+    r"|[A-Za-z]+/virtualNetworkLinks)[/@]"
+)
+
+
+def test_everything_on_the_hub_waits_for_other_changes(repo: RepoPaths) -> None:
+    waiting: set[str] = set()
+    failing: set[str] = set()
+    for path in sorted((repo.root / "stacks" / "connectivity").glob("*.tf")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            if found := re.match(r'^resource "azapi_resource" "([a-z0-9_]+)"', line):
+                block = _statement(lines, index)
+                if ON_THE_HUB.search(block):
+                    waits = "local.retry_vnet_busy" in block
+                    (waiting if waits else failing).add(found.group(1))
+
+    assert failing == set()
+    # 探し方が合っていることの確認。
+    assert waiting >= {"hub", "hub_subnet", "hub_nsg", "gateway_routes", "public_ip", "firewall"}

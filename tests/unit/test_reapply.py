@@ -64,6 +64,64 @@ def test_any_other_failure_is_returned_at_once(
     assert capfd.readouterr().err == "Error: quota\n"
 
 
+@pytest.mark.req("FR-CICD-14")
+def test_any_failure_is_tried_twice_more_when_asked(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """適用のジョブでは、どの失敗でも、間隔をあけて 2 回までやり直す。"""
+    first = _script(tmp_path, "apply", refusals=0, code=1, error="Error: busy")
+    then = _script(tmp_path, "replan", refusals=0, code=1, error="Error: still busy")
+    waited: list[float] = []
+
+    code = reapply.run(
+        [str(tmp_path / "apply")],
+        again=[str(tmp_path / "replan")],
+        always=True,
+        sleep=waited.append,
+    )
+
+    assert code == 1
+    assert first.read_text().count("called") == 1
+    assert then.read_text().count("called") == 2
+    assert waited == list(reapply.WAITS)
+    out, err = capfd.readouterr()
+    assert "Error: busy" in out
+    assert out.count("::warning::") == 2
+    # ジョブの失敗の理由にするのは、最後の回のものだけ。
+    assert err == "Error: still busy\n"
+
+
+@pytest.mark.req("FR-CICD-14")
+def test_a_retry_that_passes_ends_the_job_without_a_failure(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _script(tmp_path, "apply", refusals=0, code=1, error="Error: busy")
+    then = _script(tmp_path, "replan", refusals=0)
+
+    code = reapply.run(
+        [str(tmp_path / "apply")],
+        again=[str(tmp_path / "replan")],
+        always=True,
+        sleep=lambda _: None,
+    )
+
+    assert code == 0
+    assert then.read_text().count("called") == 1
+    assert capfd.readouterr().err == ""
+
+
+@pytest.mark.req("FR-CICD-14")
+def test_a_late_failure_is_not_tried_again(tmp_path: Path) -> None:
+    """長く動いた後の失敗は、やり直さない。ジョブの時間の上限で、適用の途中に打ち切られるため。"""
+    calls = _script(tmp_path, "apply", refusals=0, code=1, error="Error: busy")
+    times = iter([0.0, reapply.LATEST])
+
+    code = reapply.run([str(tmp_path / "apply")], always=True, clock=lambda: next(times))
+
+    assert code == 1
+    assert calls.read_text().count("called") == 1
+
+
 @pytest.mark.req("FR-VND-16")
 def test_trying_again_stops_after_an_hour(
     tmp_path: Path, capfd: pytest.CaptureFixture[str]

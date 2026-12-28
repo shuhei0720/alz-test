@@ -40,7 +40,7 @@ ci vending-mode                     払い出しのパイプラインが、今�
 ci landing-zones                    扱う払い出しの名前
 ci new-subscription <払い出し>      新しいサブスクリプションを先に作るか。作った後、使えるまで待つ
 ci annotate-terraform               Terraform の出力のエラーを、GitHub Actions の注釈にする
-ci reapply -- <コマンド>            Terraform の失敗のうち、待てば通るものだけを、やり直す
+ci reapply -- <コマンド>            失敗した Terraform を、続きからやり直す
 ci portal-url                       ポータルの URL
 ci agents-changed --changed-from <コミット>  エージェントを評価するか
 ci release build <ファイル>         ポータルの配布物を作る
@@ -74,7 +74,7 @@ def _ci(paths: RepoPaths, args: argparse.Namespace) -> int:
     if args.ci_command == "reapply":
         from alzkit import reapply
 
-        return reapply.run(args.run, again=shlex.split(args.again))
+        return reapply.run(args.run, again=shlex.split(args.again), always=args.always)
 
     platform = config.load(paths.config)
 
@@ -900,7 +900,10 @@ def _parser() -> argparse.ArgumentParser:
     ci_annotate.add_argument("--title", required=True, help="注釈の見出し")
     ci_reapply = ci_commands.add_parser(
         "reapply",
-        help="Terraform のコマンドを動かし、待てば通る失敗（反映待ち）のときだけ、やり直す",
+        help="Terraform のコマンドを動かし、待てば通る失敗（反映待ち）のときは、やり直す",
+    )
+    ci_reapply.add_argument(
+        "--always", action="store_true", help="ほかの失敗でも、2 回までやり直す"
     )
     ci_reapply.add_argument("--again", default="", help="やり直しで、代わりに動かすコマンド")
     ci_reapply.add_argument("run", nargs="+", help="動かすコマンド（-- の後に書く）")
