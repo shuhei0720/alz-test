@@ -3,7 +3,7 @@ id: OPS-001
 title: Initial setup procedure
 status: approved
 updated: 2026-12-24
-source_hash: "d99b93163ac1"
+source_hash: "a68f5f66dc91"
 ---
 
 # Initial setup procedure
@@ -76,6 +76,10 @@ Choose the role of each subscription, the regions, the contacts, the budgets and
 Regions come from the pairs where deployment and removal have been verified (currently Japan East, with Japan West as the optional second region).
 The contacts start with the address of the person who signed in. With a personal Microsoft account, the field starts empty
 (the user name in the tenant is not an address that mail reaches). Write an address that mail reaches. The address is committed to the repository.
+"Billing scope for new subscriptions" is already chosen if there is only one you can use. If there are two or more, you cannot
+continue until you choose one. The same applies to "Domain of accounts created from the portal".
+If you do not need them, choose "Do not use this". Without a billing scope, portal requests cannot create new subscriptions
+and can only use ones prepared in advance. [OPS-004](OPS-004-vending.en.md) describes how to start using one later.
 Everything else can be changed later on the Admin page of the portal.
 
 Press "Check and continue". If there is a mistake, it is shown at the field.

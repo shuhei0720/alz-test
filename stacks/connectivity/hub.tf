@@ -447,7 +447,7 @@ resource "azapi_resource" "resolver" {
     }
   }
 
-  retry = { error_message_regex = concat(module.config.retry.transport, ["AnotherOperationInProgress"]) }
+  retry = { error_message_regex = concat(module.config.retry.transport, module.config.retry.children, ["AnotherOperationInProgress"]) }
 
   depends_on = [azapi_resource.hub_subnet]
 }

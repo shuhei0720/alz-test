@@ -498,3 +498,78 @@ def test_placing_does_not_wait_for_other_conflicts(repo: RepoPaths) -> None:
     error = PLACEMENT.format(message="The subscription is in a state that does not allow a move.")
 
     assert not any(re.search(pattern, error) for pattern in _placement_retry(repo))
+
+
+# 子を消した直後に親を消すと、Azure が返した応答（2026-12-28、DNS Private Resolver で採った。
+# 入口［inboundEndpoints］の削除が終わってから 2 秒後。その 1 分後には、入口はなかった）。
+CHILDREN_REMAIN = """DELETE https://management.azure.com/subscriptions/0000/resourceGroups/rg-x/providers/Microsoft.Network/dnsResolvers/dnspr-x
+--------------------------------------------------------------------------------
+RESPONSE 409: 409 Conflict
+ERROR CODE: CannotDeleteResource
+--------------------------------------------------------------------------------
+{
+  "error": {
+    "code": "CannotDeleteResource",
+    "message": "Cannot delete resource while nested resources exist. (…)"
+  }
+}
+--------------------------------------------------------------------------------
+"""
+
+
+def test_children_deleted_a_moment_ago_are_waited_for(repo: RepoPaths) -> None:
+    text = (repo.root / "modules" / "config" / "outputs.tf").read_text(encoding="utf-8")
+    found = re.search(r'^\s*children\s*=\s*\["([^"]+)"\]$', text, re.MULTILINE)
+
+    assert found is not None
+    assert re.search(found.group(1), CHILDREN_REMAIN)
+
+
+def test_parents_wait_for_their_children_to_disappear(repo: RepoPaths) -> None:
+    """location のある子（ARM が一覧に持つ種類）の親は、「子が残っている」を待ってやり直す。"""
+    waits = re.compile(r"\bretry[._]children\b")
+    guarded: set[str] = set()
+    unguarded: set[str] = set()
+    for directory in (*(repo.root / "stacks").iterdir(), *(repo.root / "modules").iterdir()):
+        blocks: dict[str, str] = {}
+        for path in sorted(directory.glob("*.tf")):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(lines):
+                if found := re.match(r'^resource "azapi_resource" "([a-z0-9_]+)"', line):
+                    blocks[found.group(1)] = _statement(lines, index)
+        for child in blocks.values():
+            parent = re.search(r"^  parent_id\s+=.*\bazapi_resource\.([a-z0-9_]+)", child, re.M)
+            if parent is None or not re.search(r"^  location\s+=", child, re.MULTILINE):
+                continue
+            block = blocks[parent.group(1)]
+            if "Microsoft.Resources/resourceGroups@" in block:
+                continue
+            name = f"{directory.name}: {parent.group(1)}"
+            (guarded if waits.search(block) else unguarded).add(name)
+
+    assert unguarded == set()
+    # 探し方が合っていることの確認（2026-12-28 の時点で 6）。
+    assert len(guarded) >= 6
+
+
+# 払い出しどうしで共有しているもの（DNS のゾーン、転送ルールセット、ネットワークグループ）に、
+# VNet をつなぐ種類。
+SHARED_LINKS = ("/virtualNetworkLinks@", "/staticMembers@")
+
+
+def test_links_to_shared_network_resources_wait_for_other_changes(repo: RepoPaths) -> None:
+    """払い出しは同時に進む。共有のものに VNet をつなぐ操作は、ほかの変更を待ってやり直す。"""
+    waiting: set[str] = set()
+    failing: set[str] = set()
+    for path in sorted((repo.root / "stacks" / "landing-zones").glob("*.tf")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            if found := re.match(r'^resource "azapi_resource" "([a-z0-9_]+)"', line):
+                block = _statement(lines, index)
+                if any(kind in block for kind in SHARED_LINKS):
+                    waits = "local.retry_network_busy" in block
+                    (waiting if waits else failing).add(found.group(1))
+
+    assert failing == set()
+    # 探し方が合っていることの確認。
+    assert waiting >= {"dns_link", "custom_dns_link", "forwarding_link", "member"}

@@ -62,6 +62,18 @@ def _sign_in(page: Page) -> None:
         page.get_by_role("link", name="Microsoft の画面を開く").click()
 
 
+BILLING = "新しいサブスクリプションの請求先"
+DOMAIN = "ポータルから作るアカウントのドメイン"
+
+
+def _choose_settings(page: Page) -> None:
+    """選ぶまで進めないものを、選ぶ。ドメインは、選んでいなければ「使わない」にする。"""
+    _choose_subscriptions(page)
+    domain = page.get_by_label(DOMAIN)
+    if domain.input_value() == "unset":
+        domain.select_option(value="")
+
+
 def _choose_subscriptions(page: Page) -> None:
     ids = {name: key for key, name in SUBSCRIPTIONS.items()}
     subscriptions = page.get_by_role("group", name="サブスクリプション")
@@ -91,7 +103,7 @@ def test_setup_from_the_introduction_to_the_portal(page: Page, site: str) -> Non
     page.get_by_role("button", name="確かめて、次へ").click(timeout=30_000)
     expect(page.get_by_text("直すところがあります")).to_be_visible(timeout=30_000)
 
-    _choose_subscriptions(page)
+    _choose_settings(page)
 
     # リージョンは、実物で確かめた組だけ（見本の Azure には、ほかのリージョンもある）。
     values = "(select) => [...select.options].map((option) => option.value).filter(Boolean)"
@@ -167,9 +179,9 @@ def test_work_continues_while_the_page_is_closed(page: Page, site: str) -> None:
     world = _open(page, site)
     _connect_repository(page)
     _sign_in(page)
-    _choose_subscriptions(page)
+    _choose_settings(page)
     page.reload()
-    _choose_subscriptions(page)
+    _choose_settings(page)
     _run(page)
     expect(page.get_by_text("常設部分を作る")).to_be_visible(timeout=30_000)
     page.goto("about:blank")
@@ -240,7 +252,7 @@ def test_person_merges_the_settings_when_main_is_protected(page: Page, site: str
     _open(page, site, "protected")
     _connect_repository(page)
     _sign_in(page)
-    _choose_subscriptions(page)
+    _choose_settings(page)
     _run(page)
     ask = page.get_by_text("プル リクエストを作ってください", exact=True)
     expect(ask).to_be_visible(timeout=60_000)
@@ -250,13 +262,36 @@ def test_person_merges_the_settings_when_main_is_protected(page: Page, site: str
     expect(page.get_by_text("ポータルができました")).to_be_visible(timeout=60_000)
 
 
+@pytest.mark.req("FR-SET-02")
+def test_billing_scope_and_domain_are_not_left_unchosen(page: Page, site: str) -> None:
+    """「使わない」が既定だと、気づかずに進んで、後で新しいサブスクリプションを作れない。"""
+    _open(page, site)
+    _connect_repository(page)
+    _sign_in(page)
+    _choose_subscriptions(page)
+    # 1 つしかない請求先は、はじめから選んである。
+    expect(page.get_by_label(BILLING)).to_have_value(SECTION)
+    domain = page.get_by_label(DOMAIN)
+    expect(domain.locator("option:checked")).to_have_text("選んでください")
+    page.get_by_role("button", name="確かめて、次へ").click()
+    expect(page.get_by_text("直すところがあります")).to_be_visible(timeout=30_000)
+    field = page.locator(".form__field").filter(has=domain)
+    expect(field.locator(".form__error")).to_have_text("選んでください")
+    expect(page.get_by_role("button", name="実行する")).to_have_count(0)
+    # 「使わない」も、選んだことになる。選んだ後は、選んでいない状態に戻せない。
+    domain.select_option(value="")
+    expect(domain.get_by_role("option", name="選んでください")).to_have_count(0)
+    page.get_by_role("button", name="確かめて、次へ").click()
+    expect(page.get_by_role("button", name="実行する")).to_be_visible(timeout=30_000)
+
+
 @pytest.mark.req("FR-SET-04")
 def test_settings_are_chosen_again_after_a_failure(page: Page, site: str) -> None:
     """やり直しても通らない答えは、前の答えを残したまま、選び直せる。"""
     _open(page, site, "refused")
     _connect_repository(page)
     _sign_in(page)
-    _choose_subscriptions(page)
+    _choose_settings(page)
     billing = page.get_by_label("新しいサブスクリプションの請求先")
     billing.select_option(value=SECTION)
     _run(page)

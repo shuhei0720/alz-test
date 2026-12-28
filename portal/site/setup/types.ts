@@ -50,8 +50,9 @@ export type Answers = {
   regions: { name: string; address_space: string }[];
   contacts: string[];
   budgets: Record<Role, number>;
-  user_domain: string;
-  billing_scope: string;
+  /** 空は「使わない」。`null` は、まだ選んでいない。 */
+  user_domain: string | null;
+  billing_scope: string | null;
 };
 
 export type Options = {

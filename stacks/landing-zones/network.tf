@@ -409,6 +409,8 @@ resource "azapi_resource" "member" {
     }
   }
 
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy) }
+
   # VNet の中を作り終えてから入れる。サブネットの作成と同時に入れると、AVNM が VNet を変更できず、
   # 所属が失敗の状態になる（実環境で確認）。
   depends_on = [azapi_resource.subnet, azapi_update_resource.subnet_route_table, azapi_resource.dns_link, azapi_update_resource.network, azapi_resource.forwarding_link]
@@ -430,6 +432,8 @@ resource "azapi_resource" "dns_link" {
       virtualNetwork      = { id = azapi_resource.network[each.value.region].id }
     }
   }
+
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy) }
 }
 
 # AI ワークロード用の VNet を、そのリージョンの DNS Private Resolver の転送ルールセットにリンクする。
@@ -448,6 +452,10 @@ resource "azapi_resource" "forwarding_link" {
       virtualNetwork = { id = azapi_resource.network[each.key].id }
     }
   }
+
+  # ルールセットは、払い出しの全部で 1 つ。ほかの払い出しや接続のスタックが、同時に変えていることがある。
+  # VNet も、サブネットの経路表などを変えている途中のことがある。待ってやり直す。
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy) }
 
   depends_on = [azapi_resource.subnet]
 }

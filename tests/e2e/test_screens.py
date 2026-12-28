@@ -1346,6 +1346,35 @@ def test_requests_are_offered_only_where_the_person_has_a_role(page: Page) -> No
     expect(page.get_by_label("対象の払い出し").get_by_role("option")).to_have_count(1)
 
 
+@pytest.mark.req("FR-PRT-06", "FR-PRT-11")
+def test_settings_changed_before_the_deployment_are_not_called_applied(
+    page: Page, sign_in: Any, platform_state: Any
+) -> None:
+    """基盤がない間の設定の申請は、Azure を変えない。「適用が終わった」と言わない。"""
+    platform_state("none")
+    sign_in("tanaka")
+    page.goto("/admin")
+    page.get_by_role("link", name="基盤の設定を変える").click()
+    page.get_by_role("group", name="月ごとの予算").get_by_label("管理用").fill("4000")
+    page.get_by_label("申請の理由").fill("ログの量が増えたので、予算を見直す。")
+    page.get_by_role("button", name="申請を出す").click()
+
+    main = page.get_by_role("main")
+    expect(main.get_by_text("検査に通りました。")).to_be_visible(timeout=15_000)
+    page.get_by_role("button", name="承認する").click()
+    page.get_by_role("dialog", name="この申請を承認しますか").get_by_role(
+        "button", name="承認する"
+    ).click()
+    expect(main.get_by_text("設定を変えています")).to_be_visible()
+    expect(main.get_by_text("Azure には何も作りません。")).to_be_visible()
+    expect(main.get_by_text("設定を変えました（基盤はデプロイされていません）")).to_be_visible(
+        timeout=15_000
+    )
+    expect(main.get_by_text("適用が終わりました")).to_have_count(0)
+    main.locator(".callout").get_by_role("link", name="管理").click()
+    expect(page.get_by_role("button", name="基盤をデプロイする")).to_be_visible()
+
+
 @pytest.mark.req("FR-PRT-11")
 def test_requests_close_while_there_is_no_platform(page: Page, platform_state: Any) -> None:
     platform_state("none")
@@ -2123,6 +2152,8 @@ def test_shared_databricks_is_requested_with_its_first_setup_and_a_team_starts_t
     expect(steps.nth(0).get_by_role("link")).to_have_attribute(
         "href", "https://adb-1234567890123456.7.azuredatabricks.net"
     )
+    # ワークスペースの権限がない管理者には、断りの画面が出る。止まらずに、次へ進めること。
+    expect(steps.nth(0)).to_contain_text("Unable to view page")
     expect(steps.nth(1).get_by_role("link")).to_have_attribute(
         "href", "https://accounts.azuredatabricks.net"
     )

@@ -929,6 +929,10 @@ def setup(film: Film) -> None:
         (say("セキュリティ", "Security"), "contoso-security"),
     ):
         film.choose(roles.get_by_label(role, exact=True), ids[name])
+    domain = say(
+        "ポータルから作るアカウントのドメイン", "Domain of accounts created from the portal"
+    )
+    film.choose(page.get_by_label(domain), "contoso.onmicrosoft.com")
     film.snap(600)
     check = page.get_by_role("button", name=say("確かめて、次へ", "Check and continue"))
     film.click(check)

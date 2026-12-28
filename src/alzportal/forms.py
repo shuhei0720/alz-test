@@ -610,9 +610,12 @@ class Forms:
                 # 請求先を決めていない基盤では、サブスクリプションを新しく作れない。
                 properties["subscription_id"]["description"] = t(
                     "使うサブスクリプションの ID。この基盤では、サブスクリプションを"
-                    "新しく作れないので、先に用意したものを書く。",
+                    "新しく作れないので、先に用意したものを書く（請求先が決まっていないため。"
+                    "基盤管理者が、手順書 OPS-004 のとおりに請求先を決めると、作れるようになる）。",
                     "ID of the subscription to use. This platform cannot create new "
-                    "subscriptions, so write one prepared in advance.",
+                    "subscriptions, so write one prepared in advance (no billing scope is "
+                    "chosen; new ones can be created once a platform administrator chooses "
+                    "one as described in the runbook OPS-004).",
                 )
                 required.append("subscription_id")
         return {
