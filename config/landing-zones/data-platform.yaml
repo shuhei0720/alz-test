@@ -1,0 +1,21 @@
+display_name: データ
+owner: shuhei@testcojp596.onmicrosoft.com
+management_group: corp
+subscription_id: 42ce0e46-37de-4e9b-b011-b6502f124441
+budget: 10000
+access:
+- team: platform-team
+  role: reader
+services:
+  data:
+    shared: true
+    capacity: F2
+    hours:
+      start: 9
+      stop: 18
+  databricks:
+    shared: true
+    sql_size: 2X-Small
+    hosts:
+    - pypi.org
+    - files.pythonhosted.org
