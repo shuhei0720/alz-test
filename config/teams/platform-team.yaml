@@ -1,9 +1,0 @@
-display_name: 基盤のチーム
-admins:
-- 15adce28-39c8-454e-8519-92fd89e679d5
-ai:
-  monthly_limit_usd: 10
-  callers:
-  - 6ca7cdb3-5ae1-41d0-b6d4-376eca13625c
-data: true
-databricks: true
