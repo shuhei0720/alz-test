@@ -327,8 +327,10 @@ jobs:
     environment: ${{ inputs.identity }}
     concurrency:
       # 同じスタック（払い出しのスタックは、同じ払い出し）の変更は、同時に 1 つだけ。途中で止めない。
+      # 待つものも、取り消さない（GitHub の既定では、待てるのは 1 つだけで、次が来ると取り消される）。
       group: state-${{ inputs.stack }}${{ inputs.instance != '' && format('-{0}', inputs.instance) || '' }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read # リポジトリを読む
       id-token: write # Azure へ OIDC でサインインする

@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-24
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "dac1137f617b"
+source_hash: "890ebf73bd3e"
 ---
 
 # Pipelines and identities
@@ -393,7 +393,7 @@ Two applies must not change the same state at the same time. GitHub Actions' `co
 |:--|:--|:--|
 | `landing-zone.yaml` | `landing-zone-<PR number or branch>` | No. Merges to `main`, the daily run, deploy, and destroy run in turn |
 | `vending.yaml` | `vending-<PR number or commit>` | No. Requests do not wait for each other |
-| The apply in `terraform.yaml` | `state-<stack>[-<landing zone>]` | No. Applies to the same state run one at a time |
+| The apply in `terraform.yaml` | `state-<stack>[-<landing zone>]` | No. Applies to the same state run one at a time. Waiting ones are not cancelled either (`queue: max`) |
 | `portal.yaml` | `portal-<PR number or branch>` | Only for PRs |
 | `ci.yaml` | `ci-<PR number or branch>` | Yes (does not touch the state) |
 | `updates.yaml` | `updates` | Yes (only reads) |

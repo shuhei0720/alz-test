@@ -391,7 +391,7 @@ GitHub の環境（`plan` のほか）に承認者（Required reviewers）を設
 |:--|:--|:--|
 | `landing-zone.yaml` | `landing-zone-<PR の番号かブランチ>` | 止めない。`main` のマージ、毎日、デプロイ、削除は順番に動く |
 | `vending.yaml` | `vending-<PR の番号かコミット>` | 止めない。申請どうしは待たない |
-| `terraform.yaml` の apply | `state-<スタック>[-<払い出し>]` | 止めない。同じ state の apply は 1 つずつ |
+| `terraform.yaml` の apply | `state-<スタック>[-<払い出し>]` | 止めない。同じ state の apply は 1 つずつ。待っているものも取り消さない（`queue: max`） |
 | `portal.yaml` | `portal-<PR の番号かブランチ>` | PR だけ止める |
 | `ci.yaml` | `ci-<PR の番号かブランチ>` | 止める（state に触れない） |
 | `updates.yaml` | `updates` | 止める（読むだけ） |

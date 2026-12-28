@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -1086,23 +1087,54 @@ def test_a_finished_request_without_a_decision_does_not_block_the_next_one(
     assert _grow(requests) != number
 
 
+def test_approval_right_after_another_merge_waits_for_github(
+    requests: Requests, hub: demo.DemoGitHub, later: Any
+) -> None:
+    """続けて承認すると、GitHub は、前のマージの直後だけ断る。出し直してもらわずに、待って通す。"""
+    number = _grow(requests)
+    later(5)
+    inner = hub._repo
+    refusals = [405, 405]
+    waits: list[float] = []
+    requests._pause = waits.append
+
+    def busy(request: httpx.Request, path: str) -> httpx.Response:
+        if path.endswith("/merge") and refusals:
+            return httpx.Response(refusals.pop(), json={"message": "Base branch was modified."})
+        return inner(request, path)
+
+    hub._repo = busy  # type: ignore[method-assign]
+
+    assert requests.approve(TANAKA, number).state == APPLYING
+    assert len(waits) == 2
+    assert hub.definitions()["sales-portal"]["networks"] == GROWN["networks"]
+
+
+@pytest.mark.parametrize("mergeable", [False, None])
 def test_approval_that_cannot_merge_changes_nothing(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable, later: Any
+    requests: Requests, hub: demo.DemoGitHub, later: Any, mergeable: bool | None
 ) -> None:
     number = _grow(requests)
     later(5)
     inner = hub._repo
+    waits: list[float] = []
+    requests._pause = waits.append
 
     def conflict(request: httpx.Request, path: str) -> httpx.Response:
         if path.endswith("/merge"):
             return httpx.Response(405, json={"message": "Pull Request is not mergeable"})
-        return inner(request, path)
+        response = inner(request, path)
+        if re.fullmatch(r"/pulls/\d+", path):
+            return httpx.Response(200, json={**response.json(), "mergeable": mergeable})
+        return response
 
     hub._repo = conflict  # type: ignore[method-assign]
 
     with pytest.raises(Refused, match="マージできませんでした"):
         requests.approve(TANAKA, number)
 
+    # 中身が重なっているなら、待たずに言う。
+    assert bool(waits) == (mergeable is None)
     found = requests.get(TANAKA, number)
     assert found is not None
     assert (found.state, found.decided_by) == (WAITING, "")

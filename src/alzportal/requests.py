@@ -83,6 +83,8 @@ ANSWERED = "answered"
 APPROVED = "approved"
 _ID = re.compile(r"\d{6}-[0-9a-f]{4}")
 _PASSED = ("success", "skipped", "neutral")
+MERGE_WAITS = (2, 3, 5, 5)
+"""マージを断られたときに、やり直すまで待つ秒数。"""
 CREATING_FOR = 60
 """アカウントを作っている間（秒）。この間は、もう一度は作らない。"""
 
@@ -244,6 +246,7 @@ class Requests:
         targets: Targets | None = None,
         remember: float = 10,
         clock: Callable[[], float] = time.time,
+        pause: Callable[[float], None] = time.sleep,
     ) -> None:
         self._github = github
         self._records = records
@@ -270,6 +273,7 @@ class Requests:
         self._targets = targets
         """申請に書いた相手と対象の、Azure と Entra ID でのいまの様子（targets.py）。"""
         self._clock = clock
+        self._pause = pause
         # 進み具合は、GitHub に聞いて決める。何人が見ていても、同じ申請を聞くのは 10 秒に 1 回。
         self._remembered = TtlCache(remember)
         # 終わった検査の、落ちた理由（変わらないので、長く覚える）。
@@ -1682,16 +1686,7 @@ class Requests:
         # 先に、だれが承認したかを記録する。記録を残せないなら、マージしない。
         self._decide(who, number, APPROVED)
         try:
-            self._github.request(
-                "PUT",
-                f"/pulls/{row['Pull']}/merge",
-                json={
-                    "merge_method": "squash",
-                    "sha": pull["head"]["sha"],
-                    "commit_title": f"{pull['title']} (#{row['Pull']})",
-                    "commit_message": _commit_message(number),
-                },
-            )
+            self._merge(row["Pull"], pull, _commit_message(number))
         except GitHubError as error:
             refused = error.status in (405, 409, 422)
             # 応答を受け取れなかっただけで、マージは済んでいることがある。そのときは、承認を残す。
@@ -1926,6 +1921,32 @@ class Requests:
                 )
             )
         return row
+
+    def _merge(self, number: Any, pull: Mapping[str, Any], message: str) -> None:
+        """PR をマージする。
+
+        続けて承認すると、GitHub は、前の PR をマージした直後の少しの間だけ、次の PR を断る
+        （405。マージできるかを、計算し直している）。中身が重なっていなければ、待って通す。
+        """
+        for wait in (*MERGE_WAITS, None):
+            try:
+                self._github.request(
+                    "PUT",
+                    f"/pulls/{number}/merge",
+                    json={
+                        "merge_method": "squash",
+                        "sha": pull["head"]["sha"],
+                        "commit_title": f"{pull['title']} (#{number})",
+                        "commit_message": message,
+                    },
+                )
+                return
+            except GitHubError as error:
+                if error.status != 405 or wait is None:
+                    raise
+                if self._github.request("GET", f"/pulls/{number}").get("mergeable") is False:
+                    raise
+            self._pause(wait)
 
     def _merged(self, pull: Any) -> bool:
         """PR が、もうマージされているか。読めなければ、されていないとみなす
