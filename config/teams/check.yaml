@@ -1,0 +1,14 @@
+# チームの定義。書き方: docs/design/DES-008-teams.md
+# 最後の通しで、AI・データ・Databricks を、チームで使い始められるか確かめるためのもの（消してよい）。
+display_name: 確認用のチーム
+admins:
+- de9e2c7d-d2d2-43eb-95da-10de80732864
+applications:
+- name: web
+  display_name: 確認用のアプリ
+ai:
+  monthly_limit_usd: 1
+  callers:
+  - web
+data: true
+databricks: true
