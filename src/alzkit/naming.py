@@ -443,6 +443,19 @@ AI_NETWORK: Mapping[str, Any] = {
                 "control-{region}.identity.azure.net",
             ],
         },
+        {
+            "name": "ai-code",
+            "description": (
+                "AI ワークロード: ソースコードからエージェントを作るときに、土台のコンテナーを取る"
+            ),
+            "type": "application",
+            "protocols": ["Https"],
+            "fqdns": [
+                "mcr.microsoft.com",
+                "*.data.mcr.microsoft.com",
+                "*.login.microsoft.com",
+            ],
+        },
     ),
 }
 

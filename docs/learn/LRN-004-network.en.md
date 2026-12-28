@@ -5,7 +5,7 @@ status: approved
 updated: 2026-12-27
 summary: AVNM and IPAM, hub and spoke, DNS, production parts, VNet growth, and detaching before removing parts
 minutes: 40
-source_hash: "8b8ec70ceeda"
+source_hash: "39acfb863b7e"
 ---
 
 # Network
@@ -378,7 +378,7 @@ This was decided in [ADR-0045](../adr/ADR-0045-ai-workload-network.en.md). It ca
 - Before the user's subnets, the platform creates `snet-agents` (/24), `snet-mcp` (/26; both delegated to `Microsoft.App/environments`), `snet-pe` (/26), and `snet-gateway` (/27; the way out of the AI gateway) (`ai_network` in `modules/config`).
 - The DNS servers stay at the Azure default even with a firewall. When the DNS servers are addresses inside `10.0.0.0/8`, agents may fail to resolve names (a limitation in the Microsoft documentation).
 - Instead, the VNet is linked directly to the zones, and also to the forwarding ruleset if there is a DNS Private Resolver (`azapi_resource.forwarding_link`).
-- With a firewall, the platform adds rules for agents to sign in to Entra ID (`ai-entra-id`, `ai-identity`) to the rules of that vending. As with other `corp` VNets, traffic leaves through the firewall.
+- With a firewall, the platform adds rules for agents to sign in to Entra ID (`ai-entra-id`, `ai-identity`), and a rule to get the base container when an agent is built from source code (`ai-code`), to the rules of that vending. As with other `corp` VNets, traffic leaves through the firewall.
 
 ## 7. Production parts
 
@@ -451,7 +451,7 @@ Only allow rules are written. Traffic that is not written is denied by the firew
 | `rcg-<root_id>-common` (common rules) | 200 | `firewall_rules` in `config/settings.yaml` | Platform administrators (request "Common firewall rules") | `connectivity` |
 | `rcg-lz-<vending>` (rules of a vending) | 20000 | `firewall_rules` in the landing zone definition | A user's request (firewall opening request), approved by a platform administrator | `landing-zones` |
 
-The current common rules are only the four that every VM needs (`azure-monitor`, `windows-update`, `windows-activation`, `time`).
+The current common rules are only the seven that every VM needs. Four are for the agents that the platform's policies and Defender put in VMs (`azure-monitor`, `guest-configuration`, `attestation`, `defender-for-endpoint`). Three are for Windows updates, Windows activation and time synchronization (`windows-update`, `windows-activation`, `time`).
 
 ```yaml
 firewall_rules:

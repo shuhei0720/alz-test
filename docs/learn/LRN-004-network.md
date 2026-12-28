@@ -377,7 +377,7 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*` など）�
 - 基盤が、利用者のサブネットより先に、`snet-agents`（/24）、`snet-mcp`（/26。どちらも `Microsoft.App/environments` に委任）、`snet-pe`（/26）、`snet-gateway`（/27。AI の入口の出口）を作ります（`modules/config` の `ai_network`）。
 - DNS サーバーは、ファイアウォールがあっても Azure の既定のままにします。DNS サーバーを `10.0.0.0/8` の中のアドレスにすると、エージェントから名前を引けないことがあるからです（Microsoft の文書の制限）。
 - 代わりに、ゾーンに直接リンクし、DNS Private Resolver があれば転送ルールセットにもリンクします（`azapi_resource.forwarding_link`）。
-- ファイアウォールがあれば、エージェントが Entra ID にサインインするためのルール（`ai-entra-id`、`ai-identity`）を、基盤が払い出しのルールに足します。通信の出口は、ほかの `corp` と同じくファイアウォールです。
+- ファイアウォールがあれば、エージェントが Entra ID にサインインするためのルール（`ai-entra-id`、`ai-identity`）と、ソースコードから作るときに土台のコンテナーを取るためのルール（`ai-code`）を、基盤が払い出しのルールに足します。通信の出口は、ほかの `corp` と同じくファイアウォールです。
 
 ## 7. production の部品
 
@@ -450,7 +450,7 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*` など）�
 | `rcg-<root_id>-common`（共通ルール） | 200 | `config/settings.yaml` の `firewall_rules` | 基盤管理者（申請「ファイアウォールの共通ルール」） | `connectivity` |
 | `rcg-lz-<払い出し>`（払い出しのルール） | 20000 | 払い出しの定義の `firewall_rules` | 利用者の申請（ファイアウォールの穴あけ）を基盤管理者が承認 | `landing-zones` |
 
-いまの共通ルールは、どの VM でも要る 4 つ（`azure-monitor`、`windows-update`、`windows-activation`、`time`）だけです。
+いまの共通ルールは、どの VM でも要る 7 つだけです。4 つは、基盤のポリシーと Defender が VM に入れるエージェントのため（`azure-monitor`、`guest-configuration`、`attestation`、`defender-for-endpoint`）、3 つは、Windows の更新・ライセンス認証・時刻の同期のため（`windows-update`、`windows-activation`、`time`）です。
 
 ```yaml
 firewall_rules:

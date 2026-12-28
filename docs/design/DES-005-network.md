@@ -406,7 +406,15 @@ flowchart LR
   名前の重なりは、設定の検証（`alzkit validate`）が確かめる。ポータルの申請のフォームも同じ規則を使う。
 - ポリシーとルールのまとまりは、同時に 1 つしか変えられない（「親のポリシーが更新中」で断られる）。やり直す（12 章）。
 
-いまの共通ルール（`config/settings.yaml`）は、どの VM でも要る 4 つ（Azure Monitor、Windows Update、Windows のライセンス認証、時刻合わせ）だけ。
+いまの共通ルール（`config/settings.yaml`）は、どの VM でも要る 7 つだけ。
+
+| ルール | だれのため |
+|:--|:--|
+| `azure-monitor`、`guest-configuration`、`attestation`、`defender-for-endpoint` | 基盤のポリシーと Defender for Servers が VM に入れるエージェント。通さないと、入れたのに報告が届かない |
+| `windows-update`、`windows-activation`、`time` | Windows の更新、ライセンス認証、時刻合わせ |
+
+`guest-configuration` の内容の置き場（`oaasguestconfig…`）は、リージョンごとに名前が違う（Microsoft の文書「Machine Configuration のネットワークの要件」）。
+いまの名前は東日本と西日本の分で、ほかのリージョンを使うときは、そのリージョンの名前を足す。サービスタグ `Storage` は、すべての人のストレージに通じるので使わない。
 
 ### 8.3 ルーティング
 

@@ -3,7 +3,7 @@ id: GUIDE-001
 title: Using the portal
 status: approved
 updated: 2026-12-27
-source_hash: "8282c0c6b299"
+source_hash: "765326a13dc2"
 ---
 
 # Using the portal
@@ -501,6 +501,10 @@ If you check "Shared in the company", it becomes the one shared by the company. 
 - For apps: set the endpoint to `https://<AI gateway>/openai/v1` and use the OpenAI SDK as is.
   Instead of a key, pass a token obtained with a managed identity (or an app registration). The scope is `https://ai.azure.com/.default`.
   Apps not written in the request are refused with 403.
+- To call from an app on a VM: name the client ID of the managed identity you wrote in the request when you get the token
+  (the environment variable `AZURE_CLIENT_ID`, or `ManagedIdentityCredential(client_id="…")`). The platform's policy adds a
+  system-assigned identity to VMs, for attestation. Without the client ID, that one is used, and the call is refused
+  with 403.
 - To run agents as containers: build the image in GitHub Actions and import it into the registry of the AI services ("Store a container image" below).
 - When something goes wrong: open "Traces" of the agent in the Foundry portal to see what it did and why it failed. You see only what belongs to your team.
 
@@ -661,7 +665,8 @@ It can be chosen only for internal (corp) subscriptions.
   To have the platform create them, see "Create a dedicated one" in "Use AI" above.
 - The platform provides name resolution (DNS). The names of private endpoints are registered in the platform's Private DNS zones
   (the policies register them automatically). Do not change the DNS servers of the VNet (the platform sets them back. The same holds for other VNets).
-- In configurations with a firewall, the platform adds the destinations that agents use to sign in to the rules (`ai-entra-id` and `ai-identity` in the ledger).
+- In configurations with a firewall, the platform adds to the rules the destinations that agents use to sign in and those used to build
+  agents from source code (`ai-entra-id`, `ai-identity` and `ai-code` in the ledger).
   For other destinations, request an opening, as for other VNets.
 - An existing VNet cannot be changed into one for AI workloads later. Request it as a new VNet in another region.
 

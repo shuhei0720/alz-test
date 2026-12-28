@@ -50,6 +50,42 @@ firewall_rules:
   - AzureMonitor
   ports:
   - '443'
+- name: guest-configuration
+  description: ポリシーが VM に入れるゲスト構成のエージェントが、割り当ての取得と結果の報告をする（名前は東日本と西日本の分）
+  type: application
+  protocols:
+  - Https
+  fqdns:
+  - '*.guestconfiguration.azure.com'
+  - oaasguestconfigjpes1.blob.core.windows.net
+  - oaasguestconfigjpws1.blob.core.windows.net
+  - oaasguestconfigwcuss1.blob.core.windows.net
+- name: attestation
+  description: ポリシーが VM に入れる証明のエージェントが、起動の状態を報告する
+  type: network
+  protocols:
+  - TCP
+  addresses:
+  - AzureAttestation
+  ports:
+  - '443'
+- name: defender-for-endpoint
+  description: Defender for Servers が VM に入れる Defender for Endpoint の、導入・更新・報告
+  type: application
+  protocols:
+  - Https
+  - Http
+  fqdns:
+  - '*.endpoint.security.microsoft.com'
+  - '*.smartscreen.microsoft.com'
+  - '*.smartscreen-prod.microsoft.com'
+  - packages.microsoft.com
+  - go.microsoft.com
+  - definitionupdates.microsoft.com
+  - config.edge.skype.com
+  - ecs.office.com
+  - crl.microsoft.com
+  - www.microsoft.com
 - name: windows-update
   description: Windows Update と、Microsoft Update からの更新の取得
   type: application
