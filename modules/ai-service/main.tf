@@ -51,7 +51,10 @@ locals {
   retry_key = ["KeyVault($|[^P])", "Key Vault", "unwrapKey", "wrapKey"]
   # 同じ Foundry や API Management の中の変更は、1 つずつしか通らない。
   retry_foundry = ["RequestConflict", "AnotherOperationInProgress"]
-  retry_gateway = ["ServiceLocked", "PreconditionFailed", "AnotherOperationInProgress"]
+  # プロジェクトを消した直後に Foundry を消すと、少しの間「子が残っている」と断られる
+  # （modules/config の retry.children と同じ）。
+  retry_children = ["CannotDeleteResource"]
+  retry_gateway  = ["ServiceLocked", "PreconditionFailed", "AnotherOperationInProgress"]
   # 適用除外（stacks/landing-zones の exemptions.tf）を作った直後は、効いたり効かなかったりする（実環境で確認）。
   # 除外した 1 本に断られたときだけ、待ってやり直す。
   retry_exempted = ["Deny-Apim-Sku-Vnet"]

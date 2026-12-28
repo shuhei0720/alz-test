@@ -325,6 +325,33 @@ def test_a_group_that_someone_else_removed_is_fine_and_a_refusal_is_not() -> Non
         remove(403)
 
 
+def test_the_groups_wait_until_the_new_permission_reaches_everywhere() -> None:
+    """許可を足した直後は、断られたり通ったりする（2026-12-28、実環境で確認）。止まらずに待つ。"""
+    refusals = iter([True, True, False, True, False])
+    group = {"id": "1", "displayName": "alz-team-a", "externalId": "gone"}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if next(refusals):
+            text = "Request does not meet the requirements of the account's ingress network policy."
+            return httpx.Response(403, text=text)
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"Resources": [group]})
+
+    waits: list[float] = []
+    removed = databricks.remove_gone_groups(
+        Credential(),
+        ACCOUNT,
+        ["alz-team-a"],
+        lambda _: False,
+        transport=httpx.MockTransport(answer),
+        sleep=waits.append,
+    )
+
+    assert removed == ["alz-team-a"]
+    assert waits == [databricks.POLL] * 3
+
+
 def test_nothing_is_removed_before_the_pipeline_becomes_an_administrator() -> None:
     """会社で初めての設定の前に取り消しても、削除が失敗しない。"""
     transport = httpx.MockTransport(lambda _: httpx.Response(403, json={}))

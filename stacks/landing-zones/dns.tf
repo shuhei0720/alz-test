@@ -65,7 +65,7 @@ resource "azapi_resource" "custom_dns_zone" {
   tags = merge(local.tags, { landing_zone = var.name })
 
   # 作った直後のゾーンは、読み取りが「見つからない」になることがある。待ってやり直す。
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, ["ResourceNotFound"]) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, module.config.retry.children, ["ResourceNotFound"]) }
 }
 
 resource "azapi_resource" "custom_dns_link" {
@@ -83,6 +83,8 @@ resource "azapi_resource" "custom_dns_link" {
       virtualNetwork      = { id = each.value.network_id }
     }
   }
+
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_network_busy) }
 }
 
 resource "azapi_resource" "custom_dns_access" {

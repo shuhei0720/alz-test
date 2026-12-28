@@ -173,6 +173,7 @@ class Session:
             scopes = azure.billing_scopes(arm)
             scope = self._billing_scope(arm)
             installed = [] if self.own or not subscriptions else unseed.installed(arm)
+        domains = azure.domains(self.graph)
         if scope and scope not in {item["id"] for item in scopes}:
             scopes.append({"id": scope, "name": t("いまの請求先", "The current billing scope")})
         found = settings.current_answers(paths) | {"billing_scope": scope}
@@ -184,13 +185,16 @@ class Session:
                 "subscriptions": dict.fromkeys(settings.ROLES, ""),
                 "regions": [{"name": first, "address_space": "10.10.0.0/16"}],
                 "contacts": [person.contact] if "@" in person.contact else [],
-                "user_domain": "",
+                # 「使わない」のまま、気づかずに進ませない。請求先は 1 つなら入れておき、
+                # 2 つ以上なら選んでもらう。ドメインは公開のファイルに入るので、選んでもらう。
+                "user_domain": None if domains else "",
+                "billing_scope": _default_scope(scopes),
             }
         return {
             "subscriptions": subscriptions,
             "regions": regions,
             "billing_scopes": scopes,
-            "domains": azure.domains(self.graph),
+            "domains": domains,
             "installed": installed,
             "answers": asdict(self.answers) if self.answers else found,
         }
@@ -349,3 +353,10 @@ def serve(
             session.close()
         finally:
             channel.close()
+
+
+def _default_scope(scopes: list[dict[str, str]]) -> str | None:
+    """初めての画面に入れておく請求先。`None` は、選ぶまで進めない。"""
+    if len(scopes) > 1:
+        return None
+    return scopes[0]["id"] if scopes else ""

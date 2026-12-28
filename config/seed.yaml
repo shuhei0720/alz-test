@@ -1,0 +1,13 @@
+# `alzkit seed apply` が書く。手で編集しない。どれも秘密ではない。
+#
+# plan_client_id:   パイプラインが最初に Azure へサインインするときに使う ID
+# portal_client_id: ポータルのサインイン用のアプリ登録
+# portal_hostname:  ポータルのホスト名
+# region:           常設部分を置いたリージョン（種まきのときの主リージョン）と、その短縮名。
+#                   常設部分の名前に入っているので、主リージョンは、種まきの後は変えられない
+
+plan_client_id: "970306b2-b5a5-47c0-972c-705e51e997f3"
+portal_client_id: "8f645189-aab8-4337-8dc1-5af58158241f"
+portal_hostname: "ca-alz-portal.jollytree-f2cf0710.japaneast.azurecontainerapps.io"
+region: "japaneast"
+region_short_name: "jpe"

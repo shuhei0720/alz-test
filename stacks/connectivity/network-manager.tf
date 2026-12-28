@@ -38,7 +38,7 @@ resource "azapi_resource" "network_manager" {
   }
 
   # 消すとき、プールの削除が裏で終わるまでは「子が残っている」と断られる。待ってやり直す。
-  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, ["CannotDeleteResource"]) }
+  retry = { error_message_regex = concat(module.config.retry.transport, local.retry_not_ready, module.config.retry.children) }
 }
 
 # --- アドレスのプール -----------------------------------------------------------

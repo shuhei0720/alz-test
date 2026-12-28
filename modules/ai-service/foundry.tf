@@ -94,7 +94,7 @@ resource "azapi_resource" "foundry" {
   # データの置き場所（capabilitySettings）は、azapi が持つ定義にまだない。
   schema_validation_enabled = false
   response_export_values    = ["identity.principalId", "properties.endpoint"]
-  retry                     = { error_message_regex = concat(var.retry_errors, local.retry_key) }
+  retry                     = { error_message_regex = concat(var.retry_errors, local.retry_key, local.retry_children) }
 
   timeouts {
     create = "60m"

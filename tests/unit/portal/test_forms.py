@@ -86,6 +86,8 @@ def test_new_subscription_asks_for_a_name_and_an_existing_subscription_without_b
     assert next(iter(without["properties"])) == "name"
     assert without["properties"]["name"]["pattern"] == config.LANDING_ZONE_NAME
     assert "subscription_id" in without["required"]
+    # 作れないわけと、作れるようにする方法を、その欄に出す。
+    assert "OPS-004" in without["properties"]["subscription_id"]["description"]
     # 請求先を決めた基盤では、書かなければ、新しく作る。
     assert "subscription_id" not in billed["required"]
     assert "name" in billed["required"]

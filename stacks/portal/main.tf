@@ -233,7 +233,7 @@ resource "azapi_resource" "email_service" {
   }
 
   retry = {
-    error_message_regex = concat(module.config.retry.transport, ["AuthorizationFailed", "LinkedAuthorizationFailed"])
+    error_message_regex = concat(module.config.retry.transport, module.config.retry.children, ["AuthorizationFailed", "LinkedAuthorizationFailed"])
   }
 }
 

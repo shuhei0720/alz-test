@@ -52,9 +52,13 @@ class Answers:
     """`name` と `address_space`。先頭が、主リージョン。"""
     contacts: Sequence[str]
     budgets: Mapping[str, int]
-    user_domain: str = ""
-    billing_scope: str = ""
-    """請求先。公開しないので、設定のファイルには書かない（種まきが Azure に控える）。"""
+    user_domain: str | None = ""
+    """空は「使わない」。`None` は、まだ選んでいない（気づかずに「使わない」で進めない）。"""
+    billing_scope: str | None = ""
+    """請求先。空と `None` は、上と同じ。
+
+    公開しないので、設定のファイルには書かない（種まきが Azure に控える）。
+    """
 
 
 @dataclass(frozen=True)
@@ -216,6 +220,11 @@ def missing(answers: Answers) -> list[Fault]:
     ]
     if not answers.contacts:
         faults.append(Fault("contacts", t("1 つ以上書いてください", "Enter at least one")))
+    faults += [
+        Fault(name, t("選んでください", "Choose one"))
+        for name in ("billing_scope", "user_domain")
+        if getattr(answers, name) is None
+    ]
     return faults
 
 

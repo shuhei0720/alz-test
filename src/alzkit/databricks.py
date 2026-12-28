@@ -5,8 +5,9 @@ Databricks のアカウントは、会社に 1 つ。Azure が、初めてのワ
 そこで、適用は、ワークスペースを作ったところで、パイプラインの ID が管理者になるのを待つ。
 2 回目からは、もう済んでいるので、待たない。
 
-作ったばかりのワークスペースでは、通信の決まりが行き渡るまで、同じ呼び出しが断られたり通ったりする。
-一度通っても、その後に断られることがあるので、断られたときだけ、続きからやり直す（alzkit.reapply）。
+許可を足した直後のアカウントと、作ったばかりのワークスペースでは、通信の決まりが行き渡るまで、
+同じ呼び出しが断られたり通ったりする。一度通っても、その後に断られることがあるので、
+断られたときだけ、続きからやり直す（Terraform は alzkit.reapply、ここの呼び出しは `REFUSED`）。
 """
 
 import json
@@ -201,6 +202,7 @@ def remove_gone_groups(
 
     Entra ID のグループを消しても、会社のアカウントには残る。アカウントは、同じ名前のグループを 2 つ
     持てないので、同じ名前で作り直したチームが、使えるようになる前に断られる（2026-12-28、実環境で確認）。
+    最初の設定の直後に動くので、通信の決まりに断られたら、行き渡るまで待つ（`REFUSED`）。
     """
     bearer = Bearer(credential, SCOPE)
     groups = f"{ACCOUNT_URL}/api/2.0/accounts/{account}/scim/v2/Groups"
@@ -208,15 +210,21 @@ def remove_gone_groups(
     with httpx.Client(transport=transport, timeout=30) as http:
 
         def ask(method: str, url: str, **params: str) -> httpx.Response:
-            return send(
-                http,
-                method,
-                url,
-                headers=lambda: {"Authorization": bearer()},
-                resend=True,
-                sleep=sleep,
-                params=params,
-            )
+            for attempt in range(ACCOUNT_POLLS):
+                response = send(
+                    http,
+                    method,
+                    url,
+                    headers=lambda: {"Authorization": bearer()},
+                    resend=True,
+                    sleep=sleep,
+                    params=params,
+                )
+                if response.status_code != 403 or REFUSED not in response.text:
+                    break
+                if attempt < ACCOUNT_POLLS - 1:
+                    sleep(POLL)
+            return response
 
         for name in names:
             listed = ask("GET", groups, filter=f'displayName eq "{name}"')

@@ -398,6 +398,7 @@ function SettingsForm({ options }: { options: Options }) {
               <Select
                 id={id}
                 value={answers.billing_scope}
+                unset={text.choose}
                 empty={text.billingNone}
                 choices={options.billing_scopes.map((item) => ({
                   value: item.id,
@@ -438,6 +439,7 @@ function SettingsForm({ options }: { options: Options }) {
               <Select
                 id={id}
                 value={answers.user_domain}
+                unset={text.choose}
                 empty={text.domainNone}
                 choices={options.domains.map((item) => ({ value: item, label: item }))}
                 onChange={(value) => set({ user_domain: value })}
@@ -524,22 +526,34 @@ function Field({
   );
 }
 
+/** まだ選んでいないことを表す、`<option>` の値。空は「使わない」に使う。 */
+const UNSET = "unset";
+
 function Select({
   id,
   value,
+  unset,
   empty,
   choices,
   onChange,
 }: {
   id: string;
-  value: string;
-  /** 選んでいないときの文言。なければ、必ずどれかを選ぶ。 */
+  /** 空は、`empty` を選んだとき。`null` は、まだどれも選んでいないとき。 */
+  value: string | null;
+  /** `null` のときの文言。どれかを選ぶと消える。 */
+  unset?: string;
+  /** 空を選ぶ文言。なければ、必ずどれかを選ぶ。 */
   empty?: string;
   choices: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) {
   return (
-    <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select id={id} value={value ?? UNSET} onChange={(event) => onChange(event.target.value)}>
+      {value === null && (
+        <option value={UNSET} disabled>
+          {unset}
+        </option>
+      )}
       {empty !== undefined && <option value="">{empty}</option>}
       {choices.map((choice) => (
         <option key={choice.value} value={choice.value}>
