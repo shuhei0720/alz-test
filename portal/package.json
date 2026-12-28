@@ -11,7 +11,7 @@
     "format": "biome check --write ."
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.8",
+    "@tanstack/react-query": "^5.108.9",
     "lucide-react": "^1.94.0",
     "mermaid": "^13.0.0",
     "react": "^19.3.1",
