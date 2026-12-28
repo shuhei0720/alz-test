@@ -11,3 +11,12 @@ networks:
     subnets:
     - name: snet-app
       size: 26
+firewall_rules:
+- name: ubuntu-packages
+  description: Ubuntu の更新の取得
+  type: application
+  fqdns:
+  - archive.ubuntu.com
+  - security.ubuntu.com
+  protocols:
+  - Http
