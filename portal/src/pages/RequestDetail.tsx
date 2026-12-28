@@ -172,7 +172,8 @@ const TEXT = defineText(
       "基盤のパイプラインが、適用しています。変わるところが多いと、30 分ほどかかります。",
     applyingTeam:
       "払い出しのパイプラインが、チームのグループとアプリの登録を作っています。数分かかります。",
-    applyingLandingZone: "払い出しのパイプラインが、適用しています。数分から十数分かかります。",
+    applyingLandingZone:
+      "払い出しのパイプラインが、適用しています。数分から十数分、AI の一式を作るときは 1 時間ほどかかります。同じ対象の、先に承認した申請が適用中なら、それが終わるのを待ちます。待っていれば、自動で進みます。",
     applyingNew:
       "払い出しのパイプラインが、サブスクリプションを新しく作り、作ったものの権限が Azure で効くのを待ってから、残りを適用しています。ふつうは 15 分ほど、権限が効くのが遅いと 2 時間ほどかかります。待っていれば、自動で進みます。",
     doneTitle: "適用が終わりました",
@@ -365,7 +366,7 @@ const TEXT = defineText(
     applyingTeam:
       "The vending pipeline is creating the team's group and app registrations. It takes a few minutes.",
     applyingLandingZone:
-      "The vending pipeline is applying it. It takes from a few minutes to about 15 minutes.",
+      "The vending pipeline is applying it. It takes from a few minutes to about 15 minutes, or about an hour when it creates the AI services. If an earlier request for the same target is still being applied, it waits for that one to finish. It goes on by itself while you wait.",
     applyingNew:
       "The vending pipeline creates the new subscription, waits until its permissions take effect in Azure, and then applies the rest. It usually takes about 15 minutes, or about 2 hours if the permissions take effect slowly. It goes on by itself while you wait.",
     doneTitle: "Applying finished",

@@ -84,14 +84,16 @@ data "azapi_resource" "portal_identity" {
 }
 
 # チームの管理者（UPN か、オブジェクト ID）のうち、テナントにいる人。いない人がいれば、plan が失敗する（下の precondition）。
+# オブジェクト ID も、UPN と両方で探す。ID だけで探すと、いない人のときに Graph が 404 を返し、誰のことか分からずに止まる。
 data "msgraph_resource" "admins" {
   for_each = local.teams
 
   url = "users"
   query_parameters = {
-    "$filter" = [join(" or ", [
-      for admin in each.value.admins : "${strcontains(admin, "@") ? "userPrincipalName" : "id"} eq '${admin}'"
-    ])]
+    "$filter" = [join(" or ", concat(
+      [for admin in each.value.admins : "userPrincipalName eq '${admin}'"],
+      [for admin in each.value.admins : "id eq '${admin}'" if !strcontains(admin, "@")],
+    ))]
     "$select" = ["id,userPrincipalName"]
   }
   response_export_values = { names = "value[].[id, userPrincipalName][]" }

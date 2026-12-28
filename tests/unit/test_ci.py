@@ -842,6 +842,20 @@ def test_setup_runs_only_when_a_person_starts_it(repo: RepoPaths) -> None:
 
 
 @pytest.mark.req("FR-CICD-10", "FR-CICD-11")
+def test_applies_to_one_state_wait_for_each_other(repo: RepoPaths) -> None:
+    """同じ state の apply は、同時に 1 つだけ。続けて承認しても、待っているものを取り消さない。
+
+    GitHub の既定では、待てるのは 1 つだけで、次が来ると、待っていたものが取り消される。
+    取り消された申請は、適用が済んでいないように見える。
+    """
+    concurrency = _workflow(repo, "terraform.yaml")["jobs"]["apply"]["concurrency"]
+
+    assert concurrency["group"].startswith("state-${{ inputs.stack }}")
+    assert concurrency["cancel-in-progress"] is False
+    assert concurrency["queue"] == "max"
+
+
+@pytest.mark.req("FR-CICD-10", "FR-CICD-11")
 def test_requested_stacks_are_always_handled_at_the_newest_commit(repo: RepoPaths) -> None:
     """申請で変わるスタックは、PR のほかでは、ブランチの最新の内容で実行すること。
 
