@@ -40,7 +40,7 @@ from alzkit.arm import ArmClient, ArmWriter
 from alzkit.config import Agents as AgentSettings
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths, find_repo_root
-from alzportal import demo
+from alzportal import demo, demo_azure, demo_config, demo_github, demo_personas
 from alzportal.access import Access, Principals
 from alzportal.accounts import Accounts
 from alzportal.addresses import Addresses
@@ -48,9 +48,12 @@ from alzportal.agents.conversations import Agents
 from alzportal.agents.evaluation import LastEvaluation
 from alzportal.agents.foundry import Foundry
 from alzportal.agents.tools import Tools
-from alzportal.app import Services, create_app
+from alzportal.api.common import Services
+from alzportal.app import create_app
 from alzportal.auth import Principal, encode_principal
 from alzportal.costs import Costs
+from alzportal.demo_agents import DemoFoundry
+from alzportal.demo_teams import DemoGraph
 from alzportal.diagram import Diagram
 from alzportal.directory import Directory
 from alzportal.documents import Library
@@ -90,7 +93,7 @@ def build(
         # 見本は、ポータルの申請が書き換えるファイルを、見本のものにした設定で動く。
         scratch = tempfile.mkdtemp(prefix="alzportal-demo-")
         atexit.register(shutil.rmtree, scratch, ignore_errors=True)
-        repo = demo.sample_repo(repo, Path(scratch))
+        repo = demo_config.sample_repo(repo, Path(scratch))
     platform = config.load(repo.config)
     static = Path(os.environ.get("ALZPORTAL_STATIC", Path(__file__).parent / "static"))
     static_dir = static if (static / "index.html").is_file() else None
@@ -113,21 +116,21 @@ def build(
     ]
 
     if args.demo:
-        platform = demo.demo_platform(config.load(repo.config, profile=demo.PROFILE))
-        credential = demo.DemoCredential()
-        azure = demo.DemoAzure(
+        platform = demo_config.demo_platform(config.load(repo.config, profile=demo_config.PROFILE))
+        credential = demo_azure.DemoCredential()
+        azure = demo_azure.DemoAzure(
             platform, hierarchy, dns.shared_zone_names(repo.config, platform.primary_region.name)
         )
-        hub = demo.DemoGitHub(
+        hub = demo_github.DemoGitHub(
             platform, stacks, config.read_yaml(repo.config / config.SETTINGS_FILE)
         )
-        vault, table = demo.DemoVault(), demo.DemoTable()
+        vault, table = demo_github.DemoVault(), demo.DemoTable()
         # チームは、見本の GitHub の `main` にあるもの。グループとメンバーは、見本の Graph が
         # 答える。
         forms = Forms(repo, platform, teams=hub.teams, landing_zones=hub.definitions)
-        graph = demo.DemoGraph(platform, hub.teams)
+        graph = DemoGraph(platform, hub.teams)
         # 見本のパイプラインは、数秒で 1 段進む。読み取り結果を覚えておく時間を、それに合わせる。
-        quick = demo.PACE / 2
+        quick = demo_github.PACE / 2
         arm = ArmClient(credential, transport=azure.transport(), language=LANGUAGE)
         # 払い出しの定義は、見本の GitHub の `main` にあるもの。承認された申請が、すぐに映る。
         directory = Directory(platform, arm, hub.definitions, remember=quick)
@@ -137,7 +140,7 @@ def build(
             SigningKey(portal.vault_uri, credential, transport=vault.transport()),
             root_id=platform.root_id,
             portal_url=local_url,
-            web_url=demo.GITHUB_WEB,
+            web_url=demo_github.GITHUB_WEB,
             transport=hub.transport(),
         )
         records = Records(table.URL, "records", credential, transport=table.transport())
@@ -190,8 +193,8 @@ def build(
 
         # 見本のメールは、送らずに覚えておくだけ。間を空けずに「送る」。
         demo_mail = Mail(
-            demo.MAIL_ENDPOINT,
-            demo.MAIL_SENDER,
+            demo_config.MAIL_ENDPOINT,
+            demo_config.MAIL_SENDER,
             credential,
             transport=azure.transport(),
             interval=0,
@@ -208,7 +211,7 @@ def build(
         )
 
         # 見本のエージェントは、決まった筋書きで答える。待つ間の画面が見えるよう、少し待たせる。
-        fake = demo.DemoFoundry(platform, agent_settings, delay=demo.PACE / 4)
+        fake = DemoFoundry(platform, agent_settings, delay=demo_github.PACE / 4)
         azure.foundry = fake
         costs = Costs(platform, arm, records, directory, hub.definitions, run=lambda task: task())
         ledger = Ledger(
@@ -290,7 +293,7 @@ def build(
             ledger=ledger,
             spokes=spokes,
             static_dir=static_dir,
-            principal_header=demo.principal_header,
+            principal_header=demo_personas.principal_header,
             demo=demo.Demo(azure, hub, vault, table, forget, notices, graph=graph),
         )
 

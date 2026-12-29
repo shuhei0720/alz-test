@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from alzportal import demo
 from alzportal.agents import evaluation
+from alzportal.demo_personas import PERSONAS
 
 CASES = evaluation.load_cases(
     Path(__file__).with_name("cases.yaml"),
-    {persona.key: persona.principal.admin for persona in demo.PERSONAS},
+    {persona.key: persona.principal.admin for persona in PERSONAS},
 )
 
 

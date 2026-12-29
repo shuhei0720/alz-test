@@ -9,9 +9,8 @@ An Azure landing zone — management groups, policies, shared network and log pl
 with Terraform, together with a self-service portal through which people in the organization start
 using Azure on their own.
 
-The environment is used for learning and verification, so the landing zone is created and destroyed
-many times. The self-service portal and the base of the pipeline (state, CI identities) are kept
-outside the landing zone as a permanent control plane, and the landing zone is deployed and destroyed
+The self-service portal and the base of the pipeline (state, CI identities) are kept outside the
+landing zone as a permanent control plane, and the landing zone is deployed, changed and destroyed
 from the administrator pages of the portal.
 
 What the portal does is shown with real screen recordings on the
@@ -53,32 +52,27 @@ The details are in the [initial setup procedure](docs/operations/OPS-001-initial
 - **Self-service portal**: requests become pull requests, approvals merge them, the pipeline applies
   them. Ledgers, cost/security/compliance dashboards, IP address management, notifications, and three
   agents (configuration advice, questions, administrator investigation).
+- **AI, data and Databricks on request**: a request creates Microsoft Foundry, Microsoft Fabric or
+  Databricks, private and ready to use, shared by the whole company or dedicated to one subscription.
+- **Picks up after failures**: when a deploy, a destroy or a request fails halfway, the pipeline waits
+  and continues by itself. If it still fails, the portal shows the reason and what to do next.
 - **Tested at every layer**: unit tests, checks on Terraform plans, live specs against Azure, browser
   end-to-end tests of the portal, and evaluations of the agents.
 
 ## Status
 
-**Phases 0 to 7 are done. Both the `free` and the `production` configurations were deployed to a live
-tenant and verified. The environment normally runs on `free`.**
+Everything described in the documents is built, and was run against live tenants in December 2026.
 
-| Phase | Content | Status |
-|:--|:--|:--|
-| 0 | Repository skeleton, configuration and schemas, validation tool, test framework, static CI, document framework | Done |
-| 1 | Control plane base (seeding, CI identities, pipeline that plans and applies stacks) | Done |
-| 2 | Management groups, policies, workflow that deploys and destroys the whole landing zone | Done (deploy, re-run without changes, destroy, and redeploy after destroy verified live) |
-| 3 | Log platform, security (Defender for Cloud) | Done (`free` and `production` verified live) |
-| 4 | Network | Done (`free` and `production` verified live) |
-| 5 | Subscription vending | Done (vending to existing subscriptions verified live: create, change, decommission, cancel. Creating new subscriptions not verified because of an account limit) |
-| 6 | Self-service portal, user guides, introduction page, course for platform administrators | Done (the GitHub App was created and installed from the portal's setup page. Pressing "Deploy the platform" in the portal started the pipeline through the GitHub App, and the run passed on the first attempt in the live environment (2026-12-21). Requests were also submitted and approved in the portal: the GitHub App created and merged the PR, and the vending pipeline applied it (a request to vend and grow a VNet, 2026-12-21). Destroying has not been started from the button yet. The pipelines after the start were verified with the same start the portal sends. [Section 13 of the portal detailed design](docs/design/DES-007-portal.en.md)) |
-| 7 | End-to-end check with mock users and a sample app, overall review | Done |
-| 8 | Initial setup from the introduction page, and removing everything ([ADR-0051](docs/adr/ADR-0051-setup-from-the-introduction-page.en.md)) | Built. The end-to-end check in a live environment is next |
+| What | Verified live |
+|:--|:--|
+| Initial setup, from the introduction page to the portal | By hand, for both `free` and `production` |
+| Deploying the landing zone from nothing | `free` and `production` |
+| Switching the configuration | `free` → `production` → `free` ([ADR-0047](docs/adr/ADR-0047-detach-before-removal.en.md)), and the SKU of the firewall |
+| Requests in the portal | Vending to existing and to newly created subscriptions, changes, cancelling and decommissioning; teams; AI, data and Databricks |
+| Destroying the landing zone, then the permanent part | `free` and `production`, down to nothing left |
 
-- Switching configurations: `free` → `production` → `free` was verified live on 2026-12-20
-  ([ADR-0047](docs/adr/ADR-0047-detach-before-removal.en.md)).
-- Destroying and rebuilding the whole landing zone: on the `free` configuration, a destroy in one run, then a deploy
-  in one run 40 minutes later, was verified live on 2026-12-20 (both with the same start the portal sends).
-  Destroying while on `production` was not verified because of its cost (switch back to `free` first,
-  and only verified steps remain).
+What has not been verified, and how it is handled for now, is listed in
+[chapter 8 of the requirements](docs/requirements/REQ-001-requirements.en.md).
 
 ## Documents
 
@@ -119,17 +113,17 @@ addresses written there can be read by anyone.
 | File | What to write | How to change it |
 |:--|:--|:--|
 | `config/platform.yaml` | Tenant, platform and control plane subscriptions, repository, whether new subscriptions can be created | The initial setup screens. Later, a pull request, then seed again |
-| `config/settings.yaml` | Regions and address spaces, address reservations, budgets, contacts, notifications, common tags, the platform configuration (profile and toggles) | A request in the portal (a pull request also works) |
+| `config/settings.yaml` | Regions and address spaces, address reservations, budgets, contacts, notifications, common tags, common firewall rules, agent limits, the platform configuration (profile and toggles), and so on | A request in the portal (a pull request also works) |
 
 There are two profiles. They differ only in the parts that cost money; no-cost settings such as policy
 enforcement are the same. After choosing one, each part and SKU can be changed one by one (portal:
-**Administration → Change the platform configuration**). The differences per part are in
+**Administration → Change platform configuration**). The differences per part are in
 [chapter 3 of the architecture document](docs/design/DES-001-architecture.en.md).
 
 | Profile | Content | Monthly estimate (list prices, December 2026) |
 |:--|:--|:--|
 | `free` | Leaves out the costly parts (Azure Firewall, gateways, Bastion, and so on) | About USD 65–75, plus about USD 5 per landing zone (about USD 20 with a virtual network) |
-| `production` | All parts | About USD 7,800, plus log ingestion |
+| `production` | All parts | About USD 8,200 (two regions), plus log ingestion |
 
 ## Checks and tests
 

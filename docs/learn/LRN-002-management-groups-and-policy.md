@@ -2,7 +2,7 @@
 id: LRN-002
 title: 管理グループとポリシー
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: 管理グループの階層、ALZ ライブラリ、ガードレール、修復、適用除外、MCSB の扱い
 minutes: 35
 ---
@@ -123,7 +123,7 @@ management_groups:
 
 | 部分 | 作るもの | コード |
 |:--|:--|:--|
-| 最上位の管理グループ `alz` と `alz-canary` | 種まき（人の権限で 1 回実行する `uv run alzkit seed apply`） | [src/alzkit/seed.py](../../src/alzkit/seed.py) の `management_groups` |
+| 最上位の管理グループ `alz` と `alz-canary` | 種まき（人の権限で 1 回実行する `uv run alzkit seed apply`） | [src/alzkit/seed_resources.py](../../src/alzkit/seed_resources.py) の `management_groups` |
 | その下の管理グループと、基盤用サブスクリプションの配置 | `management-groups` と `management-groups-canary` のスタック（bootstrap の ID） | [modules/management-groups/main.tf](../../modules/management-groups/main.tf) |
 
 種まきは、テナント全体の管理グループの設定も置きます（同じファイルの `hierarchy_settings`）。
@@ -297,8 +297,6 @@ ALZ ライブラリは、サービス別のガードレール（`Enforce-GR-*`�
 - 「サブネットに経路表を付ける」（`subnetUdr`）は、いつも `Deny` です。払い出しは、ファイアウォールがなくても経路表を作ってサブネットに付けるので、`free` でも満たせます。
   ハブのサブネットだけは、適用除外で外します（7.2）。
 
-[ADR-0030](../adr/ADR-0030-service-guardrails.md) の決定には「経路表の 1 本は、ファイアウォールがあるときだけ有効にする」とありますが、いまのコードと [DES-003](../design/DES-003-governance.md) の 3.6 は「いつも拒否」です。コードが正しい動きです。
-
 ストレージのガードレール（`Enforce-GR-Storage0`）にある、クラシックの Defender for Storage をストレージごとに有効にするポリシーは、`storageThreatProtection` を `Disabled` にして止めています。
 Defender for Cloud のプランは、Terraform がサブスクリプションごとに決めるからです（LRN-003）。
 
@@ -389,8 +387,8 @@ flowchart LR
 
 | 入口 | 書く場所 | 作るスタック（ID） | 範囲 |
 |:--|:--|:--|:--|
-| 払い出しごと | 払い出しの定義の `exemptions` | `landing-zones`（vending） | 払い出したサブスクリプション、その中のリソースグループかリソース |
-| 基盤の例外 | コード（`modules/policy/hub-exemptions.tf`、`log-storage-exemption.tf`） | `policy`（governance） | 基盤のリソースグループ |
+| 払い出しごと | 払い出しの定義の `exemptions`（AI の一式の入口に要る 1 件は、書かなくても基盤が足す） | `landing-zones`（vending） | 払い出したサブスクリプション、その中のリソースグループかリソース |
+| 基盤の例外 | コード（`modules/policy/hub-exemptions.tf`、`log-storage-exemption.tf`） | `policy`（governance） | 接続用サブスクリプションの全体（ハブのサブネットの経路表）と、基盤のリソースグループ |
 | MCSB の基盤全体の除外 | `config/policy.yaml` と `config/settings.yaml` の `benchmark_exemptions` | `policy`（governance） | 管理グループ（8 章） |
 
 ### 7.1 払い出しごとの適用除外
@@ -432,7 +430,6 @@ exemptions:
 | ポータルの定期通知のお知らせ（設定でオンならメールも） | 払い出しの責任者 | [src/alzportal/notices.py](../../src/alzportal/notices.py) |
 
 利用者向けの書き方は [GUIDE-002](../guide/GUIDE-002-guardrails.md) にあります。
-ただし、GUIDE-002 の「期限が来たら」の節は「責任者へのメールは準備中」と書いていますが、いまのコードでは責任者にもお知らせ（とメール）で届きます。
 
 > **やってみよう**: `uv run alzkit policy exemptions` を実行してください。Azure には接続せず、払い出しの定義だけを読んで、
 > 期限まで 30 日以内か過ぎた適用除外を表示します。ポータルでは「台帳」の「適用除外」で、同じものを期限と一緒に見られます。
@@ -539,7 +536,7 @@ state のストレージの下には、スタックごとのコンテナーと�
                 },
 ```
 
-（[src/alzkit/seed.py](../../src/alzkit/seed.py) の 378〜392 行目）
+（[src/alzkit/seed_resources.py](../../src/alzkit/seed_resources.py) の 189〜203 行目）
 
 | もの | 名前 | 置き場所 |
 |:--|:--|:--|

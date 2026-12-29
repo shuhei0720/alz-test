@@ -2,8 +2,8 @@
 id: OPS-003
 title: Operations design
 status: approved
-updated: 2026-12-23
-source_hash: "c4199629ca9c"
+updated: 2026-12-29
+source_hash: "ffdd5b61717e"
 ---
 
 # Operations design
@@ -30,11 +30,11 @@ This document decides what runs automatically and what is left to people.
 | Initial setup | Once at the start | [OPS-001](OPS-001-initial-setup.en.md) |
 | Taking in the template's changes | When the template has a new version | "Taking in the template's changes" below |
 | Deploying and destroying the platform | When needed | Start it from "Administration" in the portal, and check the progress on the same page. The portal records who started it ([OPS-002](OPS-002-landing-zone-lifecycle.en.md)) |
-| Checking scheduled notifications | When needed | See the run records in "Administration" → "Scheduled notifications" in the portal. If there is a failure or "Stopped midway", follow the table in chapter 4. When starting email, and when told that emails do not arrive, check with "Test email" |
+| Checking scheduled notifications | When needed | See the run records in "Administration" → "Scheduled notifications" in the portal. If there is a failure or "Stopped partway", follow the table in chapter 4. When starting email, and when told that emails do not arrive, check with "Test email" |
 | Changing the platform settings (regions, budgets, contacts, scheduled notifications, common tags) | When needed | Submit it as a request from "Administration" → "Platform settings" in the portal, and approve it. The platform pipeline applies it. The tenant, subscriptions, repository and billing scope are changed by a pull request and seeding again ([OPS-001](OPS-001-initial-setup.en.md)) |
-| Changing the platform configuration (profile, whether each part exists and its SKU, features) | When needed | Submit it as a request from "Administration" → "Change the platform configuration" in the portal, and approve it. For toggles that cost money, what costs money is shown. In a change that removes a part, the sides using it detach from it automatically before the connectivity stack (what is detached is shown in "What the policies detach" and "What the landing zones detach" of the plan job; [ADR-0047](../adr/ADR-0047-detach-before-removal.en.md)). The internet egress and name resolution of vended subscriptions stop until the vending stack finishes |
-| Checking the recommendations for the whole platform | When needed | "Administration" → "View recommendations" in the portal. What is accepted for the whole platform is submitted as a request from "Exempt for the whole platform", and approved. The recommendations of each vending are fixed or requested by the person responsible for it |
-| Checking before switching to `production` | When switching | In the Azure Firewall known issues (Learn), check that the region to be used has no restriction on new deployments (as of December 2026, Japan East is blocked; [DES-005](../design/DES-005-network.en.md) 8.9) |
+| Changing the platform configuration (profile, whether each part exists and its SKU, features) | When needed | Submit it as a request from "Administration" → "Change platform configuration" in the portal, and approve it. For toggles that cost money, what costs money is shown. In a change that removes a part, the sides using it detach from it automatically before the connectivity stack (what is detached is shown in "What the policies detach" and "What the landing zones detach" of the plan job; [ADR-0047](../adr/ADR-0047-detach-before-removal.en.md)). The internet egress and name resolution of vended subscriptions stop until the vending stack finishes |
+| Checking the recommendations for the whole platform | When needed | "Administration" → "See recommendations" in the portal. What is accepted for the whole platform is submitted as a request from "Exempt for the whole platform", and approved. The recommendations of each vending are fixed or requested by the person responsible for it |
+| Checking before switching to `production` | When switching | In the Azure Firewall known issues (Learn), check that the region to be used has no restriction on new deployments (in Japan East, new deployments that specify zones are refused. This platform does not specify zones, so the firewall can be created; [DES-005](../design/DES-005-network.en.md) 8.9) |
 | Connecting to on-premises (when gateways are placed on `production`) | When adding a connection | The platform creates everything up to the gateway. The connection (the connection to the ExpressRoute circuit, the VPN peer device and the pre-shared key) needs the peer's information and secrets, so the platform administrator creates it in the Azure portal. Name it `con-<root_id>-<peer>-<short name>`, and do not add the tag `deployed_by` (it shows as something outside IaC) |
 | Changing the common firewall rules and the DNS forwarding rules | When needed | A request in "Common firewall rules" in the portal (`firewall_rules` and `dns_forwarding_rules` in `config/settings.yaml`). A pull request also works. Rules for each vending come in through users' requests to open ports. Check both in the "Firewall" ledger |
 | Extending the retention period of the log export destination | When the period required by regulations changes (rare) | "Extending the retention period" below |
@@ -87,7 +87,7 @@ done
 
 The key the portal uses to operate GitHub (the private key of the GitHub App) has no expiry. It cannot be taken out of the key vault,
 so it is not rotated regularly either. It is replaced only when the App is recreated. If the App is deleted in GitHub, "Administration" in the portal
-guides you through recreating it ("Create a GitHub App" in [OPS-001](OPS-001-initial-setup.en.md)).
+guides you through recreating it ("Create the GitHub App" in [OPS-001](OPS-001-initial-setup.en.md)).
 
 ## 3. What runs automatically
 
@@ -96,8 +96,8 @@ guides you through recreating it ("Create a GitHub App" in [OPS-001](OPS-001-ini
 | Trigger | What runs | How the result is reported | Status |
 |:--|:--|:--|:--|
 | Pull request | Static checks, unit tests, plan, plan checks | Results of the pull request checks | Running |
-| Merge to `main` (other than landing zone definitions) | Apply to the always-on part. If the platform is deployed, apply to all stacks (in the order: always-on part, canary hierarchy, production, all vendings), and live specs | An issue on failure | Running |
-| Merge to `main` (landing zone definitions) | If the platform is deployed, apply only to the vendings whose definitions changed, and live specs | An issue on failure | Running |
+| Merge to `main` (other than landing zone and team definitions) | Apply to the always-on part. If the platform is deployed, apply to all stacks (in the order: always-on part, canary hierarchy, production, all vendings), and live specs | An issue on failure | Running |
+| Merge to `main` (landing zone or team definitions) | If the platform is deployed, apply only to the teams and app registrations and the vendings whose definitions changed, and live specs | An issue on failure | Running |
 | Merge to `main` (changes that concern the portal: the portal, documents, settings and so on) | Screen tests, building and deploying the portal release, screen tests of the deployed portal | An issue on failure | Running |
 | After apply of `policy` | Remediation of policies with automatic remediation | Same as above | Running |
 | Daily (03:37) | Drift detection (always-on part, platform, all vendings). Differences are put back to the settings by apply | An issue if there are differences | Running |
@@ -108,6 +108,7 @@ guides you through recreating it ("Create a GitHub App" in [OPS-001](OPS-001-ini
 | Weekly (same run) | Checks of the agents' models (new versions, successor models, models with less than 90 days until retirement, differences between unit prices and retail prices) | An issue if any | Running |
 | Weekly (same run) | Checks of the English documents (documents without an English version, and documents whose Japanese version changed after translation) | An issue if any | Running |
 | Weekly (Monday 10:41), and when a change to the agents is merged to main (before release) | Evaluation of the agents (the questions in `tests/agents` are asked to the real models, and checked by machine judgment and a grading model; a few tens of yen per run) | "Last evaluation" on the administration pages. An issue on failure (if it is the evaluation before release, the portal is not released) | Running |
+| At any time | Retrying a failed pipeline (apply and destroy inside the job; for the others, only the failed jobs. Up to twice each. Reservation purchases are not retried) | If it passes, the failure issue is closed too | Running |
 | During the month | Budget overrun and forecast overrun | Email (`contacts.platform_alerts`) | Running |
 | At any time | Azure Service Health | Email (for the platform subscriptions, same as above; for vended subscriptions, the person responsible for each) | Running |
 | At any time (when `amba` is enabled) | AMBA alerts (resource anomalies) | The same recipients as the Service Health notifications | Running |
@@ -167,8 +168,8 @@ Issue notifications are received through GitHub's notification settings (Watch o
 | Budget notification | The cost exceeded the budget, or is forecast to exceed it | Check what increased on the cost page of the portal. For the management subscription, check which tables increased their ingestion in the `Usage` table of the workspace (chapter 4 of [DES-004](../design/DES-004-management.en.md)). Billing does not stop |
 | Service Health notification | An outage or planned maintenance on the Azure side | Check the impact on the platform. The people responsible for vended subscriptions receive the same notification directly |
 | AMBA alert | A resource of the platform (firewall, gateway, workspace and so on) or a resource of a vended subscription exceeded the recommended threshold | For the platform subscriptions, investigate that resource (the administrator investigation agent in the portal can also be used). Alerts for vended subscriptions go directly to the person responsible for each. Unneeded alerts are not created if the tag `MonitorDisable` (value `true`) is added to the resource |
-| A scheduled notification run record shows "Failed" or "Stopped midway" | The scheduled job of the portal did not finish | In the Azure portal, check the run records and logs of the job (`caj-<root_id>-notify`). If it is temporary, rerun it with "Run now". The notices are rewritten by the next successful run |
-| "Recipients that could not be sent to" in scheduled notifications | Emails could not be sent (sending limit, wrong address) | For a wrong address, submit a request that fixes `owner` of the landing zone definition, or `contacts.security`. For the limit, they are sent next time. If there are too many recipients to send to every time, set it not to send by email, or consider a custom domain ([ADR-0017](../adr/ADR-0017-dashboards-and-notifications.en.md)) |
+| A scheduled notification run record shows "Failed" or "Stopped partway" | The scheduled job of the portal did not finish | In the Azure portal, check the run records and logs of the job (`caj-<root_id>-notify`). If it is temporary, rerun it with "Run now". The notices are rewritten by the next successful run |
+| "Could not send to" in scheduled notifications | Emails could not be sent (sending limit, wrong address) | For a wrong address, submit a request that fixes `owner` of the landing zone definition, or `contacts.security`. For the limit, they are sent next time. If there are too many recipients to send to every time, set it not to send by email, or consider a custom domain ([ADR-0017](../adr/ADR-0017-dashboards-and-notifications.en.md)) |
 
 ## 5. What is not set
 
@@ -177,5 +178,5 @@ and "Administration" in the portal checks whether it is set and reports it. Whet
 
 | Setting | When it is not set | How to set it |
 |:--|:--|:--|
-| Branch protection of `main` (requiring pull requests and checks) | Direct pushes to `main` are possible. If the portal is taken over, `main` can be changed without passing the check that limits the portal's changes to landing zone definitions (10.5 of [DES-007](../design/DES-007-portal.en.md)) | [OPS-001](OPS-001-initial-setup.en.md) |
+| Branch protection of `main` (requiring pull requests and checks) | Direct pushes to `main` are possible. If the portal is taken over, `main` can be changed without passing the check that limits the portal's changes to the landing zone and team definitions and `config/settings.yaml` (10.5 of [DES-007](../design/DES-007-portal.en.md)) | [OPS-001](OPS-001-initial-setup.en.md) |
 | Approvers of the GitHub environment | Apply and destroy proceed without approval | Same as above |

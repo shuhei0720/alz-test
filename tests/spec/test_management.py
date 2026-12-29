@@ -14,7 +14,7 @@ import pytest
 import storage_checks
 import subscription_checks
 
-from alzkit import amba, config, naming, seed
+from alzkit import amba, config, naming, seed_resources
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
@@ -344,7 +344,9 @@ def test_entra_id_logs_go_to_workspaces_that_follow_the_profile(
     運用ログのワークスペースへは、いつも送る。Sentinel のワークスペースへは、sentinel が有効な
     ときだけ送る。送り先は、どれも実在するワークスペース。
     """
-    found = list(arm.list(f"{seed.ENTRA_DIAGNOSTICS_SCOPE}/diagnosticSettings", "2017-04-01"))
+    found = list(
+        arm.list(f"{seed_resources.ENTRA_DIAGNOSTICS_SCOPE}/diagnosticSettings", "2017-04-01")
+    )
     names = resources["subscription_settings"]
     sends_to = {
         item["name"]: str(item["properties"].get("workspaceId") or "").lower() for item in found

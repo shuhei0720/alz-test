@@ -2,7 +2,7 @@
 id: ADR-0006
 title: Private DNS のインターネットへのフォールバックを有効にする
 status: approved
-updated: 2026-12-18
+updated: 2026-12-29
 ---
 
 # ADR-0006: Private DNS のインターネットへのフォールバックを有効にする
@@ -18,7 +18,8 @@ VNet リンクでフォールバックを有効にすると、ゾーンにレコ
 ## 決定
 
 ゾーンをリンクする VNet のすべてで、フォールバックを有効にする。リンク先は、ファイアウォールがあればハブ、
-なければスポーク（[DES-005](../design/DES-005-network.md) 6 章）。
+なければスポーク（[DES-005](../design/DES-005-network.md) 6 章）。AI ワークロード用の VNet には、ファイアウォールがあっても
+直接リンクする（[ADR-0045](ADR-0045-ai-workload-network.md)）。
 
 ## 理由
 

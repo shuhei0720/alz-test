@@ -16,7 +16,7 @@ maintainers.
 | Agent models (new versions, successors, retirements, prices) | `agent-models` issue (weekly, `alzkit models check`) | Edit `config/agents.yaml`; the portal pipeline evaluates before it ships |
 | English documents that are missing or fell behind the Japanese source | `translations` issue (weekly, `alzkit docs translations`) | Update the `.en.md` file, then `uv run alzkit docs translated <file>` ([ADR-0048](docs/adr/ADR-0048-bilingual-documents-and-portal.en.md)) |
 | Drift between the configuration and Azure | `landing-zone-drift` issue (daily) | Read the plan in the run; make the change through a pull request instead |
-| Failed apply, remediation or live spec | `landing-zone-failure` / `vending-failure` issue | Read the run log; re-run a transient failure, fix configuration through a pull request |
+| Failed apply, remediation or live spec (still failing after the automatic retries) | `landing-zone-failure` / `vending-failure` / `portal-failure` issue | Read the run log; re-run a transient failure, fix configuration through a pull request |
 
 GitHub stops scheduled workflows after 60 days without activity in the repository. If that happens,
 enable them again on the Actions page.

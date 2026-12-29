@@ -2,8 +2,8 @@
 id: DES-003
 title: Detailed design (management groups and policies)
 status: approved
-updated: 2026-12-23
-source_hash: "9fb6c43a5e8a"
+updated: 2026-12-29
+source_hash: "88fe1fe1329d"
 ---
 
 # Detailed design (management groups and policies)
@@ -62,7 +62,7 @@ definition.
 |:--|:--|
 | ID | `<top-level ID>-<name>`. Examples: `alz-corp`, `alz-canary-corp` |
 | Display name | In the canary hierarchy, ` (canary)` is added at the end |
-| Depth | Up to 3 levels below the top level. Terraform splits the resources by depth and creates them in order |
+| Depth | Up to 2 levels below the top level. Terraform splits the resources by depth and creates them in order |
 | Parent | Write the parent first. `uv run alzkit validate` checks this |
 | Groups of policies | Written in `archetypes`. Those of the ALZ library and those in `lib/archetype_definitions/` |
 | Subscriptions | In `subscriptions`, write the platform subscriptions placed there. Each is placed in exactly one place |
@@ -419,7 +419,8 @@ definition (`exemptions`) and created by the vending stack. How to write them is
   ([ADR-0033](../adr/ADR-0033-users-own-their-subscription.en.md)). For each vending, the live specs confirm that the
   people who use it have no role on the management groups other than Reader.
 - If there is an exemption that was created without going through a definition, the live specs fail
-  (the exemptions from platform policies must match exactly those that are in definitions and within their expiry).
+  (the exemptions from platform policies must match exactly those that are in definitions and in effect (within their
+  expiry, or without one), and `ai-gateway-standard-v2`, which the platform adds when it creates the AI gateway).
   Exemptions that users create for assignments they placed in their own subscriptions belong to the users and are
   not counted.
 - None are created for decommissioned vendings (`decommissioned`). The original assignments do not apply to the
@@ -458,7 +459,7 @@ So the following three kinds are exempted for the whole platform. The policy sta
 |:--|:--|:--|:--|:--|
 | Overlaps with ALZ | `alz-overlap-v1`, `alz-overlap-v2` | The same policy definitions as the ALZ assignments. Those whose effect is set to `Disabled` in the ALZ assignment are not excluded | The management groups that have those assignments | None needed. When the library or the benchmark changes, it is recalculated at plan time |
 | Excluded by platform decision | The definition name with `-v1` or `-v2` added | Written with the reason in `benchmark_exemptions` in `config/policy.yaml` | The management group written. If none is written, the top level | A pull request that changes the definition |
-| Added by platform administrators | Same as above | `benchmark_exemptions` in `config/settings.yaml`. Added with the "Platform-wide exemption" request in the portal | Same as above | Request, approval, apply |
+| Added by platform administrators | Same as above | `benchmark_exemptions` in `config/settings.yaml`. Added with the "Platform-wide exemptions" request in the portal | Same as above | Request, approval, apply |
 
 - Policies are specified by reference ID, not the whole assignment. Excluding the whole assignment would remove all
   recommendations, so the plan checks stop it.
@@ -551,7 +552,8 @@ flowchart LR
 - What is confirmed first in the canary hierarchy is what targets management groups (the hierarchy, policies). What
   is created inside subscriptions (the log platform, the network, vending) has no canary copy. It is protected by
   the plan checks and by each stack's live specs.
-- Destroy runs in reverse order. Production is destroyed, then the canary hierarchy. The always-on part and the stacks that are never destroyed (`log-archive`, `entra`, `purchases`) remain.
+- Destroy runs in reverse order. Production is destroyed, then the canary hierarchy. The always-on part and `purchases` remain. `log-archive` and `entra`
+  normally remain too, and are destroyed only when "Also delete what normally stays" is chosen.
 - User requests (changes to landing zone definitions) do not start this pipeline. The vending pipeline applies only
   that one ([ADR-0028](../adr/ADR-0028-pipelines-by-who-changes.en.md)).
 

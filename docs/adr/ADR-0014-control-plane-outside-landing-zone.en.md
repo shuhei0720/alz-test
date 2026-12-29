@@ -2,8 +2,8 @@
 id: ADR-0014
 title: Keep the always-on part outside the platform, so that the platform can be created and destroyed
 status: approved
-updated: 2026-12-17
-source_hash: "ef5869fd6201"
+updated: 2026-12-29
+source_hash: "d62e20faeaf9"
 ---
 
 # ADR-0014: Keep the always-on part outside the platform, so that the platform can be created and destroyed
@@ -26,11 +26,14 @@ If the portal, the state and the identities for CI are inside the platform, the 
   - The portal and the questions agent (the `portal` stack)
 - The other stacks are the "platform", deployed and destroyed together by a dedicated workflow.
 - The administrator pages of the portal start this workflow and show the progress of each stack.
-  The portal has no permission to change Azure (as in [ADR-0009](ADR-0009-portal-requests-become-pull-requests.en.md)).
+  The portal has no permission to change the platform or the landing zones (as in [ADR-0009](ADR-0009-portal-requests-become-pull-requests.en.md)).
   If approvers are set on the GitHub environment, apply and destroy stop for approval.
-- Destroy deletes the stacks in reverse order of their dependencies. Neither vended subscriptions nor platform subscriptions are deleted.
+- Destroy deletes the stacks in reverse order of their dependencies. The log export destination and the teams normally stay, and are deleted only when that is chosen.
+  The stack of reservation purchases is not deleted ([ADR-0042](ADR-0042-log-archive.en.md), [ADR-0038](ADR-0038-teams-in-entra.en.md),
+  [ADR-0037](ADR-0037-reservation-purchases.en.md)). Neither vended subscriptions nor platform subscriptions are deleted.
   Only what the platform created (connections, roles, budgets and so on) is removed, and the subscriptions are moved back directly under the top-level management group (they do not leave the hierarchy).
-  Users' workloads are not touched.
+  Workloads that users created in other resource groups are not touched. The network resource groups of the vendings, and the AI services, data services and
+  Databricks created by requests, are deleted together with what was placed in them.
 - For what gets stuck on rebuilding (soft delete, reserved names), the handling is decided per stack,
   and confirmed by repeating destroy and redeploy in the live environment.
 

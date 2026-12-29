@@ -12,15 +12,19 @@ from fastapi.testclient import TestClient
 from alzkit import config
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES, PROFILE
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
 from alzportal.forms import Invalid
 from alzportal.requests import Requests
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
-SATO = demo.BY_KEY["sato"].principal
-SUZUKI = demo.BY_KEY["suzuki"].principal
-TANAKA = demo.BY_KEY["tanaka"].principal
+SATO = BY_KEY["sato"].principal
+SUZUKI = BY_KEY["suzuki"].principal
+TANAKA = BY_KEY["tanaka"].principal
 
 LEDGER = "/api/ledger/firewall"
 REASON = "注文のデータを、取引先へ送れるようにしたい。"
@@ -30,11 +34,11 @@ SALES = {"payment-api", "partner-sftp"}
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _ledger(client: TestClient, persona: str) -> dict[str, Any]:
@@ -46,7 +50,7 @@ def _rules(found: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
     return {(rule["landing_zone"], rule["name"]): rule for rule in found["rules"]}
 
 
-def _put(hub: demo.DemoGitHub, name: str, definition: dict[str, Any]) -> None:
+def _put(hub: DemoGitHub, name: str, definition: dict[str, Any]) -> None:
     hub.files[f"config/landing-zones/{name}.yaml"] = json.dumps(definition)
 
 
@@ -135,16 +139,16 @@ class TestProduction:
     @pytest.fixture
     def platform(self, repo: RepoPaths) -> Platform:
         """Azure Firewall のある構成。"""
-        found = config.load(repo.config, profile=demo.PROFILE)
+        found = config.load(repo.config, profile=PROFILE)
         return replace(found, toggles={**found.toggles, "firewall": True})
 
     @pytest.mark.req("FR-PRT-34")
     def test_rules_in_the_firewall_policy_are_in_effect(
-        self, client: TestClient, hub: demo.DemoGitHub
+        self, client: TestClient, hub: DemoGitHub
     ) -> None:
         # データ分析基盤に、まだ払い出しのパイプラインが動いていないルールを足した。
         lab = {
-            **demo.LANDING_ZONES["data-lab"],
+            **LANDING_ZONES["data-lab"],
             "firewall_rules": [
                 {
                     "name": "pypi",
@@ -167,10 +171,10 @@ class TestProduction:
 
     @pytest.mark.req("FR-PRT-34", "FR-VND-06")
     def test_ai_networks_carry_the_rules_the_platform_adds(
-        self, client: TestClient, hub: demo.DemoGitHub
+        self, client: TestClient, hub: DemoGitHub
     ) -> None:
         lab = {
-            **demo.LANDING_ZONES["data-lab"],
+            **LANDING_ZONES["data-lab"],
             "networks": {"japanwest": {"size": 21, "ai": True}},
         }
         _put(hub, "data-lab", lab)
@@ -189,7 +193,7 @@ class TestProduction:
 
     @pytest.mark.req("FR-PRT-34")
     def test_rules_wait_while_the_hub_is_not_there(
-        self, client: TestClient, azure: demo.DemoAzure
+        self, client: TestClient, azure: DemoAzure
     ) -> None:
         azure.state = "absent"
 
@@ -199,9 +203,9 @@ class TestProduction:
 
     @pytest.mark.req("FR-PRT-34")
     def test_rules_of_a_cancelled_landing_zone_go_away(
-        self, client: TestClient, hub: demo.DemoGitHub
+        self, client: TestClient, hub: DemoGitHub
     ) -> None:
-        _put(hub, "sales-portal", {**demo.LANDING_ZONES["sales-portal"], "removed": True})
+        _put(hub, "sales-portal", {**LANDING_ZONES["sales-portal"], "removed": True})
 
         rules = _rules(_ledger(client, "tanaka"))
 
@@ -228,10 +232,10 @@ def test_firewall_form_has_the_rules_there_are(requests: Requests) -> None:
 
 @pytest.mark.req("FR-NET-18", "FR-PRT-02")
 def test_firewall_rule_is_requested_for_the_landing_zone(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     rules = [
-        *demo.LANDING_ZONES["sales-portal"]["firewall_rules"],
+        *LANDING_ZONES["sales-portal"]["firewall_rules"],
         {
             "name": "partner-api",
             "description": "取引先の在庫の API を呼ぶ",
@@ -295,7 +299,7 @@ def test_firewall_rules_follow_the_rules(
 
 @pytest.mark.req("FR-NET-18")
 def test_common_rules_are_changed_only_by_admins(
-    client: TestClient, requests: Requests, hub: demo.DemoGitHub
+    client: TestClient, requests: Requests, hub: DemoGitHub
 ) -> None:
     form = requests.form("firewall_common")
     rules = form["value"]["firewall_rules"]

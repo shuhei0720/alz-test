@@ -2,8 +2,8 @@
 id: ADR-0019
 title: Check the whole path from request to use with mock users and a sample app
 status: approved
-updated: 2026-12-20
-source_hash: "8aa79baa22a2"
+updated: 2026-12-29
+source_hash: "ab01c4968c42"
 ---
 
 # ADR-0019: Check the whole path from request to use with mock users and a sample app
@@ -31,7 +31,7 @@ and we also want to avoid holding a password at all ([ADR-0010](ADR-0010-no-secr
 - The first sample is an internal one in corp (one virtual machine, and storage used only through a private endpoint).
   Inside the virtual machine, it checks name resolution, reading and writing data with a managed identity, and that it cannot freely reach the internet.
   This sample itself produces recommendations and noncompliance (virtual machine backup, updates, and so on).
-- An internet-facing sample (online) needs vending of a new subscription, so it is done together with that check.
+- There is no internet-facing sample (online).
 - The scenario to check (request, vending, deployment, checking costs and compliance, exemptions, decommissioning) and the results are recorded in a document.
 
 ## Reasons

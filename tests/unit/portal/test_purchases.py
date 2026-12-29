@@ -13,17 +13,23 @@ from alzkit import schema
 from alzkit.arm import ArmClient, ArmError
 from alzkit.paths import RepoPaths
 from alzportal import demo
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
 from alzportal.demo_purchases import PRODUCTS
-from alzportal.forms import KINDS, Forms, Invalid
+from alzportal.forms import Forms, Invalid
 from alzportal.prices import GLOBAL_TYPES, REGIONAL_TYPES, Prices, Unsupported
 from alzportal.records import REQUEST
+from alzportal.request_kinds import KINDS
 from alzportal.requests import Requests
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
-SATO = demo.BY_KEY["sato"].principal
+SATO = BY_KEY["sato"].principal
 KIND = {kind.key: kind for kind in KINDS}
-BOUGHT = demo.LANDING_ZONES["sales-portal"]["purchases"]
+BOUGHT = LANDING_ZONES["sales-portal"]["purchases"]
 REASON = "推論の負荷が読めるようになったので、従量課金より安い予約にしたい。"
 PTU = {
     "name": "chat-ptu",
@@ -57,11 +63,11 @@ DEFENDER = {
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _price(sku: str, term: str) -> float:
@@ -84,7 +90,7 @@ def test_purchase_form_adds_and_never_shows_what_was_bought(requests: Requests) 
 
 @pytest.mark.req("FR-VND-10")
 def test_purchase_is_added_after_what_was_bought(forms: Forms) -> None:
-    current = demo.LANDING_ZONES["sales-portal"]
+    current = LANDING_ZONES["sales-portal"]
 
     merged = forms.merged(KIND["purchase"], current, {"purchases": [PTU]})
 
@@ -95,7 +101,7 @@ def test_purchase_is_added_after_what_was_bought(forms: Forms) -> None:
 
 @pytest.mark.req("FR-VND-10")
 def test_problems_point_at_the_added_purchase(forms: Forms) -> None:
-    current = demo.LANDING_ZONES["sales-portal"]
+    current = LANDING_ZONES["sales-portal"]
     tokyo = {**PTU, "location": "japaneast"}
     definition = forms.merged(KIND["purchase"], current, {"purchases": [tokyo, BOUGHT[0]]})
 
@@ -130,7 +136,7 @@ def test_kinds_of_purchase_match_the_schema(repo: RepoPaths) -> None:
 
 @pytest.mark.req("FR-VND-10")
 def test_purchase_request_carries_the_estimate(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     found = requests.submit(SATO, "purchase", "sales-portal", {"purchases": [PTU]}, REASON)
 
@@ -149,7 +155,7 @@ def test_purchase_request_carries_the_estimate(
 
 @pytest.mark.req("FR-VND-10")
 def test_purchase_over_the_limit_is_refused_before_the_pull_request(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     with pytest.raises(Invalid) as raised:
         requests.submit(SATO, "purchase", "sales-portal", {"purchases": [FABRIC]}, REASON)
@@ -183,9 +189,7 @@ def test_purchase_that_cannot_be_priced_is_refused(requests: Requests) -> None:
 
 
 @pytest.mark.req("FR-VND-10")
-def test_purchase_goes_on_when_azure_cannot_be_asked(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_purchase_goes_on_when_azure_cannot_be_asked(requests: Requests, hub: DemoGitHub) -> None:
     def broken(landing_zone: str, items: list[Any]) -> Any:
         asked = httpx.Request("GET", "https://management.azure.com/x/catalogs")
         raise ArmError(httpx.Response(403, json={"error": {"code": "Denied"}}, request=asked))
@@ -200,7 +204,7 @@ def test_purchase_goes_on_when_azure_cannot_be_asked(
     assert "概算: 出せませんでした" in pull["body"]
 
 
-def test_other_requests_carry_no_estimate(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_other_requests_carry_no_estimate(requests: Requests, hub: DemoGitHub) -> None:
     found = requests.submit(SATO, "budget", "sales-portal", {"budget": 40000}, REASON)
 
     assert found.estimate is None
@@ -250,7 +254,7 @@ def test_skus_come_from_the_catalog(prices: Prices) -> None:
         prices.skus("sales-portal", "VirtualMachines", "westus")
 
 
-def test_skus_are_remembered(platform: Any, directory: Any, azure: demo.DemoAzure) -> None:
+def test_skus_are_remembered(platform: Any, directory: Any, azure: DemoAzure) -> None:
     asked: list[str] = []
 
     def counting(request: httpx.Request) -> httpx.Response:
@@ -258,7 +262,7 @@ def test_skus_are_remembered(platform: Any, directory: Any, azure: demo.DemoAzur
             asked.append(request.url.path)
         return azure._handle(request)
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(counting))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(counting))
     prices = Prices(platform, arm, directory.all)
 
     prices.skus("sales-portal", "VirtualMachines", "japaneast")

@@ -31,6 +31,7 @@ from alzkit import naming, release
 from alzkit.config import Agents, Platform
 from alzportal import i18n
 from alzportal.agents.definitions import answer_language
+from alzportal.demo_http import json_response
 from alzportal.i18n import Language, pick
 
 USAGE = {
@@ -304,7 +305,7 @@ class DemoFoundry:
         version = request.url.params.get("api-version")
         if (version is not None) == bool(_RESPONSES.fullmatch(path)) or version not in (None, "v1"):
             message = f"api-version does not match: {path} {version}"
-            return _json({"error": {"code": "BadRequest", "message": message}}, 400)
+            return json_response({"error": {"code": "BadRequest", "message": message}}, 400)
         versions = _VERSIONS.fullmatch(path)
         if versions:
             key = (versions.group(1), versions.group(2))
@@ -319,8 +320,8 @@ class DemoFoundry:
                     "definition": body["definition"],
                 }
                 found.append(made)
-                return _json(made)
-            return _json({"object": "list", "data": found[::-1], "has_more": False})
+                return json_response(made)
+            return json_response({"object": "list", "data": found[::-1], "has_more": False})
         responses = _RESPONSES.fullmatch(path)
         if responses and request.method == "POST":
             if self._delay:
@@ -328,13 +329,17 @@ class DemoFoundry:
             body = json.loads(request.content)
             self.requests.append(body)
             return self._respond(responses.group(1), body)
-        return _json({"error": {"code": "NotFound", "message": f"Not in the demo: {path}"}}, 404)
+        return json_response(
+            {"error": {"code": "NotFound", "message": f"Not in the demo: {path}"}}, 404
+        )
 
     def _respond(self, project: str, body: dict[str, Any]) -> httpx.Response:
         reference = body["agent_reference"]
         version = self._version(project, reference)
         if version is None:
-            return _json({"error": {"code": "invalid_request", "message": "No such version"}}, 400)
+            return json_response(
+                {"error": {"code": "invalid_request", "message": "No such version"}}, 400
+            )
         items = body["input"] if isinstance(body["input"], list) else []
         outputs = {
             item["call_id"]: item["output"]
@@ -349,7 +354,7 @@ class DemoFoundry:
                 str(item.get("content", "")) for item in items if item.get("role") == "user"
             )
             if _blocked(text):
-                return _json(
+                return json_response(
                     {
                         "error": {
                             "code": "content_filter",
@@ -378,7 +383,7 @@ class DemoFoundry:
             }
         response_id = f"resp_{secrets.token_hex(12)}"
         self._responses[response_id] = state
-        return _json(
+        return json_response(
             {
                 "id": response_id,
                 "object": "response",
@@ -440,13 +445,13 @@ class DemoFoundry:
         if request.url.host.endswith(".blob.core.windows.net") and path.endswith(
             f"/{release.EVALUATION}"
         ):
-            return _json(self.evaluation())
+            return json_response(self.evaluation())
         workspace = naming.platform_resources(self._platform)["log_analytics_workspace_id"]
         if path == f"{workspace}/query" and request.method == "POST":
-            return _json({"tables": [_activity()]})
+            return json_response({"tables": [_activity()]})
         if path == f"{naming.portal(self._platform).foundry_id}/models":
             retires = datetime.now(UTC).date() + timedelta(days=300)
-            return _json(
+            return json_response(
                 {
                     "value": [
                         {
@@ -622,7 +627,3 @@ def _message(text: str) -> dict[str, Any]:
         "content": [{"type": "output_text", "text": text}],
         "status": "completed",
     }
-
-
-def _json(body: Any, status: int = 200) -> httpx.Response:
-    return httpx.Response(status, json=body)

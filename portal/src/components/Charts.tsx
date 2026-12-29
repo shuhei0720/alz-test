@@ -7,10 +7,12 @@ import { defineText, useText } from "../i18n";
 
 const TEXT = defineText(
   {
+    showTable: "表で見る",
     budget: (ratio: string) => `予算の ${ratio}`,
     columns: (title: string) => `${title}。左右の矢印キーで、日ごとの値を読めます。`,
   },
   {
+    showTable: "Show as a table",
     budget: (ratio: string) => `${ratio} of the budget`,
     columns: (title: string) => `${title}. Use the left and right arrow keys to read each day.`,
   },
@@ -88,10 +90,70 @@ function ticks(max: number) {
   return found;
 }
 
-export type Column = { key: string; label: string; value: number };
+type Column = { key: string; label: string; value: number };
+
+/** 日ごとの値の図。棒グラフと、同じ値の表を切り替えられる。 */
+export function DailyFigure({
+  title,
+  head,
+  columns,
+  format,
+  axis,
+  note,
+}: {
+  title: string;
+  /** 表の見出し（日付、値）。 */
+  head: [string, string];
+  columns: Column[];
+  /** 値の書き方。 */
+  format: (value: number) => string;
+  /** 横の目盛りに出す文字。出さない棒は、空。 */
+  axis: (column: Column, index: number) => string;
+  /** 図の下に添える文。 */
+  note?: string;
+}) {
+  const text = useText(TEXT);
+  const [table, setTable] = useState(false);
+  return (
+    <figure className="figure">
+      <figcaption className="figure__head">
+        <span className="figure__title">{title}</span>
+        <button
+          type="button"
+          className="button button--ghost"
+          aria-pressed={table}
+          onClick={() => setTable(!table)}
+        >
+          {text.showTable}
+        </button>
+      </figcaption>
+      {table ? (
+        <table className="plain figure__table">
+          <thead>
+            <tr>
+              <th scope="col">{head[0]}</th>
+              <th scope="col">{head[1]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {columns.map((column) => (
+              <tr key={column.key}>
+                <th scope="row">{column.label}</th>
+                <td>{format(column.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <Columns title={title} columns={columns} format={format} axis={axis} />
+      )}
+      {note && <p className="figure__note">{note}</p>}
+    </figure>
+  );
+}
 
 /** 日ごとの棒グラフ。棒に合わせる（指す、または左右の矢印キー）と、その日の値を出す。 */
-export function Columns({
+function Columns({
   title,
   columns,
   format,

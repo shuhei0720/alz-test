@@ -2,10 +2,10 @@
 id: LRN-005
 title: Vending and teams
 status: approved
-updated: 2026-12-27
+updated: 2026-12-29
 summary: From landing zone and team definitions to subscriptions, VNets and access
 minutes: 40
-source_hash: "f66476f872ad"
+source_hash: "2733ea3602d6"
 ---
 
 # Vending and teams
@@ -46,6 +46,7 @@ flowchart LR
   S --> N["VNet and subnets"]
   S --> E["Policy exemptions"]
   S --> G["Agent project"]
+  S --> K["Only when requested<br/>AI services, data services, Databricks service"]
 ```
 
 | File | What it creates |
@@ -57,6 +58,7 @@ flowchart LR
 | [dns.tf](../../stacks/landing-zones/dns.tf) | Custom Private DNS zones |
 | [flow-logs.tf](../../stacks/landing-zones/flow-logs.tf) | VNet flow logs |
 | [agents.tf](../../stacks/landing-zones/agents.tf) | Agent project |
+| [services.tf](../../stacks/landing-zones/services.tf), [data-service.tf](../../stacks/landing-zones/data-service.tf), [databricks.tf](../../stacks/landing-zones/databricks.tf) | AI services, data services, Databricks service (4.8) |
 | [purchases.tf](../../stacks/landing-zones/purchases.tf) | Role for the identity that buys reservations |
 
 ## 2. Landing zone definitions
@@ -66,8 +68,6 @@ flowchart LR
 A landing zone definition is a YAML file under `config/landing-zones/`. One file is one landing zone, and the file name (without the
 extension) is the name of the landing zone. The name goes into the name of the Azure subscription, the name of the budget, the state file name
 and more. The rule for the name is in the validation of the stack's variable.
-
-From [stacks/landing-zones/variables.tf](../../stacks/landing-zones/variables.tf).
 
 ```hcl
 variable "name" {
@@ -80,6 +80,8 @@ variable "name" {
   }
 }
 ```
+
+(Lines 1 to 9 of [stacks/landing-zones/variables.tf](../../stacks/landing-zones/variables.tf))
 
 ### 2.2 Items
 
@@ -101,6 +103,7 @@ the CI validation, the portal's request forms and the explanatory text.
 | `private_dns_zones` | Optional | Custom Private DNS zones | Zones in the connectivity subscription |
 | `firewall_rules` | Optional | Traffic that Azure Firewall lets through | Per-landing-zone rules (effective in corp under `production`) |
 | `exemptions` | Optional | Policies that are not applied | Policy exemptions |
+| `services` | Optional | Services the platform creates inside (`ai`, `data`, `databricks`) | AI services, data services, Databricks service (4.8) |
 | `purchases` | Optional | Reservation purchases | Reservations (chapter 8) |
 | `decommissioned` | Optional | No longer used | Moved to the decommissioned management group (chapter 9) |
 | `removed` | Optional | Cancel | Deletes what was created (chapter 9) |
@@ -112,18 +115,20 @@ From `config/landing-zones/sales-portal.yaml` (requests rewrite this file, so it
 ```yaml
 networks:
   japaneast:
-    size: 23
-    # Subnets the platform creates (optional). Azure chooses the ranges from the free space in the VNet.
-    # Users can add and change them on their own.
+    size: 22
     subnets:
-      - name: snet-app
-        size: 26
-      - name: snet-data
-        size: 27
-      - name: snet-batch
-        size: 24
+    - name: snet-app
+      size: 26
+    - name: snet-data
+      size: 27
+    - name: snet-batch
+      size: 24
+    - name: snet-test
+      size: 24
 ```
 
+`subnets` are the subnets the platform creates (optional). Azure chooses the ranges from the free space in the VNet. Users can add and change
+them on their own.
 `size` is the size of the address range (the prefix length). You do not write the addresses themselves. The platform allocates a free
 range from an IPAM (IP address management) pool. Because no person picks the ranges, the addresses of landing zones never overlap.
 
@@ -216,8 +221,6 @@ machines, so without it not a single virtual machine could be created in a vende
 
 If the definition has no `subscription_id`, the stack creates a subscription alias, which creates a new subscription.
 
-From [stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf).
-
 ```hcl
 resource "azapi_resource_action" "subscription" {
   count = local.create ? 1 : 0
@@ -237,6 +240,8 @@ resource "azapi_resource_action" "subscription" {
     properties = { billingScope = sensitive(data.azapi_resource.billing[0].output.scope) }
   }
 ```
+
+(Lines 147 to 163 of [stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf))
 
 - It only creates; it never deletes. Even when the platform is rebuilt, the same subscription keeps being used under the same name.
 - The ID of the billing scope (`billingScope`) is not made public, so it is not in the settings files. Seeding keeps the one chosen in the initial setup
@@ -272,7 +277,8 @@ After the merge, the team stack runs first, so the assignment is made.
 ### 4.4 Budget and common settings
 
 The stack creates the budget `budget-<name>`. It e-mails the owner (`owner`) when the month-end forecast exceeds 100% and when the actual cost
-exceeds 80% and 100%. It does not stop billing.
+exceeds 80% and 100%. It does not stop billing. Azure does not allow a budget on a newly created subscription for 48 hours, so there it is
+added by the first apply after 48 hours have passed (the daily scheduled run, for example).
 
 The common settings placed in every subscription (Defender for Cloud plans and contacts, sending the activity log, service health alerts) are
 placed by the module [modules/subscription-settings](../../modules/subscription-settings/main.tf). It is the same part as for the platform
@@ -291,7 +297,8 @@ only the parts that concern vending are listed.
   (`snet-mcp`, /26), for private endpoints (`snet-pe`, /26) and for the AI gateway (`snet-gateway`, /27) ([ADR-0012](../adr/ADR-0012-ai-workloads.en.md),
   [ADR-0045](../adr/ADR-0045-ai-workload-network.en.md)).
 - The inside of the VNet (adding subnets or NSG rules) is the part users may change. After creation, the VNet itself is not compared for drift.
-  Only the size and the DNS servers stay owned by the platform (`azapi_update_resource.network`).
+  Only the size, the DNS servers, the route table attached to the platform's subnets, and the tags stay owned by the platform
+  (`azapi_update_resource` in network.tf).
 
 ### 4.6 Policy exemptions
 
@@ -378,7 +385,7 @@ What goes into the state is also split into three groups.
 | Group | What | When users change it |
 |:--|:--|:--|
 | The platform keeps managing it | Placement, the role assignments written in the definition, budget, Defender for Cloud, activity log, service health alerts, network group membership, Private DNS zone links | The daily run puts it back to match the definition |
-| Created once and handed over | VNet, subnets, NSGs | Not put back |
+| Created once and handed over | VNet, subnets, NSGs | Not put back (the VNet's size and DNS servers, the attached route table, and the tags are put back) |
 | The user's own | Resources users create, role assignments users add | Not touched. Not put in the state |
 
 If users' resources were in the state, every change users make would become a difference from the platform. The platform looks only at what it created.
@@ -396,6 +403,7 @@ The definition is `config/teams/<name>.yaml`, the schema is [schemas/team.schema
 | `display_name`, `description` | Display name and description |
 | `admins` | Team administrators (UPNs or object IDs of people in the tenant). They can add and remove members in the portal without a request |
 | `applications` | App registrations. Redirect URIs such as `web_redirect_uris`, and `federated_credentials` (a GitHub Actions environment or a managed identity) |
+| `ai`, `data`, `databricks` | Use the services shared in the company as this team (4.8). In `ai`, you can also write the monthly cost limit and the apps that use it |
 
 ### 6.2 What the entra stack creates
 
@@ -446,10 +454,11 @@ Platform administrators never see the password (10.6 of [DES-008](../design/DES-
 
 ### 7.1 The path
 
-The portal has no permission to change Azure. A request becomes a PR that changes configuration files, and goes through the same checks, plan,
-approval and apply as a PR made by hand. This was decided in [ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md). With a
-single path for changes, every change gets the same checks and records, and what a compromised portal could change is limited to the
-configuration files.
+The portal has no permission to change the platform or landing zones. A request becomes a PR that changes configuration files, and goes through
+the same checks, plan, approval and apply as a PR made by hand. This was decided in
+[ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md). With a single path for changes, every change gets the same checks and
+records, and what a compromised portal could change with PRs is limited to the configuration files.
+Apart from PRs, all it can do is add and remove team members, create accounts, and start a deploy, a destroy or a retry with the contents of `main`.
 
 ```mermaid
 sequenceDiagram
@@ -467,7 +476,7 @@ sequenceDiagram
   P-->>U: Progress
 ```
 
-- The PR title is `request <number>: <kind>`, written in Japanese (ADR-0048 keeps the text of PRs made from requests in Japanese). The body contains only the number, the kind, the target file, the estimate (for reservation purchases)
+- The PR title is `request <number>: <kind> (<target name>)`, written in Japanese (ADR-0048 keeps the text of PRs made from requests in Japanese). The body contains only the number, the kind, the target file, the estimate (for reservation purchases)
   and a link to the request's screen in the portal. The requester's name and reason are kept only in the portal's records and are not put in the
   repository (`_send` in `src/alzportal/requests.py`).
 - Only requests that are "Waiting for approval" (all checks passed) can be approved. The portal merges with squash, naming the head commit of the
@@ -479,12 +488,13 @@ sequenceDiagram
 
 ### 7.2 Kinds of request
 
-The kinds of request are in `KINDS` in [src/alzportal/forms.py](../../src/alzportal/forms.py). A kind is decided by which items of which file it changes.
+The kinds of request are in `KINDS` in [src/alzportal/request_kinds.py](../../src/alzportal/request_kinds.py). A kind is decided by which items of which file it changes.
+Only questions are not in `KINDS`; `ask` in `src/alzportal/requests.py` handles them.
 
 | File it changes | Kinds |
 |:--|:--|
-| Landing zone definition | Subscription vending, VNet vending and expansion, Access grant, Budget change, Display name and owner change, Policy exemption, Defender for Cloud plan change, Reservation purchase, Private DNS zone creation, Firewall opening, Subscription decommissioning |
-| Team definition | Team creation, Team change, App registration |
+| Landing zone definition | Subscription vending, VNet vending and expansion, Access grant, Budget change, Display name and owner change, Policy exemption, Defender for Cloud plan change, Reservation purchase, Private DNS zone creation, Firewall opening, AI services, Data services, Databricks service, Subscription decommissioning |
+| Team definition | Team creation, Team change, App registration, Use AI, Use data, Use Databricks |
 | (not a PR) | Account creation, questions |
 | Platform settings (`config/settings.yaml`) | Address reservation and release, Platform settings, Platform-wide exemptions, Common firewall rules, Platform configuration |
 
@@ -496,13 +506,13 @@ It deletes VNets and more, so a platform administrator does it with a PR.
 A PR that the portal's GitHub App was involved in fails at the first step of CI if it changes anything other than `config/landing-zones/`,
 `config/teams/` and `config/settings.yaml`. This check is written directly in the workflow file, and the App has no permission to change workflow files.
 
-From "Limit what the portal may change" in [.github/workflows/ci.yaml](../../.github/workflows/ci.yaml).
-
 ```bash
           changed="$(git diff --name-only --no-renames origin/main...HEAD)"
           outside="$(grep -v -e '^config/landing-zones/' -e '^config/teams/' -e '^config/settings\.yaml$' <<< "$changed" || true)"
           if [ -n "$outside" ]; then
 ```
+
+(Lines 55 to 57 of [.github/workflows/ci.yaml](../../.github/workflows/ci.yaml))
 
 This check is effective only when `main` is protected and a PR and a passing `Static checks` are required. Setting up the protection is part of the
 initial setup (LRN-008 (operations)).
@@ -530,8 +540,8 @@ send it through request and approval like any other change. This was decided in 
 |:--|:--|:--|
 | Request | "Subscription decommissioning" | None (a platform administrator submits a PR) |
 | Subscription | Moves to the decommissioned management group | Goes back directly under the top-level management group |
-| Users' resources | Not deleted. New resources can no longer be created | Not deleted. If any remain in the VNet, deleting the VNet fails |
-| What the platform created | Stays (the agent project and exemptions are deleted) | Role assignments, budget, VNets and more are deleted |
+| Users' resources | Not deleted. New resources can no longer be created | Those in other resource groups are not deleted. Those placed in the network resource group are deleted with it. If anything that uses the VNet remains, deleting the VNet fails |
+| What the platform created | Stays (the agent project and exemptions are deleted) | Role assignments, budget, VNets, the AI services, data services and Databricks service (with the data in them) and more are deleted |
 
 To undo a decommissioning, delete the `decommissioned: true` line.
 
@@ -563,7 +573,7 @@ From the table in [OPS-004](../operations/OPS-004-vending.en.md), the common one
 | Creating the subscription fails with `SubscriptionCountReachedLimit` | The billing account's limit on the number of subscriptions. Use an existing one, or ask Azure support to raise the limit |
 | The plan fails with `Resource not found` for `data.azapi_resource.exempted_assignment` | The exemption's `assignment` names an assignment that does not exist |
 | The plan check fails with "deletion without permission" | `removed: true` was not written for a cancellation |
-| Approval shows "Could not merge the PR" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
+| Approval shows "Could not merge the pull request" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
 | Team members cannot be changed in the portal (403) | The portal's identity is not an owner of that group. In the Entra admin center, add the portal's identity to the owners |
 
 ## Check your understanding

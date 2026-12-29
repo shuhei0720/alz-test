@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from alzportal import demo
+from alzportal.demo_github import PACE, DemoGitHub
 
 from .conftest import sign_in
 
@@ -23,13 +23,13 @@ def _rows(client: TestClient, persona: str) -> dict[str, dict[str, Any]]:
     return {row["landing_zone"] or row["display_name"]: row for row in rows}
 
 
-def _put(hub: demo.DemoGitHub, name: str, definition: dict[str, Any]) -> None:
+def _put(hub: DemoGitHub, name: str, definition: dict[str, Any]) -> None:
     hub.files[f"config/landing-zones/{name}.yaml"] = json.dumps(definition)
 
 
-def _later(hub: demo.DemoGitHub) -> None:
+def _later(hub: DemoGitHub) -> None:
     """見本の GitHub の時計を進めて、検査や適用を終わらせる。"""
-    passed = hub.clock() + 5 * demo.PACE
+    passed = hub.clock() + 5 * PACE
     hub.clock = lambda: passed
 
 
@@ -82,7 +82,7 @@ def test_people_see_only_subscriptions_they_have_a_role_on(client: TestClient) -
 
 
 def test_definition_waiting_for_its_subscription_is_shown_only_to_admins(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     definition = {
         "display_name": "経費精算",
@@ -101,7 +101,7 @@ def test_definition_waiting_for_its_subscription_is_shown_only_to_admins(
 
 
 def test_decommissioned_removed_and_misplaced_are_marked(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     definitions = hub.definitions()
     _put(hub, "data-lab", {**definitions["data-lab"], "decommissioned": True})
@@ -120,7 +120,7 @@ def test_decommissioned_removed_and_misplaced_are_marked(
     assert rows["sales-portal"]["misplaced"] is False
 
 
-def test_approved_requests_are_the_history(client: TestClient, hub: demo.DemoGitHub) -> None:
+def test_approved_requests_are_the_history(client: TestClient, hub: DemoGitHub) -> None:
     sign_in(client, "sato")
     value = {"budget": 50000}
     body = {"kind": "budget", "landing_zone": "sales-portal", "value": value, "reason": REASON}

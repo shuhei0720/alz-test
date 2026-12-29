@@ -1,11 +1,10 @@
 // ひな形の直しを取り込む画面。ポータルの「管理」から開く。
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { Callout } from "../../src/components/Callout";
 import { defineText, useText } from "../../src/i18n";
 import { TEMPLATE } from "../../src/template";
 import { Frame } from "./Frame";
-import { type App, installUrl } from "./github";
+import { ThrowawaySteps, UsedApp } from "./ThrowawaySteps";
 import { begin, load, look, type Outcome, resume, type Survey } from "./update";
 
 /** 一覧に出す数の上限。 */
@@ -17,18 +16,9 @@ const TEXT = defineText(
     sub: "新しい版の直しを、プル リクエストにする",
     lead: (repository: string) =>
       `ひな形（${TEMPLATE}）の新しい版の直しを、${repository} のブランチに置きます。main には、あなたがプル リクエストを作って、検査に通してから入れます。`,
-    how: "GitHub の画面へ移るので、次の順に押してください。終わると、この画面に戻ります。",
-    create: "「Create GitHub App」を押す。",
-    install: (repository: string) =>
-      `続けて出る画面で「Only select repositories」を選び、${repository} だけを選んで「Install」を押す。`,
     why: "作るのは、この取り込みにだけ使う、使い捨ての GitHub App です。ブランチを置くと、自動でリポジトリから外し、鍵も捨てます。ワークフローを書き換える権限は、ポータルには持たせていないので、ここで 1 回だけ使います。",
     settings: "config/ の、あなたが書いた設定は、書き換えません。",
-    start: "GitHub で始める",
-    restart: "はじめからやり直す",
-    installButton: "GitHub で入れる",
     working: "取り込んでいます。数分かかることがあります。この画面を、閉じないでください。",
-    problem: "できませんでした",
-    retry: "もう一度試す",
     unknown: "取り込む先のリポジトリが、分かりません",
     unknownBody: "ポータルの「管理」から、開いてください。",
     current: "最新です",
@@ -52,26 +42,15 @@ const TEXT = defineText(
     lost: "前に取り込んだ版が、分かりませんでした",
     lostBody:
       "config/ のほかのファイルを、すべて、ひな形の最新の版に合わせました。ひな形で消されたファイルと、config/ のファイルは、そのままです。",
-    used: "使い終わった GitHub App は、もう何もできません。",
-    remove: "GitHub の画面で消す",
   },
   {
     title: "Take in the template's changes",
     sub: "Turn the changes of the new version into a pull request",
     lead: (repository: string) =>
       `Puts the changes of the new version of the template (${TEMPLATE}) on a branch of ${repository}. You open a pull request and merge it into main after the checks pass.`,
-    how: "You move to GitHub. Do these two things there, and you come back to this page.",
-    create: "Choose Create GitHub App.",
-    install: (repository: string) =>
-      `On the next page, choose Only select repositories, select only ${repository}, and choose Install.`,
     why: "This creates a throwaway GitHub App that is used only for this update. When the branch is in place, the app is removed from the repository and its key is thrown away. The portal is not allowed to rewrite workflows, so that permission is used here, once.",
     settings: "The settings you wrote under config/ are not rewritten.",
-    start: "Start on GitHub",
-    restart: "Start over",
-    installButton: "Install on GitHub",
     working: "Taking in the changes. This can take a few minutes. Do not close this page.",
-    problem: "Could not do this",
-    retry: "Try again",
     unknown: "The repository to update is unknown",
     unknownBody: "Open this page from the Admin page of the portal.",
     current: "Up to date",
@@ -95,8 +74,6 @@ const TEXT = defineText(
     lost: "The version taken in before is unknown",
     lostBody:
       "Every file outside config/ was set to the latest version of the template. Files the template deleted, and the files under config/, are left as they are.",
-    used: "The GitHub App that was used can no longer do anything.",
-    remove: "Delete it on GitHub",
   },
 );
 
@@ -126,30 +103,22 @@ export function UpdateApp() {
           <p>{text.currentBody}</p>
         </Callout>
       ) : (
-        <>
-          {found.error && (
-            <div role="alert">
-              <Callout tone="danger" title={text.problem}>
-                <p>{found.error.message}</p>
-                <p className="steps__actions">
-                  <button type="button" className="button" onClick={() => void found.refetch()}>
-                    {text.retry}
-                  </button>
-                </p>
-              </Callout>
-            </div>
-          )}
-          <p>{text.lead(repository)}</p>
-          {seen.data && <News survey={seen.data} />}
-          <p>{text.how}</p>
-          <ol>
-            <li>{text.create}</li>
-            <li>{text.install(repository)}</li>
-          </ol>
+        <ThrowawaySteps
+          repository={repository}
+          app={app}
+          begin={begin}
+          failure={found.error}
+          onRetry={() => void found.refetch()}
+          lead={
+            <>
+              <p>{text.lead(repository)}</p>
+              {seen.data && <News survey={seen.data} />}
+            </>
+          }
+        >
           <p>{text.why}</p>
           <p>{text.settings}</p>
-          <Actions repository={repository} app={app} />
-        </>
+        </ThrowawaySteps>
       )}
     </Frame>
   );
@@ -187,34 +156,6 @@ function Listed({ items, link }: { items: string[]; link?: (item: string) => str
       ))}
       {items.length > SHOWN && <li>{text.more(items.length - SHOWN)}</li>}
     </ul>
-  );
-}
-
-function Actions({ repository, app }: { repository: string; app?: App }) {
-  const text = useText(TEXT);
-  const [error, setError] = useState("");
-  const start = () => {
-    setError("");
-    begin(repository).catch((failure: Error) => setError(failure.message));
-  };
-  return (
-    <>
-      <p className="steps__actions">
-        {app && (
-          <a className="button" href={installUrl(app)}>
-            {text.installButton}
-          </a>
-        )}
-        <button type="button" className={app ? "button button--ghost" : "button"} onClick={start}>
-          {app ? text.restart : text.start}
-        </button>
-      </p>
-      {error && (
-        <p role="alert" className="form__error">
-          {error}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -269,12 +210,7 @@ function Done({
           <p>{text.lostBody}</p>
         </Callout>
       )}
-      <p>
-        {text.used}{" "}
-        <a href={used} target="_blank" rel="noreferrer">
-          {text.remove}
-        </a>
-      </p>
+      <UsedApp href={used} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import pytest
 
 from alzkit import docs
 from alzkit.paths import RepoPaths
-from alzportal import i18n
+from alzportal import documents, i18n
 from alzportal.documents import Library
 
 pytestmark = pytest.mark.req("FR-PRT-10")
@@ -65,6 +65,14 @@ def test_snippet_is_plain_text(library: Library) -> None:
     for snippet in snippets:
         assert not set(snippet) & set("#|`*[]")
         assert "](" not in snippet and ".md" not in snippet
+
+
+def test_snippet_does_not_start_inside_a_link() -> None:
+    """抜粋の頭が、リンクのどこに当たっても、リンク先を残さない。"""
+    body = "前の文。[設計](../design/DES-005-network.md)の 6 章を見る。" + "続きの文。" * 40
+    for position in range(len(body)):
+        snippet = documents._snippet(body, position)
+        assert ".md" not in snippet and "(" not in snippet and "]" not in snippet
 
 
 @pytest.mark.req("FR-AGT-14")

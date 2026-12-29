@@ -10,47 +10,47 @@
 |:--|:--|:--|:--|
 | ADR-0001 | [リポジトリを公開する](adr/ADR-0001-public-repository.md) | 承認済み | 2026-12-17 |
 | ADR-0002 | [Terraform のプロバイダーは azapi だけを使う](adr/ADR-0002-azapi-only.md) | 承認済み | 2026-12-19 |
-| ADR-0003 | [スタック、state、ID を信頼境界ごとに分ける](adr/ADR-0003-stacks-and-identities.md) | 承認済み | 2026-12-23 |
-| ADR-0004 | [入力は YAML にし、高額な部品はプロファイルで切り替える](adr/ADR-0004-yaml-and-profiles.md) | 承認済み | 2026-12-19 |
+| ADR-0003 | [スタック、state、ID を信頼境界ごとに分ける](adr/ADR-0003-stacks-and-identities.md) | 承認済み | 2026-12-29 |
+| ADR-0004 | [入力は YAML にし、高額な部品はプロファイルで切り替える](adr/ADR-0004-yaml-and-profiles.md) | 承認済み | 2026-12-29 |
 | ADR-0005 | [ネットワークを Azure Virtual Network Manager で管理する](adr/ADR-0005-network-manager.md) | 承認済み | 2026-12-19 |
-| ADR-0006 | [Private DNS のインターネットへのフォールバックを有効にする](adr/ADR-0006-dns-internet-fallback.md) | 承認済み | 2026-12-18 |
-| ADR-0007 | [テストは pytest で書き、実環境テストを先に書く](adr/ADR-0007-testing.md) | 承認済み | 2026-12-24 |
-| ADR-0008 | [Terraform 以外のコードは Python で書く](adr/ADR-0008-python.md) | 承認済み | 2026-12-17 |
-| ADR-0009 | [ポータルは申請を PR にし、Azure を直接変更しない](adr/ADR-0009-portal-requests-become-pull-requests.md) | 承認済み | 2026-12-18 |
+| ADR-0006 | [Private DNS のインターネットへのフォールバックを有効にする](adr/ADR-0006-dns-internet-fallback.md) | 承認済み | 2026-12-29 |
+| ADR-0007 | [テストは pytest で書き、実環境テストを先に書く](adr/ADR-0007-testing.md) | 承認済み | 2026-12-29 |
+| ADR-0008 | [Terraform 以外のコードは Python で書く](adr/ADR-0008-python.md) | 承認済み | 2026-12-29 |
+| ADR-0009 | [ポータルは申請を PR にし、Azure を直接変更しない](adr/ADR-0009-portal-requests-become-pull-requests.md) | 承認済み | 2026-12-29 |
 | ADR-0010 | [認証はマネージド ID と OIDC で行い、シークレットを持たない](adr/ADR-0010-no-secrets.md) | 承認済み | 2026-12-17 |
 | ADR-0011 | [エージェントが読める範囲を、Azure の権限とポータルの絞り込みで強制する](adr/ADR-0011-agent-read-scope.md) | 承認済み | 2026-12-19 |
-| ADR-0012 | [AI ワークロードは既存の管理グループ階層に載せる](adr/ADR-0012-ai-workloads.md) | 承認済み | 2026-12-27 |
-| ADR-0013 | [文書はリポジトリで管理し、ポータルで見せる](adr/ADR-0013-documentation.md) | 承認済み | 2026-12-22 |
-| ADR-0014 | [常設部分を基盤の外に置き、基盤は作って消せるようにする](adr/ADR-0014-control-plane-outside-landing-zone.md) | 承認済み | 2026-12-17 |
-| ADR-0015 | [基盤の費用を、利用者の費用に比例して配賦する](adr/ADR-0015-platform-cost-allocation.md) | 承認済み | 2026-12-18 |
-| ADR-0016 | [Defender for Cloud のプランと通知先は Terraform が設定し、適用除外は申請と PR で管理する](adr/ADR-0016-defender-for-cloud.md) | 承認済み | 2026-12-24 |
-| ADR-0017 | [費用と準拠のダッシュボード、定期通知は、ポータルが Azure から読んで作る](adr/ADR-0017-dashboards-and-notifications.md) | 承認済み | 2026-12-19 |
-| ADR-0018 | [同じ要件を満たせるなら安い方式を選ぶ](adr/ADR-0018-cost-efficiency.md) | 承認済み | 2026-12-19 |
-| ADR-0019 | [模擬利用者とサンプルアプリで、申請から利用までを通しで確認する](adr/ADR-0019-mock-users-and-sample-apps.md) | 承認済み | 2026-12-20 |
+| ADR-0012 | [AI ワークロードは既存の管理グループ階層に載せる](adr/ADR-0012-ai-workloads.md) | 承認済み | 2026-12-29 |
+| ADR-0013 | [文書はリポジトリで管理し、ポータルで見せる](adr/ADR-0013-documentation.md) | 承認済み | 2026-12-29 |
+| ADR-0014 | [常設部分を基盤の外に置き、基盤は作って消せるようにする](adr/ADR-0014-control-plane-outside-landing-zone.md) | 承認済み | 2026-12-29 |
+| ADR-0015 | [基盤の費用を、利用者の費用に比例して配賦する](adr/ADR-0015-platform-cost-allocation.md) | 承認済み | 2026-12-29 |
+| ADR-0016 | [Defender for Cloud のプランと通知先は Terraform が設定し、適用除外は申請と PR で管理する](adr/ADR-0016-defender-for-cloud.md) | 承認済み | 2026-12-29 |
+| ADR-0017 | [費用と準拠のダッシュボード、定期通知は、ポータルが Azure から読んで作る](adr/ADR-0017-dashboards-and-notifications.md) | 承認済み | 2026-12-29 |
+| ADR-0018 | [同じ要件を満たせるなら安い方式を選ぶ](adr/ADR-0018-cost-efficiency.md) | 承認済み | 2026-12-29 |
+| ADR-0019 | [模擬利用者とサンプルアプリで、申請から利用までを通しで確認する](adr/ADR-0019-mock-users-and-sample-apps.md) | 承認済み | 2026-12-29 |
 | ADR-0020 | [構成図は、実環境と実行状況から毎回描く](adr/ADR-0020-live-architecture-diagram.md) | 承認済み | 2026-12-18 |
 | ADR-0021 | [管理グループの階層は bootstrap の ID で作り、governance はポリシーだけを扱う](adr/ADR-0021-hierarchy-is-built-by-bootstrap.md) | 承認済み | 2026-12-23 |
 | ADR-0022 | [state 用ストレージは、削除ロックではなくポリシーで削除から守る](adr/ADR-0022-state-storage-protected-by-policy.md) | 承認済み | 2026-12-18 |
 | ADR-0023 | [リソースプロバイダーは、スタックが宣言して登録する](adr/ADR-0023-resource-providers-declared-per-stack.md) | 承認済み | 2026-12-20 |
 | ADR-0024 | [ポリシーは、基盤のリソースの後にデプロイし、先に削除する](adr/ADR-0024-policy-after-platform-resources.md) | 承認済み | 2026-12-20 |
-| ADR-0025 | [1 つのリポジトリが 1 つの基盤に対応する。ほかの環境へは、フォークしてデプロイする](adr/ADR-0025-one-repository-per-platform.md) | 承認済み | 2026-12-18 |
-| ADR-0026 | [払い出しは、1 つのスタックを、払い出しごとに 1 回ずつ実行する](adr/ADR-0026-one-run-per-landing-zone.md) | 承認済み | 2026-12-18 |
-| ADR-0027 | [基盤の変更は、検証用の階層に通してから本番に進める](adr/ADR-0027-canary-first.md) | 承認済み | 2026-12-18 |
-| ADR-0028 | [パイプラインは、だれの変更かで 2 本に分ける](adr/ADR-0028-pipelines-by-who-changes.md) | 承認済み | 2026-12-24 |
+| ADR-0025 | [1 つのリポジトリが 1 つの基盤に対応する。ほかの環境へは、ひな形から写してデプロイする](adr/ADR-0025-one-repository-per-platform.md) | 承認済み | 2026-12-29 |
+| ADR-0026 | [払い出しは、1 つのスタックを、払い出しごとに 1 回ずつ実行する](adr/ADR-0026-one-run-per-landing-zone.md) | 承認済み | 2026-12-29 |
+| ADR-0027 | [基盤の変更は、検証用の階層に通してから本番に進める](adr/ADR-0027-canary-first.md) | 承認済み | 2026-12-29 |
+| ADR-0028 | [パイプラインは、だれの変更かで 2 本に分ける](adr/ADR-0028-pipelines-by-who-changes.md) | 承認済み | 2026-12-29 |
 | ADR-0029 | [サブスクリプションごとの設定は、ポリシーの修復ではなく Terraform が置く](adr/ADR-0029-subscription-settings-by-terraform.md) | 承認済み | 2026-12-20 |
 | ADR-0030 | [サービス別のガードレールは、どちらのプロファイルでも強制する](adr/ADR-0030-service-guardrails.md) | 承認済み | 2026-12-19 |
-| ADR-0031 | [ポータルは、Python の API と React の画面を 1 つのコンテナーにして、Container Apps に置く](adr/ADR-0031-portal-on-container-apps.md) | 承認済み | 2026-12-18 |
+| ADR-0031 | [ポータルは、Python の API と React の画面を 1 つのコンテナーにして、Container Apps に置く](adr/ADR-0031-portal-on-container-apps.md) | 承認済み | 2026-12-29 |
 | ADR-0032 | [ポータルの配布に、コンテナーレジストリを使わない](adr/ADR-0032-portal-release-without-registry.md) | 承認済み | 2026-12-18 |
-| ADR-0033 | [利用者にはサブスクリプションの所有者を渡し、利用者が作るものは state に入れない](adr/ADR-0033-users-own-their-subscription.md) | 承認済み | 2026-12-18 |
+| ADR-0033 | [利用者にはサブスクリプションの所有者を渡し、利用者が作るものは state に入れない](adr/ADR-0033-users-own-their-subscription.md) | 承認済み | 2026-12-29 |
 | ADR-0034 | [変更用の ID は、main の内容で動く apply のジョブだけを信頼する](adr/ADR-0034-apply-identities-trust-only-main.md) | 承認済み | 2026-12-18 |
-| ADR-0035 | [切り替え項目は、ポータルで項目ごとに変えられるようにする](adr/ADR-0035-toggles-can-be-changed-one-by-one.md) | 承認済み | 2026-12-19 |
-| ADR-0036 | [エージェントは、Foundry のプロジェクトを読む範囲の単位にし、定義とモデルをリポジトリで決める](adr/ADR-0036-agents-on-foundry-projects.md) | 承認済み | 2026-12-21 |
+| ADR-0035 | [切り替え項目は、ポータルで項目ごとに変えられるようにする](adr/ADR-0035-toggles-can-be-changed-one-by-one.md) | 承認済み | 2026-12-29 |
+| ADR-0036 | [エージェントは、Foundry のプロジェクトを読む範囲の単位にし、定義とモデルをリポジトリで決める](adr/ADR-0036-agents-on-foundry-projects.md) | 承認済み | 2026-12-29 |
 | ADR-0037 | [予約の購入は、払い出しの定義に書き、承認の後に専用のスタックが買う](adr/ADR-0037-reservation-purchases.md) | 承認済み | 2026-12-19 |
 | ADR-0038 | [チームとアプリの登録は、定義から msgraph プロバイダーで作り、メンバーはチームの管理者がポータルで変える](adr/ADR-0038-teams-in-entra.md) | 承認済み | 2026-12-22 |
-| ADR-0039 | [利用者のサブスクリプションには、サービスが作る Private DNS ゾーンだけを置き、ほかのゾーンは基盤が接続用サブスクリプションに作る](adr/ADR-0039-private-dns-zones-in-landing-zones.md) | 承認済み | 2026-12-23 |
+| ADR-0039 | [利用者のサブスクリプションには、サービスが作る Private DNS ゾーンだけを置き、ほかのゾーンは基盤が接続用サブスクリプションに作る](adr/ADR-0039-private-dns-zones-in-landing-zones.md) | 承認済み | 2026-12-29 |
 | ADR-0040 | [Microsoft Sentinel は、セキュリティ用サブスクリプションの専用のワークスペースで有効にし、費用の掛からないログと Entra ID のログだけを入れる](adr/ADR-0040-sentinel.md) | 承認済み | 2026-12-21 |
 | ADR-0041 | [VNet フローログは、すべての VNet で、プロファイルによらず取る。書き込み先は、運用ログのリソースグループに置く、リージョンごとのストレージ](adr/ADR-0041-flow-logs.md) | 承認済み | 2026-12-24 |
 | ADR-0042 | [監査のログの不変の書き出し先は、基盤を削除しても残すスタックが持つ。保持の設定のロックは、書き出しを有効にしたときだけ](adr/ADR-0042-log-archive.md) | 承認済み | 2026-12-24 |
-| ADR-0043 | [基盤の PaaS は、Network Security Perimeter で囲まない](adr/ADR-0043-no-network-security-perimeter.md) | 承認済み | 2026-12-19 |
+| ADR-0043 | [基盤の PaaS は、Network Security Perimeter で囲まない](adr/ADR-0043-no-network-security-perimeter.md) | 承認済み | 2026-12-29 |
 | ADR-0044 | [AMBA のアラートは、ライブラリのポリシーで作り、通知の宛先と片付けは Terraform が持つ](adr/ADR-0044-amba.md) | 承認済み | 2026-12-21 |
 | ADR-0045 | [AI ワークロード用の VNet は、DNS を Azure の既定に残し、ゾーンとルールセットに直接リンクする](adr/ADR-0045-ai-workload-network.md) | 承認済み | 2026-12-27 |
 | ADR-0046 | [サブネットの範囲を IPAM に選ばせ、払い出した VNet を申請で広げられるようにする](adr/ADR-0046-vnet-growth.md) | 承認済み | 2026-12-21 |
@@ -58,36 +58,36 @@
 | ADR-0048 | [文書とポータルを、日本語と英語の 2 つの言語で提供する](adr/ADR-0048-bilingual-documents-and-portal.md) | 承認済み | 2026-12-20 |
 | ADR-0049 | [ファイアウォールの SKU は、ポリシーを作り直して変える](adr/ADR-0049-firewall-sku-change.md) | 承認済み | 2026-12-22 |
 | ADR-0050 | [初期設定は、README のボタンが置く使い捨てのアプリで行う](adr/ADR-0050-setup-from-a-button.md) | 廃止 | 2026-12-24 |
-| ADR-0051 | [初期設定は、公開の紹介ページから始め、利用者のリポジトリの GitHub Actions で行う](adr/ADR-0051-setup-from-the-introduction-page.md) | 承認済み | 2026-12-24 |
+| ADR-0051 | [初期設定は、公開の紹介ページから始め、利用者のリポジトリの GitHub Actions で行う](adr/ADR-0051-setup-from-the-introduction-page.md) | 承認済み | 2026-12-29 |
 | ADR-0052 | [ひな形の直しは、使い捨ての GitHub App でブランチにし、本人がプル リクエストで入れる](adr/ADR-0052-template-updates-with-a-throwaway-app.md) | 承認済み | 2026-12-24 |
 | ADR-0053 | [AI の一式を、払い出しの定義から作る。会社で 1 つを共有し、要るところには専用に置く](adr/ADR-0053-ai-service.md) | 承認済み | 2026-12-27 |
 | ADR-0054 | [データの一式を、Microsoft Fabric で作る。会社で 1 つの容量を共有し、チームごとに場所を分ける](adr/ADR-0054-data-service.md) | 承認済み | 2026-12-27 |
 | ADR-0055 | [Databricks の一式を、サーバーレスのワークスペースで作る。データは、払い出しの中の閉じたストレージに置く](adr/ADR-0055-databricks-service.md) | 承認済み | 2026-12-27 |
-| DES-001 | [基本設計書（全体方式）](design/DES-001-architecture.md) | 承認済み | 2026-12-23 |
-| DES-002 | [詳細設計書（常設部分の土台）](design/DES-002-control-plane.md) | 承認済み | 2026-12-23 |
-| DES-003 | [詳細設計書（管理グループとポリシー）](design/DES-003-governance.md) | 承認済み | 2026-12-23 |
-| DES-004 | [詳細設計書（ログ基盤、通知、予算）](design/DES-004-management.md) | 承認済み | 2026-12-24 |
-| DES-005 | [詳細設計書（ネットワーク）](design/DES-005-network.md) | 承認済み | 2026-12-24 |
-| DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-27 |
-| DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-24 |
-| DES-008 | [詳細設計書（チームとアプリの登録）](design/DES-008-teams.md) | 承認済み | 2026-12-22 |
-| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-27 |
-| GUIDE-002 | [基盤の決まり（ガードレール）と適用除外](guide/GUIDE-002-guardrails.md) | 承認済み | 2026-12-21 |
-| LRN-001 | [全体像と思想](learn/LRN-001-overview.md) | 承認済み | 2026-12-21 |
-| LRN-002 | [管理グループとポリシー](learn/LRN-002-management-groups-and-policy.md) | 承認済み | 2026-12-22 |
-| LRN-003 | [ログとセキュリティ](learn/LRN-003-logs-and-security.md) | 承認済み | 2026-12-22 |
-| LRN-004 | [ネットワーク](learn/LRN-004-network.md) | 承認済み | 2026-12-27 |
-| LRN-005 | [払い出しとチーム](learn/LRN-005-vending-and-teams.md) | 承認済み | 2026-12-27 |
-| LRN-006 | [パイプラインと ID](learn/LRN-006-pipelines-and-identities.md) | 承認済み | 2026-12-27 |
-| LRN-007 | [コードの歩き方](learn/LRN-007-code-walkthrough.md) | 承認済み | 2026-12-22 |
-| LRN-008 | [運用](learn/LRN-008-operations.md) | 承認済み | 2026-12-24 |
-| LRN-009 | [ポータルの操作](learn/LRN-009-portal-operations.md) | 承認済み | 2026-12-21 |
-| OPS-001 | [初期設定の手順](operations/OPS-001-initial-setup.md) | 承認済み | 2026-12-24 |
-| OPS-002 | [基盤のデプロイと削除の手順](operations/OPS-002-landing-zone-lifecycle.md) | 承認済み | 2026-12-24 |
-| OPS-003 | [運用設計](operations/OPS-003-operations.md) | 承認済み | 2026-12-23 |
-| OPS-004 | [払い出しの手順](operations/OPS-004-vending.md) | 承認済み | 2026-12-24 |
-| OPS-005 | [通しの確認（模擬利用者とサンプルアプリ）](operations/OPS-005-end-to-end-check.md) | 承認済み | 2026-12-20 |
-| REQ-001 | [要件定義書](requirements/REQ-001-requirements.md) | 承認済み | 2026-12-27 |
+| DES-001 | [基本設計書（全体方式）](design/DES-001-architecture.md) | 承認済み | 2026-12-29 |
+| DES-002 | [詳細設計書（常設部分の土台）](design/DES-002-control-plane.md) | 承認済み | 2026-12-29 |
+| DES-003 | [詳細設計書（管理グループとポリシー）](design/DES-003-governance.md) | 承認済み | 2026-12-29 |
+| DES-004 | [詳細設計書（ログ基盤、通知、予算）](design/DES-004-management.md) | 承認済み | 2026-12-29 |
+| DES-005 | [詳細設計書（ネットワーク）](design/DES-005-network.md) | 承認済み | 2026-12-29 |
+| DES-006 | [詳細設計書（払い出し）](design/DES-006-vending.md) | 承認済み | 2026-12-29 |
+| DES-007 | [詳細設計書（ポータル）](design/DES-007-portal.md) | 承認済み | 2026-12-29 |
+| DES-008 | [詳細設計書（チームとアプリの登録）](design/DES-008-teams.md) | 承認済み | 2026-12-29 |
+| GUIDE-001 | [ポータルの使い方](guide/GUIDE-001-portal.md) | 承認済み | 2026-12-29 |
+| GUIDE-002 | [基盤の決まり（ガードレール）と適用除外](guide/GUIDE-002-guardrails.md) | 承認済み | 2026-12-29 |
+| LRN-001 | [全体像と思想](learn/LRN-001-overview.md) | 承認済み | 2026-12-29 |
+| LRN-002 | [管理グループとポリシー](learn/LRN-002-management-groups-and-policy.md) | 承認済み | 2026-12-29 |
+| LRN-003 | [ログとセキュリティ](learn/LRN-003-logs-and-security.md) | 承認済み | 2026-12-29 |
+| LRN-004 | [ネットワーク](learn/LRN-004-network.md) | 承認済み | 2026-12-29 |
+| LRN-005 | [払い出しとチーム](learn/LRN-005-vending-and-teams.md) | 承認済み | 2026-12-29 |
+| LRN-006 | [パイプラインと ID](learn/LRN-006-pipelines-and-identities.md) | 承認済み | 2026-12-29 |
+| LRN-007 | [コードの歩き方](learn/LRN-007-code-walkthrough.md) | 承認済み | 2026-12-29 |
+| LRN-008 | [運用](learn/LRN-008-operations.md) | 承認済み | 2026-12-29 |
+| LRN-009 | [ポータルの操作](learn/LRN-009-portal-operations.md) | 承認済み | 2026-12-29 |
+| OPS-001 | [初期設定の手順](operations/OPS-001-initial-setup.md) | 承認済み | 2026-12-29 |
+| OPS-002 | [基盤のデプロイと削除の手順](operations/OPS-002-landing-zone-lifecycle.md) | 承認済み | 2026-12-29 |
+| OPS-003 | [運用設計](operations/OPS-003-operations.md) | 承認済み | 2026-12-29 |
+| OPS-004 | [払い出しの手順](operations/OPS-004-vending.md) | 承認済み | 2026-12-29 |
+| OPS-005 | [通しの確認（模擬利用者とサンプルアプリ）](operations/OPS-005-end-to-end-check.md) | 承認済み | 2026-12-29 |
+| REQ-001 | [要件定義書](requirements/REQ-001-requirements.md) | 承認済み | 2026-12-29 |
 <!-- generated:index:end -->
 
 ## 文書の種類と置き場所
@@ -144,7 +144,7 @@ uv run alzkit docs translations
 ```
 
 `check` は、見出し情報、ID・ファイル名・置き場所の対応、相対リンクの切れ、自動生成部分が最新かどうか、
-コードの抜き出しが元と同じかどうか、英語版の見出しの数と抜き出しの元が日本語版と同じかどうかを検証する。
+コードの抜き出しが元と同じかどうか、英語版の見出し情報（ID、状態など）と抜き出しの元が日本語版と同じかどうかを検証する。
 CI でも同じ検証を実行する。
 `generate` は自動生成部分を書き直す。
 `translations` は、英語版がない文書と、訳したあとに日本語版が変わった文書を出す（毎週の確認でも実行する）。

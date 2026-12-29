@@ -21,7 +21,7 @@ import subscription_checks
 from conftest import benchmark_members, exemptions_from_platform_policies
 from policy_checks import would_be_denied
 
-from alzkit import ci, config, exemptions, leftovers, naming, roles, seed, services
+from alzkit import ci, config, exemptions, leftovers, naming, roles, seed_resources, services
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform, Stack
 from alzkit.paths import RepoPaths
@@ -187,17 +187,18 @@ def test_agent_project_reads_only_this_subscription(
     廃止した払い出しには、プロジェクトを置かない。
     """
     path = f"{naming.portal(platform).foundry_id}/projects/{naming.agent_project(name)}"
-    project = arm.get_or_none(path, seed.COGNITIVE_SERVICES_API)
+    project = arm.get_or_none(path, seed_resources.COGNITIVE_SERVICES_API)
     if definition.get("decommissioned", False):
         assert project is None
         return
     assert project is not None, "エージェントのプロジェクトがありません"
     connection = arm.get(
-        f"{path}/connections/{seed.ARM_MCP_CONNECTION}", seed.COGNITIVE_SERVICES_API
+        f"{path}/connections/{seed_resources.ARM_MCP_CONNECTION}",
+        seed_resources.COGNITIVE_SERVICES_API,
     )
     # 鍵を持たない。プロジェクトの ID で、ARM MCP サーバーに入る。
     assert connection["properties"]["authType"] == "ProjectManagedIdentity"
-    assert connection["properties"]["target"] == seed.ARM_MCP_URL
+    assert connection["properties"]["target"] == seed_resources.ARM_MCP_URL
     principal_id = project["identity"]["principalId"]
     scope = f"/subscriptions/{subscription_id}"
 

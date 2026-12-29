@@ -2,8 +2,8 @@
 id: DES-004
 title: Detailed design (log platform, notifications, budgets)
 status: approved
-updated: 2026-12-24
-source_hash: "89867ee7b3d5"
+updated: 2026-12-29
+source_hash: "2c5787b58869"
 ---
 
 # Detailed design (log platform, notifications, budgets)
@@ -42,6 +42,7 @@ flowchart TB
 | Diagnostic settings of management groups | `to-law-<root_id>-<short name of the region>` | Each management group of the production hierarchy |
 | Resource group of the log export destination | `rg-<root_id>-archive-<short name of the region>` | Management subscription. Created by the `log-archive` stack, and kept even when the platform is destroyed ([ADR-0042](../adr/ADR-0042-log-archive.en.md)) |
 | Storage of the log export destination | `st<root_id>la<short name of the region><6 characters>` | The resource group above |
+| Storage that flow logs are written to (per region) | `st<root_id>fl<short name of the region><6 characters>` | The resource group of the operations logs |
 | Export rule (when `log_immutable_export` is enabled) | `to-log-archive` | Workspace |
 | Resource group of Sentinel (when `sentinel` is enabled) | `rg-<root_id>-security-<short name of the region>` | Security subscription |
 | Workspace of Sentinel (same as above) | `law-<root_id>-sentinel-<short name of the region>` | The resource group above |
@@ -66,7 +67,8 @@ Logs from users' subscriptions are also collected in the same workspace, with th
 | Diagnostic log categories needed for audit and security | Workspace for operations logs | Included in the platform cost, and allocated in proportion to users' costs ([ADR-0015](../adr/ADR-0015-platform-cost-allocation.en.md)) |
 | Detailed application logs (execution logs, performance, traces) | A workspace that users create in their own subscription | Users (shown directly on their bill) |
 
-The only "send settings" this stack creates are those of management groups. For the others, creating the same settings with Terraform as well would send the logs twice.
+The "send settings" this stack creates are those of the management groups, Entra ID, and the activity logs of the management and security subscriptions.
+Resource diagnostic logs are set by policies, so they are not created with Terraform (the same logs would be sent twice).
 
 The order of the production stacks is "management groups → `management` → policies". Policies refer to the resources created here,
 assign the remediation identities roles targeting the workspace, and protect the identity for the monitoring agent from deletion
@@ -222,11 +224,11 @@ The `connectivity` stack places them in the connectivity subscription, and the `
 No stack places them in the identity subscription (which can be omitted) yet. To use one, it has to be added to the targets of this stack,
 and the identity of this stack needs Owner on the identity subscription.
 They are not left to policy remediation ([ADR-0029](../adr/ADR-0029-subscription-settings-by-terraform.en.md)).
-The only differences by profile are the Defender for Cloud plans and the AMBA alerts.
+The only differences by profile are sending the activity log to Sentinel, the Defender for Cloud plans and the AMBA alerts.
 
 | Setting | Content | Recipient |
 |:--|:--|:--|
-| Sending the activity log | The diagnostic setting `to-law-<root_id>-<region>`. Sends all categories to the operations log workspace | None |
+| Sending the activity log | The diagnostic setting `to-law-<root_id>-<region>`. Sends all categories to the operations log workspace. When `sentinel` is enabled, a second diagnostic setting also sends them to the Sentinel workspace | None |
 | Service Health notifications | In `rg-<root_id>-service-health-<region>`, the action group `ag-<root_id>-service-health` and the alert rule `alert-<root_id>-service-health`. Reports outages, planned maintenance, advisories and retirement notices on the Azure side | `contacts.platform_alerts` for the platform subscriptions. For vended subscriptions, only the person responsible for each |
 | Defender for Cloud | Paid plans and notification contacts. Which plans are enabled, and how that is decided, is in [ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md) | `contacts.security` and the person responsible for the vending. The owners of the subscription also receive them |
 | AMBA alerts (when `amba` is enabled) | The place for alerts `rg-<root_id>-amba-<region>`, with the alert processing rule `apr-<root_id>-amba` in it. The alert rules are created by AMBA policies ([ADR-0044](../adr/ADR-0044-amba.en.md)). Rules that watch the whole subscription are created in the place for alerts, and per-resource metric rules in the resource group of that resource. The processing rule identifies alerts of AMBA rules by their description, and attaches the Service Health action group (it is not attached to alerts that users created) | Same as the Service Health notifications |
@@ -264,7 +266,7 @@ A monthly budget is placed on each platform subscription. The amounts are `budge
   the identity of this stack is given only permission to handle budgets (chapter 8).
 - The budget of the subscription of the always-on part is created by the `bootstrap` stack, only when an amount is written in `budgets.control_plane`.
   The notifications are the same as above. The costs of the portal and the state storage continue even when the platform is destroyed, so the budget is kept too.
-- Budgets of vended subscriptions are created from the landing zone definitions (phase 5).
+- Budgets of vended subscriptions are created from the landing zone definitions.
 
 ## 8. Identities and permissions
 
@@ -286,7 +288,8 @@ The list of what is deleted and what remains is in [OPS-002](../operations/OPS-0
 - Policies are destroyed first. This stack is destroyed after the policy that denies deleting the identity for the monitoring agent is gone.
 - The workspace remains in a recoverable state for 14 days after deletion (Azure soft delete). Recreating it with the same name brings it back with its logs.
   The pipeline does not delete it in an unrecoverable way (permanent deletion), so that audit logs are not lost when the platform is rebuilt.
-- The log export destination (the `log-archive` stack) is not destroyed. Exported logs cannot be deleted until the retention period has passed.
+- The log export destination (the `log-archive` stack) is normally not destroyed. A destroy with "Also delete what normally stays" selected deletes it.
+  However, once the retention setting is locked, exported logs cannot be deleted until the period has passed.
 
 ## 10. Tests
 

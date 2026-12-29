@@ -1,11 +1,10 @@
 // 台帳: Private DNS ゾーンの一覧（FR-PRT-31）。基盤の共有のゾーン、申請で作ったゾーン（カスタム）、
 // サービスがスポークに作ったゾーンを並べる。ゾーンを足すときは、申請に進む。レコードは、利用者が Azure で登録する。
-import { ArrowUpRight, ChevronDown, ChevronRight, Download, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
 import { type DnsCategory, type DnsZone, type Session, useDnsLedger } from "../api";
 import { Badge } from "../components/Badge";
-import { Tile } from "../components/Charts";
+import { LedgerList, optionsOf } from "../components/LedgerList";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { count, saveCsv } from "../format";
 import { defineText, textOf, useText } from "../i18n";
@@ -50,18 +49,11 @@ const TEXT = defineText(
     request: "Private DNS ゾーンを申請する",
     none: "見られる Private DNS ゾーンがありません",
     noneNote: "基盤をデプロイすると、共有のゾーンが出ます。",
-    shown: (shown: number, all: number) =>
-      `${count(shown)} 件を表示しています（全部で ${count(all)} 件）。`,
-    save: "CSV で保存",
     noMatch: "当てはまるゾーンがありません",
-    noMatchNote: "絞り込みを変えてください。",
     counts: "区分ごとの数",
-    all: "全部",
-    number: (value: number) => `${count(value)} 件`,
     search: "ゾーンを探す",
     searchPlaceholder: "ゾーンの名前、払い出し、VNet で探す",
     category: "区分",
-    everything: "すべて",
     status: "状態",
     caption: "Private DNS ゾーンの台帳",
     zone: "ゾーン",
@@ -126,17 +118,11 @@ const TEXT = defineText(
     request: "Request a Private DNS zone",
     none: "No Private DNS zones to show",
     noneNote: "The shared zones appear once the platform is deployed.",
-    shown: (shown: number, all: number) => `Showing ${count(shown)} of ${count(all)}.`,
-    save: "Save as CSV",
     noMatch: "No matching zones",
-    noMatchNote: "Change the filters.",
     counts: "Count by category",
-    all: "All",
-    number: (value: number) => count(value),
     search: "Search zones",
     searchPlaceholder: "Search by zone name, landing zone or VNet",
     category: "Category",
-    everything: "All",
     status: "State",
     caption: "Private DNS zone ledger",
     zone: "Zone",
@@ -178,20 +164,15 @@ const TEXT = defineText(
   },
 );
 
-type Filter = { text: string; category: string; status: string };
-
 export function DnsLedger({ session }: { session: Session }) {
   const text = useText(TEXT);
   const ledger = useDnsLedger();
-  const [filter, setFilter] = useState<Filter>({ text: "", category: "", status: "" });
-  const zones = ledger.data?.zones;
-  const rows = useMemo(() => (zones ?? []).filter(matches(filter)), [zones, filter]);
   const open = closedReason(session.platform) === "";
 
   if (ledger.isPending) return <Loading label={text.loading} />;
   if (ledger.isLoadingError)
     return <ErrorState error={ledger.error} onRetry={() => ledger.refetch()} />;
-  const { suffixes, regions } = ledger.data;
+  const { suffixes, regions, zones } = ledger.data;
   return (
     <section className="entry" aria-labelledby="dns-title">
       <h2 className="entry__title" id="dns-title">
@@ -211,183 +192,66 @@ export function DnsLedger({ session }: { session: Session }) {
           </p>
         )}
       </div>
-      {(zones ?? []).length === 0 ? (
+      {zones.length === 0 ? (
         <Empty title={text.none}>
           <p>{text.noneNote}</p>
         </Empty>
       ) : (
-        <>
-          <Counts zones={zones ?? []} />
-          <Filters zones={zones ?? []} filter={filter} change={setFilter} />
-          <div className="ledger__tools">
-            <p className="entry__note" aria-live="polite">
-              {text.shown(rows.length, (zones ?? []).length)}
-            </p>
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={rows.length === 0}
-              onClick={() => save(rows)}
-            >
-              <Download size={15} aria-hidden="true" /> {text.save}
-            </button>
-          </div>
-          {rows.length === 0 ? (
-            <Empty title={text.noMatch}>
-              <p>{text.noMatchNote}</p>
-            </Empty>
-          ) : (
-            <Table rows={rows} regions={regions} open={open} />
-          )}
-        </>
+        <LedgerList
+          name="dns"
+          text={text}
+          rows={zones}
+          counts={CATEGORIES.map((category) => ({
+            label: text.categories[category],
+            value: zones.filter((zone) => zone.category === category).length,
+          })).filter((item) => item.value > 0)}
+          choices={[
+            {
+              key: "category",
+              label: text.category,
+              of: (zone) => zone.category,
+              options: optionsOf(
+                zones.map((zone) => zone.category),
+                text.categories,
+              ),
+            },
+            {
+              key: "status",
+              label: text.status,
+              of: (zone) => zone.status,
+              options: optionsOf(
+                zones.map((zone) => zone.status),
+                text.statuses,
+              ),
+            },
+          ]}
+          words={(zone) => [
+            zone.name,
+            zone.landing_zone,
+            zone.display_name,
+            ...zone.links.map((link) => link.network),
+          ]}
+          first={{ title: text.zone, name: (zone) => <span className="mono">{zone.name}</span> }}
+          columns={[
+            { title: text.category, cell: (zone) => text.categories[zone.category] },
+            {
+              title: text.landingZone,
+              cell: (zone) => zone.display_name || zone.landing_zone || text.nothing,
+            },
+            {
+              title: text.status,
+              cell: (zone) => (
+                <Badge tone={STATUSES[zone.status].tone}>{text.statuses[zone.status]}</Badge>
+              ),
+            },
+            { title: text.hubLinks, cell: (zone) => <Hubs zone={zone} regions={regions} /> },
+          ]}
+          keyOf={(zone) => zone.id || `${zone.landing_zone}/${zone.name}`}
+          details={(zone) => <Details zone={zone} open={open} />}
+          save={save}
+        />
       )}
     </section>
-  );
-}
-
-/** 区分ごとの数。 */
-function Counts({ zones }: { zones: DnsZone[] }) {
-  const text = useText(TEXT);
-  const shown = CATEGORIES.map((category) => ({
-    category,
-    number: zones.filter((zone) => zone.category === category).length,
-  })).filter((item) => item.number > 0);
-  return (
-    <ul className="tiles" aria-label={text.counts}>
-      <li>
-        <Tile label={text.all} value={text.number(zones.length)} />
-      </li>
-      {shown.map(({ category, number }) => (
-        <li key={category}>
-          <Tile label={text.categories[category]} value={text.number(number)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Filters({
-  zones,
-  filter,
-  change,
-}: {
-  zones: DnsZone[];
-  filter: Filter;
-  change: (next: Filter) => void;
-}) {
-  const text = useText(TEXT);
-  const categories = [...new Set(zones.map((zone) => zone.category))];
-  const statuses = [...new Set(zones.map((zone) => zone.status))];
-  return (
-    <div className="ledger__filters">
-      <label className="field ledger__search">
-        <Search className="field__icon" size={15} aria-hidden="true" />
-        <span className="visually-hidden">{text.search}</span>
-        <input
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={filter.text}
-          onChange={(event) => change({ ...filter, text: event.target.value })}
-        />
-      </label>
-      <label className="ledger__choice">
-        {text.category}
-        <select
-          value={filter.category}
-          onChange={(event) => change({ ...filter, category: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {categories.map((category) => (
-            <option key={category} value={category}>
-              {text.categories[category]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="ledger__choice">
-        {text.status}
-        <select
-          value={filter.status}
-          onChange={(event) => change({ ...filter, status: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {text.statuses[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function Table({ rows, regions, open }: { rows: DnsZone[]; regions: string[]; open: boolean }) {
-  const text = useText(TEXT);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const toggle = (key: string) =>
-    setExpanded(
-      expanded.includes(key) ? expanded.filter((item) => item !== key) : [...expanded, key],
-    );
-  return (
-    <table className="plain stack ledger">
-      <caption className="visually-hidden">{text.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{text.zone}</th>
-          <th scope="col">{text.category}</th>
-          <th scope="col">{text.landingZone}</th>
-          <th scope="col">{text.status}</th>
-          <th scope="col">{text.hubLinks}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((zone) => {
-          const key = keyOf(zone);
-          const shown = expanded.includes(key);
-          const more = `dns-more-${key.replaceAll(/[^a-z0-9-]/g, "-")}`;
-          return (
-            <Fragment key={key}>
-              <tr data-open={shown}>
-                <th scope="row" className="plain__wrap">
-                  <button
-                    type="button"
-                    className="ledger__toggle"
-                    aria-expanded={shown}
-                    aria-controls={more}
-                    onClick={() => toggle(key)}
-                  >
-                    {shown ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                    <span className="mono">{zone.name}</span>
-                  </button>
-                </th>
-                <td data-label={text.category}>{text.categories[zone.category]}</td>
-                <td data-label={text.landingZone}>
-                  {zone.display_name || zone.landing_zone || text.nothing}
-                </td>
-                <td data-label={text.status}>
-                  <Badge tone={STATUSES[zone.status].tone}>{text.statuses[zone.status]}</Badge>
-                </td>
-                <td data-label={text.hubLinks}>
-                  <Hubs zone={zone} regions={regions} />
-                </td>
-              </tr>
-              {shown && (
-                <tr className="ledger__more" id={more}>
-                  <td colSpan={5}>
-                    <Details zone={zone} open={open} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
 
@@ -472,27 +336,6 @@ function Details({ zone, open }: { zone: DnsZone; open: boolean }) {
       </p>
     </>
   );
-}
-
-function keyOf(zone: DnsZone) {
-  return zone.id || `${zone.landing_zone}/${zone.name}`;
-}
-
-function matches(filter: Filter) {
-  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (zone: DnsZone) => {
-    if (filter.category && zone.category !== filter.category) return false;
-    if (filter.status && zone.status !== filter.status) return false;
-    const haystack = [
-      zone.name,
-      zone.landing_zone,
-      zone.display_name,
-      ...zone.links.map((link) => link.network),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
 }
 
 /** 表示している行を、CSV で保存する。表計算ソフトが日本語を読めるよう、先頭に BOM を付ける。 */

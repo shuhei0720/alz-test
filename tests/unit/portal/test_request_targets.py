@@ -13,38 +13,43 @@ from typing import Any
 import pytest
 
 from alzkit import config, naming
-from alzportal import demo
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import PACE, DemoGitHub, DemoVault
 from alzportal.demo_insights import CUSTOM_RBAC
+from alzportal.demo_personas import BY_KEY
 from alzportal.demo_teams import object_id
 from alzportal.forms import Invalid
-from alzportal.requests import Refused, Requests
+from alzportal.request_states import Refused
+from alzportal.requests import Requests
+from alzportal.vault import jwk
 
-SATO = demo.BY_KEY["sato"].principal
-TANAKA = demo.BY_KEY["tanaka"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
+SATO = BY_KEY["sato"].principal
+TANAKA = BY_KEY["tanaka"].principal
+YAMADA = BY_KEY["yamada"].principal
 REASON = "検証のため、申請の内容を変えたい。"
 SETTINGS_FILE = "config/settings.yaml"
 MISSING = "0f0f0f0f-0000-4000-8000-000000000000"
 # 営業ポータルに、いまある適用除外の数。足したものは、この後ろに並ぶ。
-HAVE = len(demo.LANDING_ZONES["sales-portal"]["exemptions"])
+HAVE = len(LANDING_ZONES["sales-portal"]["exemptions"])
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 @pytest.fixture
-def later(hub: demo.DemoGitHub) -> Any:
+def later(hub: DemoGitHub) -> Any:
     """見本の GitHub の時計を、検査 1 つ分ずつ進める。"""
     now = [time.time()]
     hub.clock = lambda: now[0]
 
     def advance(steps: float) -> None:
-        now[0] += steps * demo.PACE
+        now[0] += steps * PACE
 
     return advance
 
@@ -60,11 +65,11 @@ def _locations(problems: list[dict[str, str]]) -> list[str]:
 
 
 def _access(name: str, *added: dict[str, str]) -> dict[str, Any]:
-    return {"access": [*copy.deepcopy(demo.LANDING_ZONES[name]["access"]), *added]}
+    return {"access": [*copy.deepcopy(LANDING_ZONES[name]["access"]), *added]}
 
 
 def _exemptions(*added: dict[str, Any]) -> dict[str, Any]:
-    current = copy.deepcopy(demo.LANDING_ZONES["sales-portal"]["exemptions"])
+    current = copy.deepcopy(LANDING_ZONES["sales-portal"]["exemptions"])
     return {"exemptions": [*current, *added]}
 
 
@@ -76,9 +81,7 @@ def _exemption(**more: Any) -> dict[str, Any]:
 
 
 @pytest.mark.req("FR-VND-03")
-def test_access_names_a_principal_that_is_in_entra_id(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_access_names_a_principal_that_is_in_entra_id(requests: Requests, hub: DemoGitHub) -> None:
     """ない相手や、種類の違う相手を書くと、ロールの割り当てが作れない。"""
     group = object_id("group", "sales-portal")
     problems = _refused(
@@ -121,7 +124,7 @@ def test_access_names_a_principal_that_is_in_entra_id(
 
 
 @pytest.mark.req("FR-VND-03")
-def test_access_is_not_given_twice(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_access_is_not_given_twice(requests: Requests, hub: DemoGitHub) -> None:
     """定義の外で同じロールが付いていると、Azure は割り当てを作れない（同じものは 2 つない）。"""
     takahashi = "55555555-5555-4555-8555-555555555555"
     problems = _refused(
@@ -171,7 +174,11 @@ NEW = {
 
 @pytest.mark.req("FR-VND-02")
 def test_existing_subscription_is_prepared_before_approval(
-    requests: Requests, hub: demo.DemoGitHub, azure: demo.DemoAzure, platform: Any, later: Any
+    requests: Requests,
+    hub: DemoGitHub,
+    azure: DemoAzure,
+    platform: Any,
+    later: Any,
 ) -> None:
     """準備（最上位の管理グループへ移す、払い出しの ID を所有者にする）は、申請の後に基盤管理者が
     する。済んでいないまま承認すると、払い出しの適用が落ちるので、承認を断る。"""
@@ -257,7 +264,7 @@ def test_fabric_is_opened_only_for_the_first_data_services(requests: Requests) -
 
 @pytest.mark.req("FR-GOV-04")
 def test_exemption_names_an_assignment_and_policies_that_exist(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """ない割り当てや、割り当てにないポリシーを書くと、plan が落ちる。"""
     problems = _refused(
@@ -318,7 +325,7 @@ def test_exemption_names_an_assignment_and_policies_that_exist(
 
 @pytest.mark.req("FR-GOV-04")
 def test_exemption_scope_exists_and_the_expiry_has_not_passed(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """範囲のリソースグループとリソースがないと、適用除外を作れない。過ぎた期限のものは、作られない。"""
     assignment = "landingzones/Enforce-GR-Storage0"
@@ -372,7 +379,7 @@ def test_exemption_scope_exists_and_the_expiry_has_not_passed(
 
 @pytest.mark.req("FR-GOV-04")
 def test_exemption_targets_wait_while_the_platform_is_destroyed(
-    requests: Requests, hub: demo.DemoGitHub, azure: demo.DemoAzure
+    requests: Requests, hub: DemoGitHub, azure: DemoAzure
 ) -> None:
     """基盤がないあいだは、適用除外を作らない（デプロイのときに作る）。割り当てがないのは、当たり前。"""
     azure.state = "none"
@@ -388,9 +395,7 @@ def test_exemption_targets_wait_while_the_platform_is_destroyed(
 
 
 @pytest.mark.req("FR-SEC-06")
-def test_benchmark_exemption_names_policies_in_mcsb(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_benchmark_exemption_names_policies_in_mcsb(requests: Requests, hub: DemoGitHub) -> None:
     """MCSB にないポリシーを書くと、plan が落ちる（払い出しごとのものも、基盤全体のものも）。"""
     problems = _refused(
         requests,
@@ -424,7 +429,7 @@ def test_benchmark_exemption_names_policies_in_mcsb(
 
 @pytest.mark.req("FR-PRT-17")
 def test_notified_policies_are_assignments_of_the_platform(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """ない割り当てを書くと、定期通知は何も知らせない（誤りに気づけない）。"""
     value = requests.form("settings")["value"]
@@ -451,7 +456,7 @@ def test_notified_policies_are_assignments_of_the_platform(
 
 @pytest.mark.req("FR-NET-12")
 def test_deployed_bastion_sku_is_not_lowered(
-    requests: Requests, hub: demo.DemoGitHub, repo: Any
+    requests: Requests, hub: DemoGitHub, repo: Any
 ) -> None:
     """Azure Bastion の SKU は、上げられるが、下げられない（Azure が受け付けず、適用が落ちる）。"""
     settings = config.read_yaml(repo.config / config.SETTINGS_FILE)

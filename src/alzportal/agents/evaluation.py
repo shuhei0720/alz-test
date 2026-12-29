@@ -33,7 +33,7 @@ from alzkit.arm import ArmClient, ArmWriter, TokenCredential
 from alzkit.ci import STORAGE_API_VERSION, STORAGE_SCOPE
 from alzkit.config import AgentModel, Platform, read_yaml
 from alzkit.config import Agents as AgentSettings
-from alzkit.seed import COGNITIVE_SERVICES_API
+from alzkit.seed_resources import COGNITIVE_SERVICES_API
 from alzportal.agents.definitions import INVESTIGATE, KINDS
 from alzportal.agents.foundry import Foundry, FoundryError
 from alzportal.cache import TtlCache
@@ -102,7 +102,7 @@ class Case:
     id: str
     agent: str
     persona: str
-    """質問する人（alzportal.demo の見本の人の名前）。"""
+    """質問する人（alzportal.demo_personas の見本の人の名前）。"""
     question: str
     rubric: str
     """採点の基準文。"""

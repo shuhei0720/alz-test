@@ -2,10 +2,10 @@
 id: LRN-007
 title: Finding your way around the code
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: A map of the repository, how settings connect to deployment, the test layers, and examples of changes
 minutes: 40
-source_hash: "0d0a0884eec3"
+source_hash: "b1a646968cee"
 ---
 
 # Finding your way around the code
@@ -30,17 +30,18 @@ Prerequisites: [LRN-001 Overview and philosophy](LRN-001-overview.en.md), [LRN-0
 | [config/](../../config/) | All inputs. `platform.yaml`, `settings.yaml`, `profiles/`, the list of stacks, the management group hierarchy, the policy settings, landing zone and team definitions | YAML |
 | [schemas/](../../schemas/) | JSON Schemas for the inputs and for the documents' front matter. The portal's forms are also built from them | JSON Schema |
 | [stacks/](../../stacks/) | Terraform stacks. One directory is one state | Terraform |
-| [modules/](../../modules/) | Modules the stacks use. `config` (settings and naming rules), `policy`, `management-groups`, `firewall-rules`, `subscription-settings` | Terraform |
+| [modules/](../../modules/) | Modules the stacks use. `config` (settings and naming rules), `policy`, `management-groups`, `firewall-rules`, `subscription-settings`, the services created in landing zones (`ai-service`, `data-service`, `databricks-service`), and their parts (`encrypted-storage`, `private-endpoint`) | Terraform |
 | [lib/](../../lib/) | The library the `alz` provider reads. The versions of the ALZ and AMBA libraries, the hierarchy definition (generated from the settings), and the policies only this platform has | JSON |
 | [src/alzkit/](../../src/alzkit/) | Tools. Validating settings and documents, seeding, the plan checks, helpers for the pipelines, the Azure clients | Python |
 | [src/alzportal/](../../src/alzportal/) | The portal's API. It uses `alzkit` | Python (FastAPI) |
-| [portal/](../../portal/) | The portal's screens | TypeScript (React) |
-| [tests/](../../tests/) | Five layers: `unit`, `plan`, `spec`, `e2e`, `agents` | Python (pytest) |
+| [src/alzsetup/](../../src/alzsetup/) | The GitHub Actions side of the initial setup that starts from the introduction page. It runs the seeding of `alzkit` | Python |
+| [portal/](../../portal/) | The portal's screens. `portal/site/` holds the introduction page placed on GitHub Pages, and the screens for the initial setup, protecting `main`, and taking in the template's changes | TypeScript (React) |
+| [tests/](../../tests/) | Six layers: `unit`, `plan`, `combinations`, `spec`, `e2e`, `agents` | Python (pytest) |
 | [docs/](../README.en.md) | Documents. Requirements, design, ADRs, operating procedures, user guides, and this course | Markdown |
 | [.github/](../../.github/) | Workflows, shared steps (`actions/`), the rules for `main`, Dependabot | YAML |
 | [samples/](../../samples/) | The sample app used for end-to-end checks. Not part of the platform | Bicep and others |
 
-The Python tools become two commands, `alzkit` and `alzportal`, through [pyproject.toml](../../pyproject.toml).
+The Python tools become two commands, `alzkit` and `alzportal`, through [pyproject.toml](../../pyproject.toml) (the workflow runs `alzsetup` with `python -m alzsetup`).
 The tools are set up with `uv sync` ("Set up" in [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## 2. How the parts connect
@@ -113,14 +114,14 @@ If you do not, the plan checks ([tests/plan/test_resource_types.py](../../tests/
 
 ### From the portal to the settings
 
-The portal does not write settings files directly. The request forms (`KINDS` in [src/alzportal/forms.py](../../src/alzportal/forms.py))
+The portal does not write settings files directly. The request forms (`KINDS` in [src/alzportal/request_kinds.py](../../src/alzportal/request_kinds.py))
 decide which files may be changed (landing zone and team definitions, `config/settings.yaml`) and which fields.
 [src/alzportal/requests.py](../../src/alzportal/requests.py) turns a request into a PR (chapter 7 of [LRN-006](LRN-006-pipelines-and-identities.en.md)).
 The input fields of a form are built from the schemas in `schemas/` by the screen component [portal/src/components/SchemaForm.tsx](../../portal/src/components/SchemaForm.tsx).
 
 ## 3. The alzkit commands
 
-The list of commands is in [src/alzkit/__main__.py](../../src/alzkit/__main__.py). Run them with `uv run alzkit <command>`.
+The list of commands is at the top of [src/alzkit/__main__.py](../../src/alzkit/__main__.py), and the commands themselves are in `src/alzkit/cli/`. Run them with `uv run alzkit <command>`.
 
 ### Used locally
 
@@ -135,23 +136,24 @@ The list of commands is in [src/alzkit/__main__.py](../../src/alzkit/__main__.py
 | `lib generate` | Rebuilds `lib/architecture_definitions/` from `config/management-groups.yaml` | Nothing |
 | `versions check` / `versions update` | Shows the difference between the pinned versions (Azure API versions, the ALZ and AMBA libraries, Terraform, and so on) and the latest ones / rewrites them to the latest | GitHub tags (no Azure credentials) |
 | `models check` | Shows new versions, successors, planned retirements, and unit price differences of the agents' models | Azure (read) |
-| `seed plan` / `seed apply` | Seeding (chapter 5 of [LRN-006](LRN-006-pipelines-and-identities.en.md)) | Azure and Entra ID (a person's permissions) |
+| `seed plan` / `seed apply` / `seed remove` | Seeding (chapter 5 of [LRN-006](LRN-006-pipelines-and-identities.en.md)), and deleting the whole always-on part and the portal after the platform is destroyed | Azure and Entra ID (a person's permissions) |
 
 ### Used by the pipelines
 
 | Command | What it does |
 |:--|:--|
-| `ci env`, `ci client-id`, `ci backend`, `ci state-exists`, `ci platform-deployed` | Sign-in settings, the identities' client IDs, the state location, whether the platform is deployed |
+| `ci ready`, `ci env`, `ci client-id`, `ci backend`, `ci state-exists`, `ci platform-deployed` | Whether the initial setup is done, sign-in settings, the identities' client IDs, the state location, whether the platform is deployed |
 | `ci landing-zone-mode`, `ci vending-mode` | What this run does |
 | `ci landing-zones [--changed-from]` | The names of the landing zones to handle |
 | `ci new-subscription <landing zone> [--wait]` | Whether a new subscription is created first, and the wait until it can be used |
 | `ci annotate-terraform` | Turns the errors in Terraform's output into GitHub Actions annotations |
-| `ci reapply` | Goes on from where it stopped, only for Terraform failures that waiting solves (a read right after creation, a newly created Databricks) |
+| `ci reapply [--always]` | Runs a failed Terraform again from where it stopped. Failures that waiting solves (a read right after creation, a newly created Databricks) are retried for up to 1 hour. With `--always`, other failures are also retried, up to twice |
 | `ci release build` / `upload` / `evaluation`, `ci portal-url`, `ci agents-changed` | The portal's release, URL, and the evaluation of the agents |
 | `policy remediate`, `policy exemptions` | Policy remediation, exemptions that are close to or past expiry |
 | `amba cleanup`, `vm-monitoring cleanup`, `detach <side>` | Cleanup when a part is removed, and the steps that let go of it ([ADR-0047](../adr/ADR-0047-detach-before-removal.en.md)) |
+| `leftovers before` / `after`, `capacity wake` / `sleep`, `databricks …` | Cleaning up what Terraform does not delete in a destroy, running a stopped data capacity only during the apply, and what is done before and after a Databricks apply |
 
-Each file in `src/alzkit/` is one topic. For example, `plan.py` is the content of the plan checks, `seed.py` is seeding,
+Each file in `src/alzkit/` is one topic. For example, `plan.py` is the content of the plan checks, `seed.py` is seeding (what it creates is in `seed_resources.py`),
 `docs.py` is document validation, and `arm.py` and `graph.py` are the clients for Azure and Microsoft Graph.
 
 ## 4. The test layers
@@ -162,6 +164,7 @@ Each file in `src/alzkit/` is one topic. For example, `plan.py` is the content o
 |:--|:--|:--|:--|:--|
 | Unit tests | [tests/unit](../../tests/unit/) (the portal's API in `tests/unit/portal`) | Settings validation, the tools, the workflow rules, the portal's API | Not needed | CI (`uv run pytest`) |
 | Plan checks | [tests/plan](../../tests/plan/) | That the plan has no change that should be stopped | Needed to make the plan | Plan and apply in `terraform.yaml` |
+| Combination plans | [tests/combinations](../../tests/combinations/) | That every stack can be planned with any combination the platform settings allow | Not needed | CI (when Terraform or the settings change) |
 | Live specs | [tests/spec](../../tests/spec/) | That Azure after deployment meets the specification | Read | After apply, daily, after destroy |
 | Screen tests | [tests/e2e](../../tests/e2e/) | Operate the portal, started with sample data, in a browser and check it | Not needed (`test_deployed.py` uses the deployed portal) | `portal.yaml` |
 | Agent evaluation | [tests/agents](../../tests/agents/) | Ask the real models fixed questions, and check the answers | Needed | `agents.yaml` |
@@ -290,28 +293,28 @@ Using the "Private DNS zones" ledger as an example, we follow the path from the 
 | Step | File | What to look at in the example |
 |:--|:--|:--|
 | 1 | `src/alzportal/<topic>.py` | The content. `dns` in [src/alzportal/ledger.py](../../src/alzportal/ledger.py) |
-| 2 | [src/alzportal/app.py](../../src/alzportal/app.py) | The route. `@app.get("/api/ledger/dns")`. Make the argument type `Signed` for anyone signed in, or `Admin` for platform administrators only |
+| 2 | `src/alzportal/api/<topic>.py` | The route. `@router.get("/api/ledger/dns")` in [src/alzportal/api/ledger.py](../../src/alzportal/api/ledger.py). Add a new file to [src/alzportal/app.py](../../src/alzportal/app.py). Make the argument type `Signed` for anyone signed in, or `Admin` for platform administrators only |
 | 3 | `src/alzportal/demo*.py` | Sample data. `uv run alzportal --demo` and the screen tests read this instead of Azure and GitHub |
 | 4 | `tests/unit/portal/test_<topic>.py` | Unit tests for the API |
 | 5 | [portal/src/api.ts](../../portal/src/api.ts) | Types, and the loading hook. `useDnsLedger` |
-| 6 | `portal/src/pages/<screen>.tsx` | The screen. [portal/src/pages/DnsLedger.tsx](../../portal/src/pages/DnsLedger.tsx) |
+| 6 | `portal/src/pages/<screen>.tsx` | The screen. [portal/src/pages/DnsLedger.tsx](../../portal/src/pages/DnsLedger.tsx). The list of a ledger (filters, CSV, rows that open) is the shared `portal/src/components/LedgerList.tsx` |
 | 7 | [portal/src/app.tsx](../../portal/src/app.tsx) and [portal/src/components/Shell.tsx](../../portal/src/components/Shell.tsx) | The screen's route (`/ledger/dns`), and the menu (`ITEMS`) |
-| 8 | [tests/e2e/test_screens.py](../../tests/e2e/test_screens.py) | Checks through the screen, with sample data |
+| 8 | [tests/e2e/test_ledgers.py](../../tests/e2e/test_ledgers.py) | Checks through the screen, with sample data |
 | 9 | Documents | [DES-007](../design/DES-007-portal.en.md), [GUIDE-001](../guide/GUIDE-001-portal.en.md) for a user's screen, and requirement IDs |
 
 ```python
-    @app.get("/api/ledger/dns")
-    def dns_ledger(principal: Signed) -> dict[str, Any]:
-        """Private DNS ゾーンの台帳（FR-PRT-31）。共有のゾーンと、見られる払い出しのゾーン。"""
-        return ledger.dns(principal)
+@router.get("/api/ledger/dns")
+def dns_ledger(services: Served, principal: Signed) -> dict[str, Any]:
+    """Private DNS ゾーンの台帳（FR-PRT-31）。共有のゾーンと、見られる払い出しのゾーン。"""
+    return services.ledger.dns(principal)
 ```
 
-(lines 575 to 578 of [src/alzportal/app.py](../../src/alzportal/app.py))
+(lines 32 to 35 of [src/alzportal/api/ledger.py](../../src/alzportal/api/ledger.py))
 
 ![The ledgers (subscriptions, permissions, DNS, firewall, exemptions)](../../portal/public/media/ledger.en.gif)
 
-Do not add an API through which the portal changes Azure. The portal's identity only reads ([ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md)).
-When you want to change Azure, add a kind of request (`KINDS` in `forms.py`), and make it a PR as a change to a settings file.
+Do not add an API through which the portal changes the platform or the landing zones in Azure. The portal's identity only reads them ([ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md)).
+When you want to change Azure, add a kind of request (`KINDS` in `request_kinds.py`), and make it a PR as a change to a settings file.
 
 How to check:
 
@@ -408,9 +411,9 @@ The tag is a marker for people; what gets deployed is `main`.
 ```quiz
 ? You want to add a button to the portal that lets users create a VNet subnet on the spot. How do you build it?
 - PUT to Azure from the portal's API, with the portal's managed identity
-+ Build it as a kind of request (KINDS in forms.py), and make it a PR that changes the landing zone definition
++ Build it as a kind of request (KINDS in request_kinds.py), and make it a PR that changes the landing zone definition
 - Have users create it in the Azure portal
-> The portal's identity only reads, and has no permission to change Azure (ADR-0009).
+> The portal's identity only reads the platform and the landing zones, and has no permission to change them (ADR-0009).
 > Every change goes through checks, approval, and the pipelines as a PR to a settings file. Subnets can already be added with the "VNet vending and expansion" request.
 ```
 
@@ -436,7 +439,7 @@ The tag is a marker for people; what gets deployed is `main`.
 
 - The inputs are the YAML in `config/`, validated with `schemas/`. Terraform reads the same values with `modules/config`, and Python with `alzkit.config`.
 - A stack takes its values from `module "config"`, does not read the state of other stacks, and builds IDs from the naming rules.
-- `alzkit` has both local validation and helpers for the pipelines. The tests have five layers: unit, plan, live, screens, and agents.
+- `alzkit` has both local validation and helpers for the pipelines. The tests have six layers: unit, plan, combination plans, live, screens, and agents.
 - For a change, first think whether YAML and the schemas are enough. Toggles, policies, and portal screens each have a set way of being touched.
 - Japanese is the source of the documents, and English versions are tracked with `source_hash`. Generated blocks are rebuilt with `docs generate`.
 

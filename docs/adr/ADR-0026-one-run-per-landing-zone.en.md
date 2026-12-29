@@ -2,8 +2,8 @@
 id: ADR-0026
 title: Vending runs one stack, once for each landing zone
 status: approved
-updated: 2026-12-18
-source_hash: "3e76a2be31f5"
+updated: 2026-12-29
+source_hash: "cda47a453145"
 ---
 
 # ADR-0026: Vending runs one stack, once for each landing zone
@@ -34,7 +34,8 @@ Use the third.
   A cancelled landing zone (with `removed: true` written in its definition) is treated as having no definition, and the next apply
   removes what was created. Once removal is finished, it drops out of the list.
 - The subscription itself is only created, never deleted.
-- The identity for vending (vending) is created by the `bootstrap` stack, like the other identities.
+- The identity for vending (vending) is created by seeding (because it needs Microsoft Graph and billing permissions;
+  [DES-002](../design/DES-002-control-plane.en.md)).
   It becomes Owner of the vended subscriptions (as the creator for newly created ones; for existing ones, a person assigns it).
 
 ## Reasons

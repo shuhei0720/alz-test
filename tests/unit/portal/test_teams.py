@@ -7,9 +7,12 @@ from fastapi.testclient import TestClient
 
 from alzkit.config import Platform
 from alzkit.graph import GraphClient
-from alzportal import demo, i18n
+from alzportal import i18n
 from alzportal.auth import Principal
-from alzportal.demo_teams import object_id
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_github import DemoGitHub
+from alzportal.demo_personas import BY_KEY
+from alzportal.demo_teams import DemoGraph, object_id
 from alzportal.records import Records
 from alzportal.teams import SHOWN_FOR, NotAllowed, NotFound, NotReady, Teams
 
@@ -17,10 +20,10 @@ from .conftest import sign_in
 
 pytestmark = pytest.mark.req("FR-IAM-07", "FR-PRT-29")
 
-SATO = demo.BY_KEY["sato"].principal
-SUZUKI = demo.BY_KEY["suzuki"].principal
-TANAKA = demo.BY_KEY["tanaka"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
+SATO = BY_KEY["sato"].principal
+SUZUKI = BY_KEY["suzuki"].principal
+TANAKA = BY_KEY["tanaka"].principal
+YAMADA = BY_KEY["yamada"].principal
 # 営業ポータルの開発チームのメンバー。チームの管理者ではない。
 TAKAHASHI = Principal(
     "55555555-5555-4555-8555-555555555555", "高橋 健", "takahashi@example.com", False
@@ -67,7 +70,7 @@ def test_team_shows_its_people_applications_and_subscriptions(
 
 
 def test_team_admin_adds_and_removes_members_without_a_request(
-    teams: Teams, graph: demo.DemoGraph
+    teams: Teams, graph: DemoGraph
 ) -> None:
     added = teams.add(SATO, "sales-portal", NAKAMURA)
 
@@ -85,7 +88,7 @@ def test_team_admin_adds_and_removes_members_without_a_request(
     ]
 
 
-def test_adding_someone_twice_changes_nothing(teams: Teams, graph: demo.DemoGraph) -> None:
+def test_adding_someone_twice_changes_nothing(teams: Teams, graph: DemoGraph) -> None:
     teams.add(SATO, "sales-portal", NAKAMURA)
     teams.add(SATO, "sales-portal", NAKAMURA)
 
@@ -94,7 +97,7 @@ def test_adding_someone_twice_changes_nothing(teams: Teams, graph: demo.DemoGrap
 
 
 def test_only_team_admins_and_platform_admins_change_members(
-    teams: Teams, graph: demo.DemoGraph
+    teams: Teams, graph: DemoGraph
 ) -> None:
     with pytest.raises(NotAllowed):
         teams.add(TAKAHASHI, "sales-portal", NAKAMURA)
@@ -110,7 +113,7 @@ def test_only_team_admins_and_platform_admins_change_members(
 
 
 @pytest.mark.req("FR-IAM-10")
-def test_sign_in_name_is_the_one_in_the_tenant(teams: Teams, graph: demo.DemoGraph) -> None:
+def test_sign_in_name_is_the_one_in_the_tenant(teams: Teams, graph: DemoGraph) -> None:
     """個人の Microsoft アカウントは、サインインのアドレスと、テナントでの名前が違う。"""
     person = next(item for item in graph.people if item["id"] == YAMADA.object_id)
     person["userPrincipalName"] = EXTERNAL
@@ -134,10 +137,10 @@ def test_people_are_found_by_the_start_of_their_names(teams: Teams) -> None:
 
 
 def test_change_is_shown_until_graph_catches_up(
-    platform: Platform, graph: demo.DemoGraph, hub: demo.DemoGitHub, records: Records
+    platform: Platform, graph: DemoGraph, hub: DemoGitHub, records: Records
 ) -> None:
     now = [0.0]
-    client = GraphClient(demo.DemoCredential(), transport=graph.transport())
+    client = GraphClient(DemoCredential(), transport=graph.transport())
     teams = Teams(
         platform, client, hub.teams, hub.definitions, records, remember=0, clock=lambda: now[0]
     )
@@ -152,7 +155,7 @@ def test_change_is_shown_until_graph_catches_up(
     assert "中村 由美" not in _members(teams, SATO, "sales-portal")
 
 
-def test_member_just_added_cannot_be_removed_yet(teams: Teams, graph: demo.DemoGraph) -> None:
+def test_member_just_added_cannot_be_removed_yet(teams: Teams, graph: DemoGraph) -> None:
     teams.add(SATO, "sales-portal", NAKAMURA)
     # Graph は、足したばかりのメンバーを、まだ見つけられない（404）。
     graph.members["sales-portal"].remove(NAKAMURA)
@@ -161,7 +164,7 @@ def test_member_just_added_cannot_be_removed_yet(teams: Teams, graph: demo.DemoG
         teams.remove(SATO, "sales-portal", NAKAMURA)
 
 
-def test_team_waits_for_its_group(teams: Teams, graph: demo.DemoGraph) -> None:
+def test_team_waits_for_its_group(teams: Teams, graph: DemoGraph) -> None:
     graph.not_created.add("recruit")
 
     team = teams.get(SUZUKI, "recruit")
@@ -171,7 +174,7 @@ def test_team_waits_for_its_group(teams: Teams, graph: demo.DemoGraph) -> None:
         teams.add(SUZUKI, "recruit", NAKAMURA)
 
 
-def test_group_the_portal_does_not_own_is_refused(teams: Teams, graph: demo.DemoGraph) -> None:
+def test_group_the_portal_does_not_own_is_refused(teams: Teams, graph: DemoGraph) -> None:
     graph.not_owned.add("recruit")
 
     with pytest.raises(NotReady, match="変えさせません"):
@@ -181,7 +184,7 @@ def test_group_the_portal_does_not_own_is_refused(teams: Teams, graph: demo.Demo
 
 
 def test_teams_are_explained_in_the_language_of_the_screen(
-    client: TestClient, teams: Teams, graph: demo.DemoGraph
+    client: TestClient, teams: Teams, graph: DemoGraph
 ) -> None:
     sign_in(client, "sato")
 

@@ -176,7 +176,7 @@ def portal(platform: Platform) -> Portal:
         ),
         app_name=app_name,
         app_id=f"{resource_group_id}/providers/Microsoft.App/containerApps/{app_name}",
-        # ポータルが Azure を読むのに使う ID。CI 用の ID と同じ場所に、bootstrap が作る。
+        # ポータルが Azure を読むのに使う ID。CI 用の ID と同じ場所に、種まきが作る。
         identity_name=identity_name,
         identity_id=(
             f"{control.resource_group_id}/providers/Microsoft.ManagedIdentity/"

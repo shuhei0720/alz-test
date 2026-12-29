@@ -13,13 +13,16 @@ import pytest
 from alzkit.config import Platform
 from alzkit.graph import GraphClient, GraphError
 from alzkit.paths import RepoPaths
-from alzportal import demo, i18n
+from alzportal import i18n
 from alzportal.accounts import Accounts, new_password, refusal
-from alzportal.demo_teams import TEAMS, object_id
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
+from alzportal.demo_teams import TEAMS, DemoGraph, object_id
 from alzportal.forms import Forms, Invalid
 from alzportal.github import GitHubApp
 from alzportal.records import REQUEST, Records
-from alzportal.requests import (
+from alzportal.request_states import (
     APPLY_FAILED,
     DONE,
     READY,
@@ -27,13 +30,14 @@ from alzportal.requests import (
     WAITING,
     WITHDRAWN,
     Refused,
-    Requests,
 )
+from alzportal.requests import Requests
 from alzportal.teams import Teams
+from alzportal.vault import jwk
 
-SATO = demo.BY_KEY["sato"].principal
+SATO = BY_KEY["sato"].principal
 """営業ポータルのチームの管理者。"""
-TANAKA = demo.BY_KEY["tanaka"].principal
+TANAKA = BY_KEY["tanaka"].principal
 """基盤管理者。"""
 
 REASON = "営業ポータルの開発に、新しく入る人のアカウントが要る。"
@@ -43,11 +47,11 @@ pytestmark = pytest.mark.req("FR-IAM-11")
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _changes(found: Any) -> list[tuple[str, str, str]]:
@@ -64,7 +68,7 @@ def test_forms_ask_for_the_person_and_show_the_domain(requests: Requests) -> Non
 
 
 def test_account_request_stays_in_the_records_and_never_reaches_github(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
 
@@ -86,7 +90,7 @@ def test_account_request_stays_in_the_records_and_never_reaches_github(
 
 @pytest.mark.req("FR-IAM-07")
 def test_requester_receives_the_account_and_its_password_once(
-    requests: Requests, records: Records, graph: demo.DemoGraph, teams: Teams
+    requests: Requests, records: Records, graph: DemoGraph, teams: Teams
 ) -> None:
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
     assert requests.approve(TANAKA, found.id).state == READY
@@ -129,9 +133,7 @@ def test_name_must_be_new_and_the_same_person_is_asked_for_once(requests: Reques
     requests.submit(SATO, "team_change", "sales-portal", {**change, "description": "変更"}, REASON)
 
 
-def test_someone_took_the_name_before_it_was_received(
-    requests: Requests, graph: demo.DemoGraph
-) -> None:
+def test_someone_took_the_name_before_it_was_received(requests: Requests, graph: DemoGraph) -> None:
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
     requests.approve(TANAKA, found.id)
     graph.people.append(
@@ -144,7 +146,7 @@ def test_someone_took_the_name_before_it_was_received(
 
 
 def test_the_password_is_handed_over_even_when_what_follows_fails(
-    requests: Requests, graph: demo.DemoGraph, monkeypatch: pytest.MonkeyPatch
+    requests: Requests, graph: DemoGraph, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """パスワードは、作ったときにしか分からない。チームに入れるのと、記録に失敗しても、渡す。"""
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
@@ -169,7 +171,7 @@ def test_the_password_is_handed_over_even_when_what_follows_fails(
 
 
 def test_new_person_joins_the_team_once_entra_finds_them(
-    requests: Requests, graph: demo.DemoGraph
+    requests: Requests, graph: DemoGraph
 ) -> None:
     """作った直後の人は、10 秒ほど、グループに足せない（400）。待って繰り返す。"""
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
@@ -185,12 +187,12 @@ def test_new_person_joins_the_team_once_entra_finds_them(
 def test_without_a_domain_accounts_are_not_created(
     repo: RepoPaths,
     platform: Platform,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     github: GitHubApp,
     records: Records,
-    graph: demo.DemoGraph,
+    graph: DemoGraph,
 ) -> None:
-    accounts = Accounts(GraphClient(demo.DemoCredential(), transport=graph.transport()))
+    accounts = Accounts(GraphClient(DemoCredential(), transport=graph.transport()))
     forms = Forms(repo, replace(platform, user_domain=None), teams=hub.teams)
     no_domain = Requests(github, records, forms, "", accounts=accounts)
 
@@ -205,7 +207,7 @@ def test_new_account_must_change_its_password_at_first_sign_in() -> None:
         sent.append(json.loads(request.content))
         return httpx.Response(201, json={"id": "new"})
 
-    graph = GraphClient(demo.DemoCredential(), transport=httpx.MockTransport(answer))
+    graph = GraphClient(DemoCredential(), transport=httpx.MockTransport(answer))
     person, password = Accounts(graph).create("木村 拓也", "k@x.jp")
 
     assert person.id == "new"
@@ -218,7 +220,7 @@ def test_new_account_must_change_its_password_at_first_sign_in() -> None:
 
 
 def test_account_that_was_taken_is_explained_in_the_language_of_the_screen(
-    requests: Requests, graph: demo.DemoGraph
+    requests: Requests, graph: DemoGraph
 ) -> None:
     found = requests.submit(SATO, "account", "sales-portal", KIMURA, REASON)
     requests.approve(TANAKA, found.id)

@@ -12,7 +12,9 @@ from fastapi.testclient import TestClient
 from alzkit import naming
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
-from alzportal import demo, i18n
+from alzportal import i18n
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_github import DemoGitHub
 from alzportal.demo_insights import CUSTOM_RBAC, SHARED_KEY, SUBNET_NSG
 from alzportal.directory import Directory, Subscription
 from alzportal.posture import Posture, _advisor_categories, plain
@@ -34,14 +36,14 @@ class Watched:
     """見本の Azure への問い合わせを見張る。ポリシーの定義の読み取りを数え、
     非準拠の問い合わせの答えを、差し替えることもできる。"""
 
-    def __init__(self, azure: demo.DemoAzure) -> None:
+    def __init__(self, azure: DemoAzure) -> None:
         self._inner = azure.transport()
         self.definitions_read = 0
         self.assessments_read = 0
         self.noncompliant: list[dict[str, Any]] | None = None
 
     def client(self) -> ArmClient:
-        return ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(self._handle))
+        return ArmClient(DemoCredential(), transport=httpx.MockTransport(self._handle))
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         if "/policydefinitions/" in request.url.path.lower():
@@ -119,7 +121,7 @@ def test_recommendation_names_the_benchmark_policy_it_comes_from(posture: Postur
 
 
 def test_recommendation_text_is_read_once_per_key(
-    platform: Platform, azure: demo.DemoAzure, hub: demo.DemoGitHub
+    platform: Platform, azure: DemoAzure, hub: DemoGitHub
 ) -> None:
     watched = Watched(azure)
     posture = Posture(platform, watched.client(), hub.definitions, remember=0)
@@ -197,7 +199,10 @@ def test_group_names_the_assignment_the_way_an_exemption_request_writes_it(
 
 
 def test_assignment_to_the_top_group_is_written_as_root(
-    platform: Platform, azure: demo.DemoAzure, hub: demo.DemoGitHub, directory: Directory
+    platform: Platform,
+    azure: DemoAzure,
+    hub: DemoGitHub,
+    directory: Directory,
 ) -> None:
     root = naming.management_group_ids(platform)["root"]
     watched = Watched(azure)
@@ -220,7 +225,10 @@ def test_assignment_to_the_top_group_is_written_as_root(
 
 
 def test_assignment_the_platform_did_not_make_cannot_be_exempted_by_request(
-    platform: Platform, azure: demo.DemoAzure, hub: demo.DemoGitHub, directory: Directory
+    platform: Platform,
+    azure: DemoAzure,
+    hub: DemoGitHub,
+    directory: Directory,
 ) -> None:
     watched = Watched(azure)
     row = {
@@ -273,7 +281,7 @@ def test_exemptions_in_force_come_from_the_definition(
 
 
 def test_expired_exemption_is_not_listed(
-    posture: Posture, directory: Directory, hub: demo.DemoGitHub
+    posture: Posture, directory: Directory, hub: DemoGitHub
 ) -> None:
     definition = hub.definitions()["sales-portal"]
     definition["exemptions"][0]["expires"] = "2026-01-31"
@@ -285,7 +293,10 @@ def test_expired_exemption_is_not_listed(
 
 
 def test_definition_names_are_read_once(
-    platform: Platform, azure: demo.DemoAzure, hub: demo.DemoGitHub, directory: Directory
+    platform: Platform,
+    azure: DemoAzure,
+    hub: DemoGitHub,
+    directory: Directory,
 ) -> None:
     watched = Watched(azure)
     posture = Posture(platform, watched.client(), hub.definitions, remember=0)
@@ -449,7 +460,7 @@ def test_security_screen_in_english_reads_the_texts_from_azure_in_english(
 
 
 def test_texts_are_asked_for_in_the_language_and_kept_per_language(
-    platform: Platform, azure: demo.DemoAzure, hub: demo.DemoGitHub
+    platform: Platform, azure: DemoAzure, hub: DemoGitHub
 ) -> None:
     asked: list[str] = []
     inner = azure.transport()
@@ -459,7 +470,7 @@ def test_texts_are_asked_for_in_the_language_and_kept_per_language(
             asked.append(request.headers.get("Accept-Language", ""))
         return inner.handle_request(request)
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handle))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handle))
     posture = Posture(platform, arm, hub.definitions, remember=0)
 
     posture.security(SALES)

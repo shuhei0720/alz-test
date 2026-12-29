@@ -2,8 +2,8 @@
 id: OPS-002
 title: Deploying and destroying the platform
 status: approved
-updated: 2026-12-24
-source_hash: "b7e686b10e5e"
+updated: 2026-12-29
+source_hash: "4b768df0e373"
 ---
 
 # Deploying and destroying the platform
@@ -17,18 +17,18 @@ the top-level management groups) is out of scope and remains after destroy. The 
 |:--|:--|
 | Seeding and the `bootstrap` stack are done | "Verify" in [OPS-001](OPS-001-initial-setup.en.md) |
 | In the last run of the workflow "Landing zone" on `main`, `bootstrap` succeeded | Actions in GitHub |
-| You are a platform administrator of the portal. The initial setup of the portal (GitHub App) is done | "Administration" in the portal shows "Initial setup is complete" ([OPS-001](OPS-001-initial-setup.en.md)) |
+| You are a platform administrator of the portal. The initial setup of the portal (GitHub App) is done | "Administration" in the portal shows "The initial setup is done" ([OPS-001](OPS-001-initial-setup.en.md)) |
 
 To start from GitHub without the portal, instead of the portal you need permission to run the repository's workflows manually.
 
 ## Deploy
 
 1. Open "Administration" in the portal.
-2. Press "Deploy the platform", check the explanation that appears, and press "Start deployment".
+2. Press "Deploy the platform", check the explanation that appears, and press "Start deploying".
    With `production`, a notice says that the log archive will be locked. **A lock cannot be undone, and the archive stays for 365 days even if you
    destroy the whole platform.** If you are only trying it out, first disable "Log export to immutable storage" in "Change platform configuration".
 3. The stacks are applied from the top in order: the always-on part (`bootstrap`), the canary hierarchy (management groups → policies), then production
-   (management groups → log platform → network → policies → vending). For each stack, plan, plan checks,
+   (management groups → log platform → network → policies → teams and app registrations → vending → reservation purchases). For each stack, plan, plan checks,
    apply, and live specs run. If any of them fails, the later stacks do not run. If you have set required reviewers on the GitHub environment, it stops for approval before apply.
 4. Progress is shown on the same screen. The deployment continues even if you close the screen. Open it again to see where it is.
    It is finished when everything is "Succeeded" and the status is "Deployed". From nothing, it takes about an hour and a half with `free`.
@@ -46,7 +46,8 @@ The screen shows why it has stopped and what to do next.
 | "Cancelled" | It was stopped on GitHub, or it gave way to a run that started later | Run it again if you need to |
 | It shows "“Apply changes” failed" (or "Daily run") | A run started by a merge into `main`, or the daily run, failed. Part of the settings on `main` may not be applied to Azure | Read the reason shown and choose "Deploy the platform" (it applies everything on `main` again). If it fails at the same place again, continue from step 2 below |
 
-When it fails, what has been created stays as it is. Go through these steps in order.
+When it fails, what has been created stays as it is. If the failure was temporary, the pipeline retries by itself after a few minutes (up to twice).
+If that does not start, or it still does not pass, go through these steps in order.
 
 1. Deploy again. If the failure was temporary on the Azure or GitHub side, it continues from where it stopped and finishes.
 2. If it fails at the same place again, read the reason shown on the row of the failed stack (open "Log" if none is shown).
@@ -57,9 +58,9 @@ When it fails, what has been created stays as it is. Go through these steps in o
 Resources that were already created keep costing money while the run is stopped. If you will not use them for a while, destroy the platform.
 
 Neither a merge into `main` nor the daily run applies the platform stacks to a platform whose deploy or destroy stopped
-part-way (they only plan). While it is stopped, the rest is not created and what was destroyed is not created again. You decide
+part-way (they only plan). After the automatic retries are over, the rest is not created and what was destroyed is not created again. You decide
 whether to build the rest or remove the rest, by running a deploy or a destroy again. Whether the platform is deployed is checked
-with the `policy` stack (just before the vendings in a deploy, just after them in a destroy). When a deploy fails after `policy`,
+with the `policy` stack (before the teams and the vendings in a deploy, after the vendings in a destroy). When a deploy fails after `policy`,
 or a destroy fails before `policy` is removed, the platform counts as deployed, and merges and the daily run apply what is on `main`.
 
 While it is running, the next deploy or destroy cannot be started. Who started it and when are shown in the history of "Administration".
@@ -79,7 +80,7 @@ Changes to settings and code are made with a PR merged into `main`.
   While the platform is destroyed, the plan of the vending stack still passes. It skips the parts that read what is in
   the platform (the assignments that exemptions target, and the hub), so that plan is only for reading. The apply is
   done by a run after the platform is deployed.
-- A change only to landing zone definitions (`config/landing-zones/`) does not run this workflow.
+- A change only to landing zone definitions (`config/landing-zones/`) and team definitions (`config/teams/`) does not run this workflow.
   The vending workflow "Vending" applies just that one ([OPS-004](OPS-004-vending.en.md)).
 - On merge, apply runs **only when the platform is deployed**. Newly added stacks are also deployed at this time.
   While the platform is not deployed, nothing changes.
@@ -99,7 +100,7 @@ Changes to settings and code are made with a PR merged into `main`.
 2. Open "Administration" in the portal and press "Destroy the platform".
 3. Check the explanation that appears and the list of user resources in the network resource groups of the vended subscriptions (see after the table below),
    enter the top-level management group ID (`root_id` in `config/platform.yaml`), and
-   press "Start destroy". When you stop using the platform, also choose "Also delete what normally stays" (see "Also delete what normally stays" below). It cannot be started while a vending apply (a run of "Vending") is running. Press it again after that finishes.
+   press "Start destroying". When you stop using the platform, also choose "Also delete what normally stays" (see "Also delete what normally stays" below). It cannot be started while a vending apply (a run of "Vending") is running. Press it again after that finishes.
 4. The stacks are destroyed from the bottom in order (vending → policies → network → log platform → management groups,
    then the policies → management groups of the canary hierarchy). At the end, it checks that nothing remains and
    that the always-on part is intact.
@@ -127,6 +128,7 @@ What destroy deletes, and what remains:
 | AMBA alerts (when `amba` is on). Their location (`rg-<root_id>-amba-<region>`) and the rules the policies created | |
 | The network resource groups of the vended subscriptions (`rg-<landing zone>-network-<region>`) and what is placed in them | The vended subscriptions, and the resources that users created in other resource groups |
 | What vending created (permissions, budgets, exemptions, the connection to the hub, firewall rules, flow logs, subscription tags) | Team groups (with their members) and app registrations * |
+| The sets of AI services, data services and Databricks (with the data in them), and the agent project of each vending | The Entra ID identities of agents made in the AI services (they are not used. "Delete everything" deletes them) |
 | Custom Private DNS zones (with the records that users wrote) | |
 
 \* is deleted when "Also delete what normally stays" is chosen.
@@ -199,7 +201,8 @@ After deploy:
 ```bash
 uv run pytest --live tests/spec/test_management_groups_canary.py tests/spec/test_policy_canary.py \
   tests/spec/test_management_groups.py tests/spec/test_management.py \
-  tests/spec/test_connectivity.py tests/spec/test_policy.py
+  tests/spec/test_connectivity.py tests/spec/test_policy.py \
+  tests/spec/test_log_archive.py tests/spec/test_entra.py tests/spec/test_landing_zones.py
 ```
 
 After destroy:

@@ -121,6 +121,8 @@ uv run --group e2e pytest tests/e2e
 - コードを抜き出して載せるときは、コードブロックの直後に `（[名前](パス) の 3〜11 行目）` と書く。
   `uv run alzkit docs check` が、そのファイルのその行と同じかを確かめ、ずれたらいまの行番号を教える
   （英語版は、元と行番号だけを日本語版と比べる）。
+  申請で書き換わるファイル（`config/settings.yaml`、`config/landing-zones/`、`config/teams/`）は、行番号を付けずに
+  `（[名前](パス) から）` と書く。申請の PR では、文書を一緒に直せないため。
 
 ## 最新に保つ
 

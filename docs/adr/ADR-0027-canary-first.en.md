@@ -2,8 +2,8 @@
 id: ADR-0027
 title: Platform changes go through the canary hierarchy before they reach production
 status: approved
-updated: 2026-12-18
-source_hash: "772a91189a3f"
+updated: 2026-12-29
+source_hash: "fa67e755866e"
 ---
 
 # ADR-0027: Platform changes go through the canary hierarchy before they reach production
@@ -56,7 +56,7 @@ What the missing copies would have covered is protected by the following.
 | Plan and checks on the PR | Differences are seen in review. Resources of types that are not allowed, and deleting or recreating protected resources, are stopped |
 | Live specs for each stack | They run right after apply. If they fail, the stacks after it do not run |
 | Order | Also in production, policy and vending come last. The platform tests pass before changes reach users' subscriptions |
-| Whole-platform check | To try the whole platform in another environment, fork the repository and deploy to another tenant or subscription ([ADR-0025](ADR-0025-one-repository-per-platform.en.md)) |
+| Whole-platform check | To try the whole platform in another environment, create another repository from the template and deploy to another tenant or subscription ([ADR-0025](ADR-0025-one-repository-per-platform.en.md)) |
 
 ## Reasons
 

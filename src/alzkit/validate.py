@@ -7,15 +7,20 @@
 from __future__ import annotations
 
 import ipaddress
-import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from alzkit import config, dns, exemptions, firewall, library, naming, schema, services
+from alzkit import config, dns, firewall, library, naming, schema
 from alzkit.paths import RepoPaths
-from alzkit.problems import Problem, has_errors
+from alzkit.problems import Problem, has_errors, repeated
+from alzkit.validate_landing_zones import (
+    check_defender_plans,
+    check_landing_zones,
+    check_private_dns,
+    check_teams,
+)
 
 PLACEHOLDER_GUID = "00000000-0000-0000-0000-000000000000"
 PLACEHOLDER_EMAIL_SUFFIXES = (".invalid", ".example", ".test", ".localhost")
@@ -139,83 +144,12 @@ def validate_config(paths: RepoPaths, *, strict: bool = False) -> list[Problem]:
     # ここから先の規則は、2 つのファイルを合わせたものを見る。
     platform = platform | settings
     problems += _check_hierarchy(paths, platform)
-    teams, team_problems = _check_teams(paths)
+    teams, team_problems = check_teams(paths)
     problems += team_problems
     toggles = config.effective_toggles(profiles[settings["profile"]], settings)
-    problems += _check_landing_zones(paths, platform, teams, firewall_on=toggles["firewall"])
-    problems += _check_private_dns(paths, platform, settings_source)
+    problems += check_landing_zones(paths, platform, teams, firewall_on=toggles["firewall"])
+    problems += check_private_dns(paths, platform, settings_source)
     return problems
-
-
-def _check_teams(paths: RepoPaths) -> tuple[dict[str, set[str]], list[Problem]]:
-    """チームの定義（config/teams/<名前>.yaml）。正しく書けたチームと、問題を返す。
-
-    チームは、名前から、そのチームのアプリの名前。
-    """
-    problems: list[Problem] = []
-    teams: dict[str, set[str]] = {}
-    for path in sorted((paths.config / config.TEAMS_DIR).glob("*")):
-        source = paths.relative(path)
-        if path.suffix != ".yaml" or not re.fullmatch(config.TEAM_NAME, path.stem):
-            problems.append(
-                Problem(
-                    source,
-                    "",
-                    "ファイル名は <名前>.yaml。名前は、英小文字で始まる 3〜20 文字"
-                    "（英小文字、数字、ハイフン）にしてください",
-                    english=(
-                        "Name the file <name>.yaml. The name must be 3 to 20 lowercase letters, "
-                        "digits and hyphens, starting with a lowercase letter"
-                    ),
-                )
-            )
-            continue
-        definition = config.read_yaml(path)
-        found = schema.validate(definition, "team.schema.json", paths.schemas, source)
-        if found:
-            problems += found
-            continue
-        applications = definition.get("applications", [])
-        teams[path.stem] = {application["name"] for application in applications}
-        problems += [
-            Problem(
-                source,
-                "/applications",
-                f"アプリの名前 {name} が重複しています",
-                english=f"The application name {name} is duplicated",
-            )
-            for name in _repeated(application["name"] for application in applications)
-        ]
-        for index, application in enumerate(applications):
-            credentials = application.get("federated_credentials", [])
-            pointer = f"/applications/{index}/federated_credentials"
-            problems += [
-                Problem(
-                    source,
-                    pointer,
-                    f"資格情報の名前 {name} が重複しています",
-                    english=f"The credential name {name} is duplicated",
-                )
-                for name in _repeated(credential["name"] for credential in credentials)
-            ]
-            # Entra ID は、同じ発行元と subject の資格情報を、1 つのアプリに 2 つ置けない。
-            trusted = Counter(
-                json.dumps(
-                    credential.get("github") or credential.get("managed_identity"), sort_keys=True
-                )
-                for credential in credentials
-            )
-            problems += [
-                Problem(
-                    source,
-                    pointer,
-                    "同じ相手を信頼する資格情報が重複しています",
-                    english="More than one credential trusts the same party",
-                )
-                for count in trusted.values()
-                if count > 1
-            ]
-    return teams, problems
 
 
 def _check_optional_files(paths: RepoPaths) -> list[Problem]:
@@ -235,7 +169,7 @@ def _check_optional_files(paths: RepoPaths) -> list[Problem]:
                     f"ロール {role_id} が重複しています",
                     english=f"The role {role_id} is duplicated",
                 )
-                for role_id in _repeated(role["id"] for role in data["roles"])
+                for role_id in repeated(role["id"] for role in data["roles"])
             ]
         problems += found
 
@@ -252,7 +186,7 @@ def _check_optional_files(paths: RepoPaths) -> list[Problem]:
                     f"スタック {name} が重複しています",
                     english=f"The stack {name} is duplicated",
                 )
-                for name in _repeated(stack["name"] for stack in data["stacks"])
+                for name in repeated(stack["name"] for stack in data["stacks"])
             ]
             # plan は読み取り専用の ID。apply には使わない。
             found += [
@@ -348,11 +282,6 @@ def _check_optional_files(paths: RepoPaths) -> list[Problem]:
     return problems
 
 
-def _repeated[T](values: Iterable[T]) -> list[T]:
-    """2 回以上出てくる値。はじめて出てきた順。"""
-    return [value for value, count in Counter(values).items() if count > 1]
-
-
 def _check_agent_models(data: Mapping[str, Any], source: str) -> list[Problem]:
     """エージェントと採点に使うモデルは、置くモデル（models）の中から選ぶ。"""
     problems = [
@@ -362,7 +291,7 @@ def _check_agent_models(data: Mapping[str, Any], source: str) -> list[Problem]:
             f"モデル {name} が重複しています",
             english=f"The model {name} is duplicated",
         )
-        for name in _repeated(model["name"] for model in data["models"])
+        for name in repeated(model["name"] for model in data["models"])
     ]
     names = {model["name"] for model in data["models"]}
     uses = {f"/agents/{kind}": name for kind, name in data["agents"].items()}
@@ -378,23 +307,6 @@ def _check_agent_models(data: Mapping[str, Any], source: str) -> list[Problem]:
         if name not in names
     ]
     return problems
-
-
-def _group_parents(paths: RepoPaths) -> dict[str, str | None]:
-    """管理グループの名前から、親の名前。ほかの規則が、置き場所を確かめるのに使う。
-
-    階層の定義（config/management-groups.yaml）を確かめるのは `_check_hierarchy`。
-    ここは、定義がなくても、スキーマに合っていなくても、読めた分だけを返す
-    （階層の誤りで、ほかの規則まで落ちないようにする）。
-    """
-    path = paths.config / "management-groups.yaml"
-    data = config.read_yaml(path) if path.is_file() else None
-    groups = data.get("management_groups") if isinstance(data, Mapping) else None
-    return {
-        group["name"]: group.get("parent")
-        for group in (groups if isinstance(groups, list) else [])
-        if isinstance(group, Mapping) and isinstance(group.get("name"), str)
-    }
 
 
 def _check_hierarchy(paths: RepoPaths, platform: Mapping[str, Any]) -> list[Problem]:
@@ -494,16 +406,6 @@ def _check_hierarchy(paths: RepoPaths, platform: Mapping[str, Any]) -> list[Prob
     return problems
 
 
-def fits(size: int, subnet_sizes: Iterable[int]) -> bool:
-    """大きさ（プレフィックス長）`size` の VNet に、サブネットが収まるか。
-
-    サブネットの範囲は、Azure が IPAM の割り当てとして VNet の中の空きから選ぶので、順番は関係ない。
-    大きさはどれも 2 のべき乗なので、大きい順に境界にそろえて詰めればすき間はできない。
-    収まるかは、合計で決まる。
-    """
-    return sum(2 ** (32 - subnet_size) for subnet_size in subnet_sizes) <= 2 ** (32 - size)
-
-
 def _check_benchmark_exemptions(
     source: str,
     items: Sequence[Mapping[str, Any]],
@@ -517,7 +419,7 @@ def _check_benchmark_exemptions(
     確かめるときの、config/policy.yaml。
     """
     # root は、最上位の管理グループ。
-    groups = {naming.ROOT_GROUP, *_group_parents(paths)}
+    groups = {naming.ROOT_GROUP, *config.group_parents(paths.config)}
     problems = []
     names = Counter(item["name"] for item in (*taken, *items))
     for name in dict.fromkeys(item["name"] for item in items):
@@ -563,473 +465,6 @@ def _check_benchmark_exemptions(
             for group in item.get("management_groups", [])
             if group not in groups
         ]
-    return problems
-
-
-def _check_exemptions(
-    definition: Mapping[str, Any],
-    source: str,
-    parents: Mapping[str, str | None],
-) -> list[Problem]:
-    """払い出しの定義にある、ポリシーの適用除外。"""
-    problems: list[Problem] = []
-    # 払い出し先の管理グループと、その上の管理グループ。掛かるのは、ここにある割り当てだけ。
-    above = [naming.ROOT_GROUP]
-    group: str | None = definition["management_group"]
-    # 親をたどって元に戻る定義（階層の検査が断る）でも、止まるようにする。
-    while group is not None and group not in above:
-        above.append(group)
-        group = parents.get(group)
-
-    items = definition.get("exemptions", [])
-    # Azure に作る名前で比べる（mcsb を書いたものは、<名前>-<版>）。
-    names = Counter(name for item in items for name in exemptions.names(item))
-    for name, count in names.items():
-        if count > 1:
-            problems.append(
-                Problem(
-                    source,
-                    "/exemptions",
-                    f"名前 '{name}' が重複しています",
-                    english=f"The name '{name}' is duplicated",
-                )
-            )
-    for index, item in enumerate(items):
-        pointer = f"/exemptions/{index}"
-        if ("assignment" in item) == ("mcsb" in item):
-            problems.append(
-                Problem(
-                    source,
-                    pointer,
-                    "対象の割り当て（assignment）か、MCSB のポリシー（mcsb）の、"
-                    "どちらか一方を書いてください",
-                    english=(
-                        "Write either the assignment (assignment) or the MCSB policy (mcsb), "
-                        "not both"
-                    ),
-                )
-            )
-        if "assignment" in item and item["assignment"].split("/")[0] not in above:
-            problems.append(
-                Problem(
-                    source,
-                    f"{pointer}/assignment",
-                    "このサブスクリプションに掛からない管理グループです。"
-                    f"書けるのは {'、'.join(sorted(above))}",
-                    english=(
-                        "This management group does not apply to this subscription. "
-                        f"Choose from {', '.join(sorted(above))}"
-                    ),
-                )
-            )
-        # 期限は任意。書いたときは、ある日付にする。過ぎた日付は、誤りにしない
-        # （もう効いていない。毎日の検査が知らせる）。
-        try:
-            exemptions.expires(item)
-        except ValueError:
-            problems.append(
-                Problem(
-                    source,
-                    f"{pointer}/expires",
-                    "存在しない日付です",
-                    english="This date does not exist",
-                )
-            )
-    return problems
-
-
-def _check_purchases(
-    definition: Mapping[str, Any], source: str, platform: Mapping[str, Any]
-) -> list[Problem]:
-    """払い出しの定義にある、予約の購入。金額の上限は、plan の検査が確かめる（tests/plan）。"""
-    problems: list[Problem] = []
-    items = definition.get("purchases", [])
-    names = Counter(item["name"] for item in items)
-    for name, count in names.items():
-        if count > 1:
-            problems.append(
-                Problem(
-                    source,
-                    "/purchases",
-                    f"名前 '{name}' が重複しています",
-                    english=f"The name '{name}' is duplicated",
-                )
-            )
-    for index, item in enumerate(items):
-        if "location" in item and item["location"] not in platform["regions"]:
-            problems.append(
-                Problem(
-                    source,
-                    f"/purchases/{index}/location",
-                    "config/settings.yaml の regions にないリージョンです",
-                    english="This region is not in regions in config/settings.yaml",
-                )
-            )
-    return problems
-
-
-def _grantee(item: Mapping[str, Any]) -> tuple[str, str]:
-    """使う人の相手（日本語と英語）。重複の検査と、問題の文に使う。"""
-    if "team" in item:
-        return f"チーム {item['team']}", f"team {item['team']}"
-    if "application" in item:
-        return f"アプリ {item['application']}", f"application {item['application']}"
-    return str(item["principal_id"]), str(item["principal_id"])
-
-
-def _check_landing_zones(
-    paths: RepoPaths,
-    platform: Mapping[str, Any],
-    teams: Mapping[str, set[str]],
-    *,
-    firewall_on: bool,
-) -> list[Problem]:
-    """払い出しの定義（config/landing-zones/<名前>.yaml）。
-
-    `teams` は、定義のあるチーム（名前から、そのチームのアプリの名前）。
-    `firewall_on` は、基盤にファイアウォールがあるか。
-    """
-    problems: list[Problem] = []
-    parents = _group_parents(paths)
-    reserved = {*platform["subscriptions"].values(), platform["control_plane"]["subscription_id"]}
-    owners: dict[str, str] = {}
-    # ファイアウォールのルールを書いた払い出し。ポリシー 1 つに置ける数を、最後に確かめる。
-    ruled: dict[str, Mapping[str, Any]] = {}
-    sources: dict[str, str] = {}
-    checked: dict[str, Mapping[str, Any]] = {}
-
-    for path in sorted((paths.config / "landing-zones").glob("*")):
-        source = paths.relative(path)
-        if path.suffix != ".yaml" or not re.fullmatch(config.LANDING_ZONE_NAME, path.stem):
-            problems.append(
-                Problem(
-                    source,
-                    "",
-                    "ファイル名は <名前>.yaml。名前は、英小文字で始まる 3〜30 文字"
-                    "（英小文字、数字、ハイフン）にしてください",
-                    english=(
-                        "Name the file <name>.yaml. The name must be 3 to 30 lowercase letters, "
-                        "digits and hyphens, starting with a lowercase letter"
-                    ),
-                )
-            )
-            continue
-        definition = config.read_yaml(path)
-        found = schema.validate(definition, "landing-zone.schema.json", paths.schemas, source)
-        if found:
-            problems += found
-            continue
-        # 取り消した払い出しは、何も作らない。サブスクリプションは、ほかの払い出しに回せる。
-        if definition.get("removed", False):
-            continue
-
-        subscription_id = definition.get("subscription_id")
-        if subscription_id is None:
-            if not platform.get("new_subscriptions", False):
-                problems.append(
-                    Problem(
-                        source,
-                        "/subscription_id",
-                        "この基盤では、サブスクリプションを新しく作れません"
-                        "（config/platform.yaml の new_subscriptions）。"
-                        "使うサブスクリプションの ID を書いてください",
-                        english=(
-                            "This platform cannot create new subscriptions (new_subscriptions in "
-                            "config/platform.yaml). Write the ID of the subscription to use"
-                        ),
-                    )
-                )
-        elif subscription_id in reserved:
-            problems.append(
-                Problem(
-                    source,
-                    "/subscription_id",
-                    "基盤が使っているサブスクリプションです",
-                    english="This subscription is used by the platform",
-                )
-            )
-        elif subscription_id in owners:
-            problems.append(
-                Problem(
-                    source,
-                    "/subscription_id",
-                    f"{owners[subscription_id]} と同じサブスクリプションです",
-                    english=f"This is the same subscription as {owners[subscription_id]}",
-                )
-            )
-        else:
-            owners[subscription_id] = source
-
-        problems += _check_defender_plans(definition.get("defender_plans", []), source, "")
-        problems += _check_exemptions(definition, source, parents)
-        problems += _check_purchases(definition, source, platform)
-        problems += services.check(path.stem, definition, teams, source)
-        checked[path.stem] = definition
-
-        grants = Counter((_grantee(item), item["role"]) for item in definition["access"])
-        for ((principal, english), role), count in grants.items():
-            if count > 1:
-                problems.append(
-                    Problem(
-                        source,
-                        "/access",
-                        f"{principal} の {role} が重複しています",
-                        english=f"The {role} role for {english} is duplicated",
-                    )
-                )
-        for index, item in enumerate(definition["access"]):
-            if "team" in item and item["team"] not in teams:
-                problems.append(
-                    Problem(
-                        source,
-                        f"/access/{index}/team",
-                        f"チーム {item['team']} の定義"
-                        f"（config/teams/{item['team']}.yaml）がありません",
-                        english=(
-                            f"The definition of team {item['team']} "
-                            f"(config/teams/{item['team']}.yaml) does not exist"
-                        ),
-                    )
-                )
-            elif "team" not in item and "application" in item:
-                team, application = item["application"].split("/", 1)
-                if team not in teams:
-                    problems.append(
-                        Problem(
-                            source,
-                            f"/access/{index}/application",
-                            f"チーム {team} の定義（config/teams/{team}.yaml）がありません",
-                            english=(
-                                f"The definition of team {team} "
-                                f"(config/teams/{team}.yaml) does not exist"
-                            ),
-                        )
-                    )
-                elif application not in teams[team]:
-                    problems.append(
-                        Problem(
-                            source,
-                            f"/access/{index}/application",
-                            f"チーム {team} の定義（config/teams/{team}.yaml）の applications に、"
-                            f"アプリ {application} がありません",
-                            english=(
-                                f"The application {application} is not in applications in the "
-                                f"definition of team {team} (config/teams/{team}.yaml)"
-                            ),
-                        )
-                    )
-
-        networks = definition.get("networks", {})
-        if networks and definition["management_group"] == "sandbox":
-            problems.append(
-                Problem(
-                    source,
-                    "/networks",
-                    "sandbox には VNet を払い出せません",
-                    english="A VNet cannot be vended to sandbox",
-                )
-            )
-        if rules := definition.get("firewall_rules", []):
-            if definition["management_group"] != naming.HUB_CONNECTED_GROUP or not networks:
-                problems.append(
-                    Problem(
-                        source,
-                        "/firewall_rules",
-                        "ファイアウォールを通るのは、VNet を払い出した corp だけです",
-                        english=(
-                            "Only corp landing zones with a vended VNet go through the firewall"
-                        ),
-                    )
-                )
-            problems += firewall.check_rules(rules, source, "/firewall_rules", landing_zone=True)
-        ai = [region for region, network in networks.items() if network.get("ai")]
-        if ai:
-            # AI 用のルールは、払い出しのルールと同じまとまりに入る（名前が重なってはいけない）。
-            fixed = {
-                rule["name"]
-                for region in ai
-                for rule in naming.landing_zone_firewall_rules(definition, region)
-            }
-            problems += [
-                Problem(
-                    source,
-                    f"/firewall_rules/{index}/name",
-                    f"ルール '{rule['name']}' は、AI ワークロード用に基盤が足します",
-                    english=f"The platform adds the rule '{rule['name']}' for AI workloads",
-                )
-                for index, rule in enumerate(rules)
-                if rule.get("name") in fixed
-            ]
-        if rules or (ai and definition["management_group"] == naming.HUB_CONNECTED_GROUP):
-            ruled[path.stem] = definition
-            sources[path.stem] = source
-        if definition.get("private_dns_zones") and definition["management_group"] == "sandbox":
-            problems.append(
-                Problem(
-                    source,
-                    "/private_dns_zones",
-                    "sandbox には、カスタムの Private DNS ゾーンを作れません",
-                    english="Custom Private DNS zones cannot be created in sandbox",
-                )
-            )
-        for region, network in networks.items():
-            pointer = f"/networks/{region}"
-            if region not in platform["regions"]:
-                problems.append(
-                    Problem(
-                        source,
-                        pointer,
-                        "config/settings.yaml の regions にないリージョンです",
-                        english="This region is not in regions in config/settings.yaml",
-                    )
-                )
-            subnets = network.get("subnets", [])
-            sizes = [subnet["size"] for subnet in subnets]
-            if network.get("ai"):
-                problems += _check_ai_network(source, pointer, definition, network)
-                # 基盤が作る AI 用のサブネットも、同じ VNet に入る。
-                sizes = [subnet["size"] for subnet in naming.AI_NETWORK["subnets"]] + sizes
-            names = Counter(subnet["name"] for subnet in subnets)
-            for name, count in names.items():
-                if count > 1:
-                    problems.append(
-                        Problem(
-                            source,
-                            f"{pointer}/subnets",
-                            f"サブネット '{name}' が重複しています",
-                            english=f"The subnet '{name}' is duplicated",
-                        )
-                    )
-            if not fits(network["size"], sizes):
-                problems.append(
-                    Problem(
-                        source,
-                        f"{pointer}/subnets",
-                        f"サブネットが /{network['size']} の VNet に収まりません",
-                        english=f"The subnets do not fit in a /{network['size']} VNet",
-                    )
-                )
-    problems += firewall.check_rule_collection_limit(ruled, sources)
-    found_teams = config.read_teams(paths.config)
-    problems += services.check_shared(
-        checked, {name: found_teams[name] for name in teams}, firewall=firewall_on
-    )
-    return problems
-
-
-def _check_ai_network(
-    source: str, pointer: str, definition: Mapping[str, Any], network: Mapping[str, Any]
-) -> list[Problem]:
-    """AI ワークロード用の VNet（networks.<リージョン>.ai。docs/adr/ADR-0045）。
-
-    サブネットの収まりは、基盤が作るサブネットを先に並べて、ほかの VNet と同じ検査で確かめる。
-    """
-    problems: list[Problem] = []
-    if definition["management_group"] != naming.HUB_CONNECTED_GROUP:
-        problems.append(
-            Problem(
-                source,
-                f"{pointer}/ai",
-                "AI ワークロード用の VNet は、corp にだけ払い出せます",
-                english="A VNet for AI workloads can be vended only to corp",
-            )
-        )
-    if network["size"] > naming.AI_NETWORK["max_size"]:
-        problems.append(
-            Problem(
-                source,
-                f"{pointer}/size",
-                f"AI ワークロード用の VNet は、/{naming.AI_NETWORK['max_size']} 以上にしてください",
-                english=(
-                    f"Make a VNet for AI workloads /{naming.AI_NETWORK['max_size']} or larger"
-                ),
-            )
-        )
-    reserved = {subnet["name"] for subnet in naming.AI_NETWORK["subnets"]}
-    problems += [
-        Problem(
-            source,
-            f"{pointer}/subnets/{index}/name",
-            f"サブネット '{subnet['name']}' は、AI ワークロード用に基盤が作ります",
-            english=f"The platform creates the subnet '{subnet['name']}' for AI workloads",
-        )
-        for index, subnet in enumerate(network.get("subnets", []))
-        if subnet["name"] in reserved
-    ]
-    return problems
-
-
-def _check_private_dns(
-    paths: RepoPaths, platform: Mapping[str, Any], settings_source: str
-) -> list[Problem]:
-    """Private DNS ゾーンの名前。基盤の共有のゾーンと、カスタムのゾーン（払い出しの定義）。
-
-    カスタムのゾーンはすべてのハブにリンクするので、ほかのゾーンと重なる名前（同じ名前と、
-    一方が他方の下にある名前）は作れない（`alzkit.dns`）。
-    """
-    problems: list[Problem] = []
-    zones_path = paths.config / dns.SHARED_ZONES_FILE
-    source = paths.relative(zones_path)
-    codes = config.read_yaml(zones_path)["backup_region_codes"]
-    problems += [
-        Problem(
-            source,
-            "/backup_region_codes",
-            f"リージョン {region} の略号がありません",
-            english=f"There is no code for the region {region}",
-        )
-        for region in platform["regions"]
-        if region not in codes
-    ]
-    if problems:
-        return problems
-    # 主リージョンがちょうど 1 つでないことは、リージョンの検証が報告する。
-    primaries = [name for name, item in platform["regions"].items() if item["role"] == "primary"]
-    if len(primaries) != 1:
-        return problems
-    shared = dns.shared_zone_names(paths.config, primaries[0])
-
-    suffixes = platform.get("custom_dns_suffixes", [])
-    for index, suffix in enumerate(suffixes):
-        clash = next((zone for zone in shared if dns.overlaps(suffix, zone)), None)
-        if clash:
-            problems.append(
-                Problem(
-                    settings_source,
-                    f"/custom_dns_suffixes/{index}",
-                    f"基盤の共有のゾーン {clash} と重なります",
-                    english=f"Overlaps the shared platform zone {clash}",
-                )
-            )
-
-    # 取り消した払い出しのゾーンは、次の apply で消えるので、数えない。
-    # 形の誤り（文字列の一覧でないもの）は、払い出しの定義の検証が報告する。
-    owned = [
-        (name, index, zone)
-        for name, definition in config.read_landing_zones(paths.config).items()
-        if isinstance(zones := definition.get("private_dns_zones", []), list)
-        for index, zone in enumerate(zones)
-        if isinstance(zone, str)
-    ]
-    for name, index, zone in owned:
-        taken = {
-            other: owner
-            for owner, other_index, other in owned
-            if (owner, other_index) != (name, index)
-        }
-        problem = dns.custom_zone_problem(zone, suffixes=suffixes, shared=shared, taken=taken)
-        if problem:
-            english = dns.custom_zone_problem(
-                zone, suffixes=suffixes, shared=shared, taken=taken, language="en"
-            )
-            problems.append(
-                Problem(
-                    paths.relative(paths.config / "landing-zones" / f"{name}.yaml"),
-                    f"/private_dns_zones/{index}",
-                    problem,
-                    english=english or "",
-                )
-            )
     return problems
 
 
@@ -1307,7 +742,7 @@ def _check_profile(
     problems += [
         Problem(source, "/toggles", ja, english=en) for _, ja, en in _bad_combinations(toggles)
     ]
-    problems += _check_defender_plans(toggles.get("defender_plans", []), source, "/toggles")
+    problems += check_defender_plans(toggles.get("defender_plans", []), source, "/toggles")
     return problems + _unavailable(toggles, definitions, source)
 
 
@@ -1409,7 +844,7 @@ def _check_toggles(
                 Problem(source, where(sorted(keys & changed.keys())[0]), ja, english=en)
             )
     if "defender_plans" in changed:
-        problems += _check_defender_plans(changed["defender_plans"], source, "/toggles")
+        problems += check_defender_plans(changed["defender_plans"], source, "/toggles")
     return problems + _unavailable(changed, definitions, source)
 
 
@@ -1450,23 +885,6 @@ def _check_forwarding_domains(settings: Mapping[str, Any], source: str) -> list[
         )
         for index, rule in enumerate(settings.get("dns_forwarding_rules", []))
         if domains[rule["domain"].lower().rstrip(".")] > 1
-    ]
-
-
-def _check_defender_plans(selected: Iterable[str], source: str, pointer: str) -> list[Problem]:
-    """同じプランの段階（サーバーの P1 と P2 など）は、どちらか 1 つだけを選ぶ。"""
-    chosen: dict[str, list[str]] = {}
-    for key in selected:
-        chosen.setdefault(naming.DEFENDER_PLANS[key]["name"], []).append(key)
-    return [
-        Problem(
-            source,
-            f"{pointer}/defender_plans",
-            f"{' と '.join(keys)} は、どちらか 1 つにしてください（同じプランの段階）",
-            english=f"Choose only one of {', '.join(keys)} (tiers of the same plan)",
-        )
-        for keys in chosen.values()
-        if len(keys) > 1
     ]
 
 

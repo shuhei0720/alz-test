@@ -1,7 +1,7 @@
 """GitHub Actions の注釈（`::error::`）。検査が落ちた理由を、ジョブの結果に書く。
 
 注釈は、検査（チェックラン）の結果に残り、API で読める。ポータルは、申請の PR の検査が落ちたとき、
-これを読んで、落ちた理由として出す（src/alzportal/requests.py の `_reasons`）。
+これを読んで、落ちた理由として出す（src/alzportal/request_progress.py の `_reasons`）。
 ログの全体は長く、利用者には読みにくいので、理由だけを、ここで短く切り出す。
 """
 

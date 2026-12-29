@@ -14,6 +14,8 @@ from alzportal.i18n import t
 
 from .conftest import sign_in
 
+pytestmark = pytest.mark.req("FR-PRT-37")
+
 SOURCE = Path(__file__).resolve().parents[3] / "src" / "alzportal"
 JAPANESE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
@@ -31,22 +33,18 @@ JAPANESE_ONLY: dict[str, set[str]] = {
     # 評価はパイプライン（リクエストの外）で動く。採点の指示と入力はモデルへの文、
     # 結果と報告（Issue）は評価のデータ
     "agents/evaluation.py": {"*"},
-    # モデルへの返事（呼び出しの上限など）と、画面に出ない例外（画面の文は app.py が返す）とログ
+    # モデルへの返事（呼び出しの上限など）と、画面に出ない例外（画面の文は api/errors.py が返す）、
+    # ログ
     "agents/foundry.py": {"*"},
     # ツールの説明と、ツールが返す文。モデルへの文で、画面には出ない
     "agents/tools.py": {"*"},
     # 見本の人の名前、払い出しの定義（申請の中身）、Azure にあるサブスクリプションの名前、
     # 実行の題（コミットメッセージ）、検査の落ちた理由（パイプラインが基盤の言語で書く注釈）。
     # どれもデータ
-    "demo.py": {
-        "_personas",
-        "_landing_zones",
-        "_settings",
-        "subscriptions",
-        "reset_runs",
-        "busy",
-        "_annotations",
-    },
+    "demo_personas.py": {"_personas"},
+    "demo_config.py": {"_landing_zones", "_settings"},
+    "demo_azure.py": {"subscriptions"},
+    "demo_github.py": {"reset_runs", "busy", "_annotations"},
     # 予約の説明（基盤の設定）と、connectivity スタックが Azure に書くプールの説明。
     # データ
     "demo_addresses.py": {"reservations", "Pools"},

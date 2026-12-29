@@ -8,10 +8,12 @@ import httpx
 import pytest
 
 from alzportal import demo
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_personas import BY_KEY
 from alzportal.records import TABLE_API, Records, RecordsError
 
-TANAKA = demo.BY_KEY["tanaka"].principal
-SATO = demo.BY_KEY["sato"].principal
+TANAKA = BY_KEY["tanaka"].principal
+SATO = BY_KEY["sato"].principal
 
 
 @pytest.mark.req("FR-PRT-08")
@@ -20,7 +22,7 @@ def test_events_are_kept_and_read_newest_first(table: demo.DemoTable) -> None:
     records = Records(
         table.URL,
         "records",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=table.transport(),
         clock=lambda: now[0],
     )
@@ -40,7 +42,11 @@ def test_events_are_kept_and_read_newest_first(table: demo.DemoTable) -> None:
 
 def test_two_events_in_the_same_moment_are_both_kept(table: demo.DemoTable) -> None:
     records = Records(
-        table.URL, "records", demo.DemoCredential(), transport=table.transport(), clock=lambda: 1.0
+        table.URL,
+        "records",
+        DemoCredential(),
+        transport=table.transport(),
+        clock=lambda: 1.0,
     )
     table.rows.clear()
 
@@ -61,7 +67,7 @@ def test_requests_carry_the_identity_token_and_the_api_version() -> None:
     records = Records(
         "https://account.table.core.windows.net",
         "records",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
     )
 
@@ -83,7 +89,7 @@ def test_failure_does_not_repeat_what_was_being_written() -> None:
     records = Records(
         "https://account.table.core.windows.net",
         "records",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
     )
 
@@ -94,7 +100,7 @@ def test_failure_does_not_repeat_what_was_being_written() -> None:
 
 
 def test_rows_are_added_once_read_and_partly_rewritten(table: demo.DemoTable) -> None:
-    records = Records(table.URL, "records", demo.DemoCredential(), transport=table.transport())
+    records = Records(table.URL, "records", DemoCredential(), transport=table.transport())
     table.rows.clear()
 
     assert records.add("request", "270115-0001", {"Who": "佐藤 花子", "Pull": 0}) is True
@@ -112,7 +118,7 @@ def test_rows_are_added_once_read_and_partly_rewritten(table: demo.DemoTable) ->
 
 
 def test_row_is_put_whole_whether_or_not_it_was_there(table: demo.DemoTable) -> None:
-    records = Records(table.URL, "records", demo.DemoCredential(), transport=table.transport())
+    records = Records(table.URL, "records", DemoCredential(), transport=table.transport())
     table.rows.clear()
 
     records.put("cost", "s1", {"At": 1, "V0": "a", "V1": "b"})
@@ -143,7 +149,7 @@ def test_rows_of_one_kind_are_read_to_the_end() -> None:
     records = Records(
         "https://account.table.core.windows.net",
         "records",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
     )
 
@@ -168,7 +174,7 @@ def test_row_is_rewritten_with_merge_whatever_its_version() -> None:
     records = Records(
         "https://account.table.core.windows.net",
         "records",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
     )
 
@@ -186,7 +192,7 @@ def test_row_is_rewritten_with_merge_whatever_its_version() -> None:
 
 
 def test_only_the_first_rows_are_read_when_limited(table: demo.DemoTable) -> None:
-    records = Records(table.URL, "records", demo.DemoCredential(), transport=table.transport())
+    records = Records(table.URL, "records", DemoCredential(), transport=table.transport())
     for key in ("3", "1", "2"):
         records.put("notify", key, {"State": "done"})
 

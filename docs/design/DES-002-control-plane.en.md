@@ -2,8 +2,8 @@
 id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
-updated: 2026-12-23
-source_hash: "f82f621826bc"
+updated: 2026-12-29
+source_hash: "3dad0ba2e4b6"
 ---
 
 # Detailed design (base of the always-on part)
@@ -47,11 +47,11 @@ There are two things that create resources.
 
 | Creator | What it creates | Who runs it |
 |:--|:--|:--|
-| Seeding (in the [setup screens](../adr/ADR-0051-setup-from-the-introduction-page.en.md), or `uv run alzkit seed apply`) | The resource group, the state storage and the policy that prevents its deletion, the state container of `bootstrap`, the identities `plan`, `bootstrap`, `directory`, `management` and `vending` and their trust in GitHub, the portal identity, the top-level management groups, the management group settings, the registration of a resource provider (`Microsoft.Network`) at the top-level management groups, moving the platform subscriptions to the top-level management group, role assignments for `plan` and `bootstrap`, the permission to change the Entra ID diagnostic settings for `management`, the billing role for `vending` (when new subscriptions are created), the place for the portal and the app registration for sign-in, the table that holds the portal's records, the key vault that holds the GitHub App key and a role that can only import and sign with that key, a role that can only send the emails of the scheduled notifications (chapter 12 of [DES-007](DES-007-portal.en.md)), the place for the agents (a Foundry resource) with the shared project and the project for platform administrators, the permissions of their identities, the service principal of the ARM MCP server, and two roles with which the vending stack and the portal stack create the parts of the agents ([ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.en.md)) | A person (Owner of the tenant root, and Global Administrator). The first time, and when the content of seeding changes |
-| The `bootstrap` stack | The state containers of the remaining stacks, the remaining identities and their trust in GitHub, the identity the portal uses to read Azure, and role assignments for those identities | The pipeline |
+| Seeding (in the [setup screens](../adr/ADR-0051-setup-from-the-introduction-page.en.md), or `uv run alzkit seed apply`) | The resource group, the state storage and the policy that prevents its deletion, the state container of `bootstrap`, the identities `plan`, `bootstrap`, `directory`, `management` and `vending` and their trust in GitHub, the portal identity, the top-level management groups, the management group settings, the registration of a resource provider (`Microsoft.Network`) at the top-level management groups, moving the platform subscriptions to the top-level management group, role assignments for `plan` and `bootstrap`, the permission to change the Entra ID diagnostic settings for `management`, the billing role for `vending` and a record of the billing scope (when new subscriptions are created; a tag of the resource group), the default user permissions of the tenant (users cannot create groups, app registrations and so on), the deletion of the automatically added assignment of the Microsoft cloud security benchmark, the complete deletion of the deleted app registrations left by an earlier platform, the place for the portal and the app registration for sign-in, the table that holds the portal's records and the policy that prevents the deletion of its storage, the key vault that holds the GitHub App key and a role that can only import and sign with that key, a role that can only send the emails of the scheduled notifications (chapter 12 of [DES-007](DES-007-portal.en.md)), the place for the agents (a Foundry resource) with the shared project and the project for platform administrators, the permissions of their identities, the service principal of the ARM MCP server, and two roles with which the vending stack and the portal stack create the parts of the agents ([ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.en.md)) | A person (Owner of the tenant root, and Global Administrator). The first time, and when the content of seeding changes |
+| The `bootstrap` stack | The state containers of the remaining stacks, the remaining identities and their trust in GitHub, custom roles, role assignments for those identities and the portal identity, and the budget of the always-on part's subscription | The pipeline |
 
 Seeding does not use Terraform, because it creates the very place where the Terraform state is kept.
-It compares the desired state with the actual values, and creates or updates only what differs. Running it any number of times gives the same result.
+It compares the desired state with the actual values, and creates, updates or deletes only what differs. Running it any number of times gives the same result.
 
 ## 2. Names
 
@@ -151,7 +151,7 @@ job_workflow_ref: <owner>/<repository>/.github/workflows/terraform.yaml@refs/hea
 | connectivity | Owner | Connectivity subscription | None. For the same reason as management. Also used to pass permissions to vending at the place for custom Private DNS zones ([ADR-0039](../adr/ADR-0039-private-dns-zones-in-landing-zones.en.md)) |
 | connectivity | Reader | The vending identity (`id-alz-cicd-vending`) | Reads its object ID for the assignment above |
 | connectivity | `alz-network-manager-scope` (a role this stack creates) | `alz` | The only operation is "write virtual networks". See the explanation below |
-| connectivity | `alz-log-destination` (a role this stack creates) | Management subscription | 2 operations. Specifies the operations log workspace as the destination of the activity log. Cannot read logs |
+| connectivity | `alz-log-destination` (a role this stack creates) | Management and security subscriptions | 2 operations. Specifies the operations log and Sentinel workspaces as the destination of the activity log. Cannot read logs |
 | connectivity | `alz-flow-log-destination` (a role this stack creates) | Management subscription | 4 operations (10 when Traffic Analytics is enabled). Specifies the storage in the operations log resource group as the destination of VNet flow logs. The storage forbids shared keys, so it does not touch the data. When Traffic Analytics is enabled, it can also create and delete the data collection rule and endpoint that Azure creates in the resource group of the workspace ([ADR-0041](../adr/ADR-0041-flow-logs.en.md)) |
 | connectivity | Storage Blob Data Contributor | `tfstate-connectivity` | |
 | vending | Management Group Contributor | `alz` | To move subscriptions between management groups |
@@ -159,12 +159,12 @@ job_workflow_ref: <owner>/<repository>/.github/workflows/terraform.yaml@refs/hea
 | vending | `alz-vending-network` (a role this stack creates) | Connectivity subscription | 32 operations. Allocation from pools, membership in network groups, DNS links (Private DNS zones and forwarding rulesets), registering the names of private endpoints, making the hub VNet the other side of a link, syncing hub-side peerings, firewall routes and rules, joining the DDoS protection plan (chapter 10 of [DES-006](DES-006-vending.en.md)) |
 | vending | `alz-vending-dns` (a role this stack creates) | The place for custom Private DNS zones (`rg-alz-dns-custom-jpe`) | 9 operations. Creating, changing and deleting zones and links. Granted by connectivity (6.2 of [DES-005](DES-005-network.en.md)) |
 | vending | Role Based Access Control Administrator | Same as above | Can assign only `alz-dns-records` and Reader (condition). Lets the people who use it register records in their own zones. Granted by connectivity |
-| vending | `alz-log-destination` (a role this stack creates) | Management subscription | Same as above |
+| vending | `alz-log-destination` (a role this stack creates) | Management and security subscriptions | Same as above |
 | vending | `alz-flow-log-destination` (a role this stack creates) | Management subscription | Same as above |
 | vending | `alz-agent-projects` (a role seeding creates) | The place for the agents (Foundry resource) | 7 operations. Creates and deletes the agent project of each vending and the connection to the ARM MCP server. There is no operation to call models, and none to assign roles. Granting Reader on the vended subscription to the project identity is done with Owner permissions ([ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.en.md)) |
 | vending | Storage Blob Data Contributor | `tfstate-landing-zones` | |
 | vending | Owner | Vended subscriptions | This stack does not grant it. For newly created subscriptions, it gets it as the creator. For existing ones, a person assigns it |
-| vending | Reader | The purchasing identity (`id-alz-cicd-purchasing`) | Reads its object ID, to grant this identity a role on subscriptions with purchases |
+| vending | Reader | Resource group of the always-on part | Reads the object ID of the purchasing identity (`id-alz-cicd-purchasing`), to grant it a role on subscriptions with purchases. The billing scope of new subscriptions is also read from a tag here (seeding records it) |
 | purchasing | Reservation Purchaser | Vended subscriptions with purchases | This stack does not grant it. The vending stack grants it directly, only on subscriptions with purchases (Azure does not allow purchases with a role inherited from a higher level; [ADR-0037](../adr/ADR-0037-reservation-purchases.en.md)) |
 | purchasing | Storage Blob Data Contributor | `tfstate-purchases` | |
 | directory | Reader | Itself (`id-alz-cicd-directory`) and the portal identity (`id-alz-portal`) | Reads the object IDs of the two identities, to make them owners of team groups. Seeding creates directory |
@@ -241,8 +241,8 @@ Design decisions:
   The roles it creates list their operations one by one. Roles that include wildcards or permission management (`Microsoft.Authorization`)
   are stopped by the plan checks.
 - The identity for vending (vending) is separate from the other identities of the platform. It becomes Owner on vended subscriptions, but
-  on the platform subscriptions and the subscription of the always-on part, it has no permissions other than `alz-vending-network` on connectivity, `alz-log-destination` and `alz-flow-log-destination` on management,
-  and the two at the place for custom Private DNS zones
+  on the platform subscriptions and the subscription of the always-on part, it has no permissions other than those in the table above
+  (connecting to the network, specifying the destination of logs, creating agent projects, reading and so on)
   ([ADR-0026](../adr/ADR-0026-one-run-per-landing-zone.en.md), [ADR-0039](../adr/ADR-0039-private-dns-zones-in-landing-zones.en.md)).
 - A stack registers the resource providers it uses by itself. What it may register is written in
   `resource_providers` in `config/stacks.yaml`
@@ -267,12 +267,12 @@ Design decisions:
   that deploy monitoring agents). Owner is not included (this platform removes the assignments that use it).
   governance can rewrite policy definitions and assignments, so
   through the managed identities of policies, what it can do under `alz` is broad. This comes with the ALZ approach and cannot be removed.
-- `Group.Create` of directory and `User.Create` of the portal identity are tenant-wide permissions.
+- `Group.Create` of directory and the portal identity, and `User.Create` of the portal identity, are tenant-wide permissions.
   They can create any number of groups and accounts. directory can be used only by the apply job on `main`, and what it creates is decided by the definitions.
   The portal identity creates accounts only after an approved request ([DES-008](DES-008-teams.en.md)).
-- While no approvers are set on the GitHub environments, people who can write to the repository can claim an environment from a workflow on a branch
-  and use the identity. Setting approvers and restricting the branches that can use an environment is recommended
-  ([OPS-001](../operations/OPS-001-initial-setup.en.md)).
+- The read-only `plan` can also be used from a workflow on a branch by people who can write to the repository. What can be read is the Azure configuration and the state
+  (no secrets are kept there). The identities that make changes can be used only with the content of `main`. To have a person look at a change before it goes into `main`,
+  set the protection of `main` and approvers on the environments ([OPS-001](../operations/OPS-001-initial-setup.en.md)).
 
 ## 5. Tenant-wide management group settings
 
@@ -297,6 +297,7 @@ The list of stacks is in `config/stacks.yaml`. Stacks are deployed from the top 
 | `updates.yaml` | Weekly checks (versions, agent models, English versions of the documents). Opens an issue when something differs |
 | `agents.yaml` | Agent evaluations. Runs weekly, and on merges that change the agents (before they are deployed) |
 | `retry.yaml` | When one of the pipelines above (`landing-zone.yaml`, `vending.yaml`, `portal.yaml`) fails on `main`, runs only the failed jobs again (up to twice) |
+| `setup.yaml` | The initial setup started from the introduction page (seeding and the first settings), and the full cleanup. Runs after the person who runs it signs in to Azure with the code shown on the screen |
 | `samples.yaml` | Deploys and checks the sample app as a user (team). Started by hand |
 
 The flow of one stack:
@@ -318,6 +319,8 @@ flowchart LR
   re-creates the plan, and waits until the role of the creating identity has taken effect
   (chapter 4 of [DES-006](DES-006-vending.en.md)). This apply alone does not go through the plan checks (its targets
   are only the operation that creates the alias and the record of the creation time; it deletes and changes nothing).
+  When Databricks is created for the first time, only the workspace and the assignment of its network rules are applied first too
+  (7.5 of [DES-006](DES-006-vending.en.md)). This does not go through the plan checks either.
 - When an apply fails, in a deployment or a deletion, the apply job goes on from where it stopped by itself (the plan, the checks and
   the apply; `uv run alzkit ci reapply`). It does inside the job what a person does with "Re-run failed jobs".
   - Any failure is retried up to twice, after 2 and 5 minutes (within an hour and a half from the start). Azure has many ways to say
@@ -354,10 +357,15 @@ flowchart LR
 | Only resources of the declared kinds (`resource_types` in `config/stacks.yaml`) are handled | All |
 | No resource providers other than those declared (`resource_providers` in the same file) are registered. No operations other than registration are called | All |
 | CI identities are made Owner only of the three decided platform subscriptions. User Access Administrator is not given | `bootstrap`, `connectivity` |
-| Permissions to assign roles are always granted with conditions | `bootstrap` |
+| Permissions to assign roles are always granted with conditions | `bootstrap`, `connectivity` |
 | Roles it creates list their operations one by one (no wildcards and no permission management. The only permission management operations allowed are reading policy assignments and specifying the target of an exemption) | `bootstrap` |
 | The operations of the roles it creates and the role assignments of each identity follow the same design as the live specs (`tests/spec/role_designs.py`) | `bootstrap` |
-| Policy exemptions it creates have an expiry date | All |
+| There is only one exemption for the hub subnets, on the whole connectivity subscription, and it excludes only the one route table policy | `policy-canary`, `policy` |
+| The roles the connectivity stack passes to vending are only the two for custom Private DNS zones, and the one that assigns roles has conditions | `connectivity` |
+| The roles given on custom Private DNS zones to the people who use them are only registering records and Reader | `landing-zones` |
+| A region is removed, and the AVNM connectivity configuration deleted, only when the platform is destroyed | `connectivity` |
+| Reservations already bought are not changed or deleted. The total of new purchases stays within the limit | `purchases` |
+| The descriptions of the AMBA alerts match the condition of the notifications | `policy-canary`, `policy` |
 | Roles assigned to the managed identities of policies are in `config/policy-roles.yaml` | `policy-canary`, `policy` |
 | The managed identities of policies hold a role on every platform resource that the values of their assignments point to | `policy` |
 | Role assignments state the type of the assignee | `policy-canary`, `policy` |

@@ -8,8 +8,11 @@ import pytest
 from alzkit import roles
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
-from alzportal import demo, i18n
+from alzportal import i18n
 from alzportal.auth import Principal
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_github import DemoGitHub
+from alzportal.demo_personas import BY_KEY
 from alzportal.directory import Directory
 
 pytestmark = pytest.mark.req("FR-PRT-07", "FR-PRT-18")
@@ -20,7 +23,7 @@ RECRUIT = "aaaaaaaa-0000-4000-8000-000000000003"
 
 
 def _person(key: str) -> Principal:
-    return demo.BY_KEY[key].principal
+    return BY_KEY[key].principal
 
 
 def _levels(directory: Directory, key: str) -> dict[str, str]:
@@ -82,7 +85,7 @@ def test_find_returns_only_what_the_person_can_see(directory: Directory) -> None
 
 @pytest.mark.req("FR-PRT-11")
 def test_platform_is_deployed_when_the_hierarchy_exists(
-    directory: Directory, azure: demo.DemoAzure
+    directory: Directory, azure: DemoAzure
 ) -> None:
     assert directory.deployed() is True
 
@@ -109,7 +112,7 @@ class _Counting:
 
 
 def _directory(platform: Platform, handler: Callable[[httpx.Request], httpx.Response]) -> Directory:
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handler))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handler))
     return Directory(platform, arm, dict)
 
 
@@ -188,7 +191,7 @@ def test_a_renamed_subscription_is_still_found_by_its_tag(platform: Platform) ->
             "assignments": [],
         }
     )
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handler))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handler))
     directory = Directory(platform, arm, lambda: {"data-lab": {"display_name": "データ分析基盤"}})
 
     (found,) = directory.all()
@@ -219,7 +222,7 @@ def test_answers_are_remembered(platform: Platform) -> None:
 
 
 def test_remembered_subscriptions_are_named_in_each_language(
-    platform: Platform, arm: ArmClient, hub: demo.DemoGitHub
+    platform: Platform, arm: ArmClient, hub: DemoGitHub
 ) -> None:
     """覚えておくのは、Azure から読んだものだけ。呼び名は、見る人の言語で付ける。"""
     directory = Directory(platform, arm, hub.definitions, remember=60)

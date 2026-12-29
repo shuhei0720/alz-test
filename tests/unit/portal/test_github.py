@@ -9,7 +9,9 @@ import pytest
 
 from alzkit import naming
 from alzkit.config import Platform
-from alzportal import demo, github
+from alzportal import github
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_github import GITHUB_WEB, DemoGitHub, DemoVault
 from alzportal.github import GitHubApp, SetupError
 from alzportal.vault import SigningKey
 
@@ -22,7 +24,7 @@ def test_app_is_asked_for_only_what_the_portal_does(github: GitHubApp, platform:
     manifest = registration["manifest"]
 
     # 個人のリポジトリなら、その人の App として作る。
-    assert registration["action"] == f"{demo.GITHUB_WEB}/settings/apps/new?state=abc"
+    assert registration["action"] == f"{GITHUB_WEB}/settings/apps/new?state=abc"
     assert manifest["redirect_url"] == f"{PORTAL_URL}/setup/github/callback"
     assert manifest["setup_url"] == f"{PORTAL_URL}/admin"
     assert manifest["public"] is False
@@ -57,20 +59,20 @@ def test_app_of_an_organization_is_created_in_the_organization(
 
 @pytest.mark.req("FR-PRT-26", "NFR-SEC-01")
 def test_setup_goes_from_nothing_to_installed(
-    github: GitHubApp, hub: demo.DemoGitHub, vault: demo.DemoVault
+    github: GitHubApp, hub: DemoGitHub, vault: DemoVault
 ) -> None:
     assert github.status().state == "none"
 
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     created = github.status()
-    assert (created.state, created.slug) == ("created", demo.DemoGitHub.SLUG)
-    assert created.install_url == f"{demo.GITHUB_WEB}/apps/{demo.DemoGitHub.SLUG}/installations/new"
+    assert (created.state, created.slug) == ("created", DemoGitHub.SLUG)
+    assert created.install_url == f"{GITHUB_WEB}/apps/{DemoGitHub.SLUG}/installations/new"
     # 鍵は、署名にだけ使える形で、キーコンテナーに入る。App の ID と名前は、鍵の札に書く。
     assert vault.key is not None
     assert vault.key["key"]["key_ops"] == ["sign"]
     assert vault.key["tags"] == {
-        "app_id": str(demo.DemoGitHub.APP_ID),
-        "slug": demo.DemoGitHub.SLUG,
+        "app_id": str(DemoGitHub.APP_ID),
+        "slug": DemoGitHub.SLUG,
     }
 
     hub.installed = True
@@ -82,10 +84,10 @@ def test_setup_goes_from_nothing_to_installed(
 
 @pytest.mark.req("FR-PRT-26")
 def test_token_of_an_app_that_was_made_again_is_not_used(
-    github: GitHubApp, hub: demo.DemoGitHub
+    github: GitHubApp, hub: DemoGitHub
 ) -> None:
     """App を作り直すと、覚えているトークンは使えない（401）。取り直して、やり直す。"""
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     hub.installed = True
     github.request("GET", "/git/ref/heads/main")
     assert github._token is not None
@@ -96,13 +98,13 @@ def test_token_of_an_app_that_was_made_again_is_not_used(
 
     # この場で作り直したら、すぐに捨てる。
     github._token = (github._token[0], "old")
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     assert github._token is None
 
 
 @pytest.mark.req("FR-PRT-26")
 def test_setup_with_an_answer_of_another_shape_is_refused(
-    github: GitHubApp, hub: demo.DemoGitHub
+    github: GitHubApp, hub: DemoGitHub
 ) -> None:
     """GitHub の答えに、要る項目がない。素の 500 にしないで、やり直してもらう。"""
     inner = github._http._transport
@@ -115,16 +117,16 @@ def test_setup_with_an_answer_of_another_shape_is_refused(
     github._http._transport = httpx.MockTransport(odd)
 
     with pytest.raises(SetupError) as refused:
-        github.complete(demo.DemoGitHub.CODE)
+        github.complete(DemoGitHub.CODE)
     assert str(refused.value) == "github"
 
 
 @pytest.mark.req("FR-PRT-26", "NFR-SEC-05")
 def test_status_tells_whether_main_is_protected(
-    github: GitHubApp, hub: demo.DemoGitHub, platform: Platform
+    github: GitHubApp, hub: DemoGitHub, platform: Platform
 ) -> None:
     """main に、PR と検査の合格を必須にするルールがあるかを、GitHub に聞いて知らせること。"""
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     # インストールの前は、聞けない。
     assert github.status(fresh=True).protected is None
     hub.installed = True
@@ -132,7 +134,7 @@ def test_status_tells_whether_main_is_protected(
     unprotected = github.status(fresh=True)
     assert unprotected.protected is False
     repository = f"{platform.github.owner}/{platform.github.repository}"
-    assert unprotected.rules_url == f"{demo.GITHUB_WEB}/{repository}/settings/rules"
+    assert unprotected.rules_url == f"{GITHUB_WEB}/{repository}/settings/rules"
 
     hub.protected = True
     assert github.status(fresh=True).protected is True
@@ -157,9 +159,9 @@ def test_status_tells_whether_main_is_protected(
     ],
 )
 def test_half_a_protection_does_not_count(
-    github: GitHubApp, hub: demo.DemoGitHub, monkeypatch: pytest.MonkeyPatch, rules: list
+    github: GitHubApp, hub: DemoGitHub, monkeypatch: pytest.MonkeyPatch, rules: list
 ) -> None:
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     hub.installed = True
     monkeypatch.setattr(github, "request", lambda method, path, **kwargs: rules)
 
@@ -168,23 +170,23 @@ def test_half_a_protection_does_not_count(
 
 @pytest.mark.req("FR-PRT-26", "NFR-SEC-01")
 def test_app_deleted_on_github_is_noticed_and_can_be_created_again(
-    github: GitHubApp, hub: demo.DemoGitHub, vault: demo.DemoVault
+    github: GitHubApp, hub: DemoGitHub, vault: DemoVault
 ) -> None:
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     first = vault.version
     hub.exists = False
 
     assert github.status(fresh=True).state == "lost"
 
     # 作り直すと、鍵は新しい版になる。署名は、いつも、いまの版に依頼する。
-    github.complete(demo.DemoGitHub.CODE)
+    github.complete(DemoGitHub.CODE)
     assert vault.version == first + 1
     assert github.status().state == "created"
 
 
 @pytest.mark.req("FR-PRT-26")
 def test_app_created_by_someone_else_is_refused(
-    platform: Platform, signing_key: SigningKey, vault: demo.DemoVault
+    platform: Platform, signing_key: SigningKey, vault: DemoVault
 ) -> None:
     """個人の画面で作った App は、その人のもの。リポジトリの所有者のものでなければ、使えない。"""
 
@@ -220,7 +222,7 @@ def test_status_is_unknown_while_the_vault_cannot_be_reached(platform: Platform)
         return httpx.Response(403, json={"error": {"code": "Forbidden"}})
 
     uri = naming.portal(platform).vault_uri
-    key = SigningKey(uri, demo.DemoCredential(), transport=httpx.MockTransport(refuse))
+    key = SigningKey(uri, DemoCredential(), transport=httpx.MockTransport(refuse))
 
     assert (
         GitHubApp(platform.github, key, root_id=platform.root_id, portal_url=PORTAL_URL)
@@ -232,14 +234,14 @@ def test_status_is_unknown_while_the_vault_cannot_be_reached(platform: Platform)
 
 @pytest.mark.req("NFR-SEC-01")
 def test_the_key_never_appears_in_an_error(
-    platform: Platform, hub: demo.DemoGitHub, caplog: pytest.LogCaptureFixture
+    platform: Platform, hub: DemoGitHub, caplog: pytest.LogCaptureFixture
 ) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         # キーコンテナーが、送られた内容をそのまま返したとしても。
         return httpx.Response(403, content=request.content)
 
     uri = naming.portal(platform).vault_uri
-    key = SigningKey(uri, demo.DemoCredential(), transport=httpx.MockTransport(refuse))
+    key = SigningKey(uri, DemoCredential(), transport=httpx.MockTransport(refuse))
     app = GitHubApp(
         platform.github,
         key,
@@ -249,7 +251,7 @@ def test_the_key_never_appears_in_an_error(
     )
 
     with pytest.raises(SetupError) as error:
-        app.complete(demo.DemoGitHub.CODE)
+        app.complete(DemoGitHub.CODE)
 
     assert error.value.reason == "vault"
     assert error.value.__cause__ is None

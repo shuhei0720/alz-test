@@ -2,8 +2,8 @@
 id: GUIDE-002
 title: Platform rules (guardrails) and exemptions
 status: approved
-updated: 2026-12-21
-source_hash: "214e7e855370"
+updated: 2026-12-29
+source_hash: "679cf708cefb"
 ---
 
 # Platform rules (guardrails) and exemptions
@@ -21,6 +21,10 @@ They are Azure Policy assignments that platform administrators put on management
 - The rules are the same in the configuration for verification (`free`) and in the configuration for production (`production`).
 
 ### Main rules
+
+These apply to internal (`corp`) and internet-facing (`online`) landing zones. Of these, only "Old mechanisms" applies to
+a place to try things (`sandbox`). What is denied there instead is connecting to other networks (peering with a VNet in another subscription, VPN,
+ExpressRoute, and so on).
 
 | Area | What is denied |
 |:--|:--|

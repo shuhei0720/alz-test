@@ -8,7 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from alzportal import demo, i18n
+from alzportal import i18n
+from alzportal.demo_azure import DemoCredential
 from alzportal.mail import MAIL_API, MAIL_SCOPE, Mail, MailError, Message
 
 pytestmark = pytest.mark.req("FR-PRT-17")
@@ -36,7 +37,7 @@ class Scopes:
 
     def get_token(self, *scopes: str) -> Any:
         self.asked += scopes
-        return demo.DemoCredential().get_token(*scopes)
+        return DemoCredential().get_token(*scopes)
 
 
 def _mail(answers: list[httpx.Response], sent: list[httpx.Request], clock: Clock) -> Mail:
@@ -47,7 +48,7 @@ def _mail(answers: list[httpx.Response], sent: list[httpx.Request], clock: Clock
     return Mail(
         ENDPOINT,
         SENDER,
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
         sleep=clock.sleep,
         clock=lambda: clock.now,
@@ -137,7 +138,7 @@ def test_a_service_that_cannot_be_reached_is_a_mail_error() -> None:
     def unreachable(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)
 
-    mail = Mail(ENDPOINT, SENDER, demo.DemoCredential(), transport=httpx.MockTransport(unreachable))
+    mail = Mail(ENDPOINT, SENDER, DemoCredential(), transport=httpx.MockTransport(unreachable))
 
     with pytest.raises(MailError, match="つなげませんでした"):
         mail.send(MESSAGE)

@@ -10,8 +10,9 @@ from alzkit import config, naming
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo, i18n
-from alzportal.app import Services
+from alzportal import i18n
+from alzportal.api.common import Services
+from alzportal.demo_azure import DemoAzure, DemoCredential
 from alzportal.entra_logs import EntraLogs, titles
 
 from .conftest import sign_in
@@ -53,7 +54,7 @@ def test_entra_id_logs_are_for_administrators_after_the_deployment(client: TestC
 
 @pytest.mark.req("FR-MGT-04")
 def test_missing_workspace_is_told_as_not_there_yet(
-    client: TestClient, azure: demo.DemoAzure, services: Services
+    client: TestClient, azure: DemoAzure, services: Services
 ) -> None:
     """最初のデプロイや削除の途中。階層はあるが、ワークスペースがない。読み取りの失敗にしない。"""
     sign_in(client, "tanaka")
@@ -67,9 +68,7 @@ def test_missing_workspace_is_told_as_not_there_yet(
 
 
 @pytest.mark.req("FR-MGT-04")
-def test_nothing_arrived_when_the_setting_is_missing(
-    client: TestClient, azure: demo.DemoAzure
-) -> None:
+def test_nothing_arrived_when_the_setting_is_missing(client: TestClient, azure: DemoAzure) -> None:
     azure.entra_logs = {}
 
     logs = sign_in(client, "tanaka").get("/api/platform/entra-logs").json()["logs"]
@@ -87,7 +86,7 @@ def test_only_the_configured_tables_are_searched_for_a_week(
         seen.append(request)
         return httpx.Response(200, json={"tables": []})
 
-    with ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handler)) as arm:
+    with ArmClient(DemoCredential(), transport=httpx.MockTransport(handler)) as arm:
         logs = EntraLogs(platform, arm, ["AuditLogs", "ManagedIdentitySignInLogs"])
         assert [(item.table, item.rows) for item in logs.arrivals()] == [
             ("AuditLogs", 0),

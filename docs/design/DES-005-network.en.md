@@ -2,8 +2,8 @@
 id: DES-005
 title: Detailed design (network)
 status: approved
-updated: 2026-12-24
-source_hash: "e0f2f31d750c"
+updated: 2026-12-29
+source_hash: "ba5959c096af"
 ---
 
 # Detailed design (network)
@@ -100,7 +100,7 @@ How the pools are divided follows from them.
 
 When a range used outside Azure falls in the range of a region, that range is reserved so that it is not allocated to VNets (FR-PRT-28).
 Reservations are written in `reservations` in `config/settings.yaml` (name, range, purpose), and the `connectivity` stack
-creates them as static allocations of IPAM (`staticCidrs`). Both adding and removing them is done with the portal request "Reserve and release addresses".
+creates them as static allocations of IPAM (`staticCidrs`). Both adding and removing them is done with the portal request "Address reservation and release".
 
 | Where the reserved range falls | Pool it is put in |
 |:--|:--|
@@ -202,7 +202,8 @@ az rest --method post \
 
 The zones used for name resolution of private endpoints (`privatelink.*`) are created only once, as one set (70 zones).
 
-- Records of private endpoints created in `corp` are registered in these zones by a policy (`Deploy-Private-DNS-Zones`).
+- Records of private endpoints created in `corp` are registered in these zones by a policy (`Deploy-Private-DNS-Zones`)
+  (those of the AI services created by the platform do not wait for the policy; the vending stack registers them as it creates them).
   Users do not create the zones (in `corp`, a policy denies their creation).
 - The list of zones is the same as the zones that policy registers into. The live specs check that they match.
   When the ALZ library is upgraded and the targets of the policy change, the test fails, so align the list in `config/private-dns-zones.yaml`
@@ -217,6 +218,7 @@ Name resolution from spokes differs by profile.
 |:--|:--|:--|
 | With a firewall (`production`) | Hubs | The DNS proxy of the firewall |
 | Without a firewall (`free`) | Spokes (vending links them) | Azure default DNS |
+| VNets for AI workloads (either profile) | That VNet (vending links it) | Azure default DNS. If there is a DNS Private Resolver, the forwarding ruleset is linked too ([ADR-0045](../adr/ADR-0045-ai-workload-network.en.md)) |
 
 For both kinds of link, fallback to the internet is enabled
 ([ADR-0006](../adr/ADR-0006-dns-internet-fallback.en.md)). On `free`, the zones are not linked to hubs (there is no part that resolves names).
@@ -269,12 +271,12 @@ Permissions are limited to inside the resource group of the location (chapter 4 
 
 - In that resource group, vending has a role that creates zones and links (`<root_id>-vending-dns`), and permission to assign
   roles. It can assign only the record role and Reader (narrowed by conditions).
-- These two are granted by the connectivity identity after it creates the resource group. The connectivity identity can grant only these two roles, and only to vending
-  (bootstrap narrows this with conditions).
+- These two are granted by the connectivity identity after it creates the resource group. The connectivity identity is Owner of this subscription, so
+  this cannot be narrowed on the Azure side. The plan checks confirm that these two are all that is passed to vending.
 - Links to hub VNets are created with `Microsoft.Network/virtualNetworks/join/action` of vending's role on the connectivity subscription
   (`<root_id>-vending-network`).
 
-The cost is about USD 0.50 per zone per month (charged to the connectivity subscription, and allocated as a platform cost).
+The cost is USD 0.10 to 0.50 per zone per month (the price per tier in chapter 11; charged to the connectivity subscription, and allocated as a platform cost).
 
 ## 7. Flow logs
 
@@ -473,7 +475,7 @@ the forwarding rules, and the internet.
 
 When there is a firewall, the zones for Private Link (chapter 6) are linked to all hub VNets (`hub-<short name>`,
 with fallback to the internet enabled). Name resolution of spokes goes through the DNS proxy of the firewall, so
-the zones are not linked to spokes (the table in chapter 6).
+the zones are not linked to spokes (only VNets for AI workloads are linked, by vending; the table in chapter 6).
 
 ### 8.8 DDoS protection
 
@@ -487,7 +489,8 @@ Toggle `ddos_protection`.
 
 ### 8.9 Verification in the live environment
 
-The parts of `production` are expensive (more than USD 1,800 per month for the firewall alone; chapter 11). They are not placed in the live environment all the time, and were verified as follows.
+The parts of `production` are expensive (about USD 2,560 per month for the firewall alone, in 2 regions; chapter 11).
+They are not placed in the live environment all the time, and were verified as follows.
 
 - With a local plan (empty state, `production`), that the form of every part matches the Azure API definitions (azapi validation).
 - With policy pre-evaluation, that the hub subnets and parts are not denied by the guardrails.
@@ -519,8 +522,9 @@ The live specs check that the connectivity subscription has none of the parts wh
 |:--|:--|:--|:--|
 | connectivity | Connectivity subscription | Owner | Creating and deleting the resources of this stack, enabling "sensitive data discovery" of Defender for Cloud ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)), and passing permissions to vending at the place for custom Private DNS zones (6.2) |
 | connectivity | Top-level management group (`alz`) | `alz-network-manager-scope` | Specifies this management group as the scope of AVNM |
-| connectivity | Management subscription | `alz-log-destination` | Specifies the operations log workspace as the destination of the activity log of the connectivity subscription |
+| connectivity | Management and security subscriptions | `alz-log-destination` | Specifies the operations log and Sentinel workspaces as the destination of the activity log of the connectivity subscription |
 | connectivity | Management subscription | `alz-flow-log-destination` | Specifies the storage in the operations log resource group as the destination of hub flow logs. When Traffic Analytics is enabled, creates its data collection rule and endpoint |
+| connectivity | The vending identity | Reader | Reads its object ID, for the assignments in 6.2 above |
 
 The parts of `production` can also be created with these permissions. The rule collection groups per vending and the routes of GatewaySubnet
 are created by the vending identity ([DES-006](DES-006-vending.en.md)).
@@ -552,10 +556,10 @@ shows, for each toggle, what costs money (`x-cost`).
 
 | Thing | Price | Estimate for 2 regions |
 |:--|:--|:--|
-| Azure Firewall | Standard USD 1.25 per hour per instance, Premium USD 1.75. USD 0.016 per GB of data processed | About USD 1,830 per month on Standard + data |
+| Azure Firewall | Standard USD 1.25 per hour per instance, Premium USD 1.75. USD 0.016 per GB of data processed | About USD 2,560 per month on Premium + data |
 | VPN gateway (VpnGw2AZ) | USD 0.54 per hour per gateway | About USD 790 per month |
 | ExpressRoute gateway (ErGw1AZ) | USD 0.361 per hour per gateway | About USD 530 per month (circuits are separate) |
-| Bastion | Basic USD 0.19 per hour per host, Standard USD 0.29 | About USD 420 per month on Standard |
+| Bastion | Basic USD 0.19 per hour per host, Standard USD 0.29, Premium USD 0.45 | About USD 660 per month on Premium |
 | DNS Private Resolver | A monthly price per inbound and outbound endpoint | 4 endpoints |
 | DDoS protection | Network Protection USD 4.03 per hour per plan (about USD 2,940 per month). IP Protection USD 0.27 per hour per public IP | Depends on the number of parts |
 

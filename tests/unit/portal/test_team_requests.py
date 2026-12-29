@@ -8,14 +8,17 @@ from typing import Any
 import pytest
 
 from alzkit import config
-from alzportal import demo
-from alzportal.demo_teams import TEAMS
+from alzportal.demo_github import PACE, DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
+from alzportal.demo_teams import TEAMS, DemoGraph
 from alzportal.forms import Invalid
-from alzportal.requests import APPLYING, DONE, Refused, Requests
+from alzportal.request_states import APPLYING, DONE, Refused
+from alzportal.requests import Requests
+from alzportal.vault import jwk
 
-SATO = demo.BY_KEY["sato"].principal
-TANAKA = demo.BY_KEY["tanaka"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
+SATO = BY_KEY["sato"].principal
+TANAKA = BY_KEY["tanaka"].principal
+YAMADA = BY_KEY["yamada"].principal
 
 REASON = "広報サイトを作るので、広報のチームを用意したい。"
 PRESS = {
@@ -39,21 +42,21 @@ pytestmark = pytest.mark.req("FR-IAM-10")
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 @pytest.fixture
-def later(hub: demo.DemoGitHub) -> Any:
+def later(hub: DemoGitHub) -> Any:
     """見本の GitHub の時計を、検査 1 つ分ずつ進める。"""
     now = [time.time()]
     hub.clock = lambda: now[0]
 
     def advance(steps: float) -> None:
-        now[0] += steps * demo.PACE
+        now[0] += steps * PACE
 
     return advance
 
@@ -81,7 +84,7 @@ def test_new_team_starts_with_the_requester_as_its_admin(requests: Requests) -> 
 
 
 def test_new_team_is_a_new_file_applied_by_the_entra_stack(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     applied: list[str] = []
     hub.on_applied = lambda path, definition: applied.append(path)
@@ -112,7 +115,7 @@ def test_new_team_is_a_new_file_applied_by_the_entra_stack(
 
 
 def test_personal_account_starts_as_admin_by_its_name_in_the_tenant(
-    requests: Requests, graph: demo.DemoGraph, hub: demo.DemoGitHub
+    requests: Requests, graph: DemoGraph, hub: DemoGitHub
 ) -> None:
     """個人の Microsoft アカウントは、サインインのアドレスが、テナントでの名前（UPN）と違う。
 
@@ -153,7 +156,7 @@ def test_team_admins_must_be_people_in_the_tenant(requests: Requests) -> None:
     ]
 
 
-def test_application_is_added_but_not_removed(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_application_is_added_but_not_removed(requests: Requests, hub: DemoGitHub) -> None:
     web = TEAMS["sales-portal"]["applications"][0]
 
     with pytest.raises(Invalid) as removed:

@@ -1,13 +1,11 @@
 // 台帳: 権限の一覧（FR-PRT-33）。Azure のロールの割り当てを、払い出しごとに並べ、だれが付けたものかを出す。
 // IaC の外で付けたもの、相手が消えたものを見つけるのが目当て。変えるときは、使う人を変える申請に進む。
-import { ChevronDown, ChevronRight, Download, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { type AccessRow, type Session, useAccessLedger } from "../api";
 import { Badge } from "../components/Badge";
-import { Tile } from "../components/Charts";
+import { LedgerList, optionsOf } from "../components/LedgerList";
 import { Empty, ErrorState, Loading } from "../components/States";
-import { count, saveCsv } from "../format";
+import { saveCsv } from "../format";
 import { defineText, textOf, useText } from "../i18n";
 import { closedReason } from "./Requests";
 
@@ -60,18 +58,11 @@ const TEXT = defineText(
     none: "見られる権限がありません",
     noneNote: "サブスクリプションのロールを持つと、そのサブスクリプションの権限が出ます。",
     unnamed: "相手の名前を Entra ID から読めませんでした。オブジェクト ID で出しています。",
-    shown: (shown: number, all: number) =>
-      `${count(shown)} 件を表示しています（全部で ${count(all)} 件）。`,
-    save: "CSV で保存",
     noMatch: "当てはまる権限がありません",
-    noMatchNote: "絞り込みを変えてください。",
     counts: "気にするものの数",
-    all: "全部",
-    number: (value: number) => `${count(value)} 件`,
     search: "権限を探す",
     searchPlaceholder: "相手、ロール、払い出し、スコープで探す",
     range: "範囲",
-    everything: "すべて",
     landingZones: "払い出しのもの",
     platform: "基盤のもの",
     origin: "付けたもの",
@@ -172,17 +163,11 @@ const TEXT = defineText(
     none: "No role assignments to show",
     noneNote: "When you have a role on a subscription, its role assignments appear here.",
     unnamed: "Could not read the names of principals from Entra ID. Showing object IDs instead.",
-    shown: (shown: number, all: number) => `Showing ${count(shown)} of ${count(all)}.`,
-    save: "Save as CSV",
     noMatch: "No matching role assignments",
-    noMatchNote: "Change the filters.",
     counts: "Assignments that need attention",
-    all: "All",
-    number: (value: number) => count(value),
     search: "Search role assignments",
     searchPlaceholder: "Search by principal, role, landing zone or scope",
     range: "Applies to",
-    everything: "All",
     landingZones: "Landing zones",
     platform: "Platform",
     origin: "Assigned by",
@@ -256,21 +241,16 @@ function nameIn(names: Record<string, string>, key: string) {
   return names[key] ?? key;
 }
 
-type Filter = { text: string; kind: string; origin: string; status: string };
-
 export function AccessLedger({ session }: { session: Session }) {
   const text = useText(TEXT);
   const ledger = useAccessLedger();
-  const [filter, setFilter] = useState<Filter>({ text: "", kind: "", origin: "", status: "" });
-  const all = ledger.data?.assignments;
-  const rows = useMemo(() => (all ?? []).filter(matches(filter)), [all, filter]);
   const open = closedReason(session.platform) === "";
 
   if (ledger.isPending) return <Loading label={text.loading} />;
   if (ledger.isLoadingError)
     return <ErrorState error={ledger.error} onRetry={() => ledger.refetch()} />;
-  const { available, named } = ledger.data;
-  const items = all ?? [];
+  const { available, named, assignments } = ledger.data;
+  const number = (chosen: (row: AccessRow) => boolean) => assignments.filter(chosen).length;
   return (
     <section className="entry" aria-labelledby="access-title">
       <h2 className="entry__title" id="access-title">
@@ -288,7 +268,7 @@ export function AccessLedger({ session }: { session: Session }) {
       </div>
       {!available ? (
         <ErrorState error={new Error(text.unavailable)} onRetry={() => ledger.refetch()} />
-      ) : items.length === 0 ? (
+      ) : assignments.length === 0 ? (
         <Empty title={text.none}>
           <p>{text.noneNote}</p>
         </Empty>
@@ -299,204 +279,96 @@ export function AccessLedger({ session }: { session: Session }) {
               {text.unnamed}
             </p>
           )}
-          <Counts rows={items} />
-          <Filters rows={items} filter={filter} change={setFilter} />
-          <div className="ledger__tools">
-            <p className="entry__note" aria-live="polite">
-              {text.shown(rows.length, items.length)}
-            </p>
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={rows.length === 0}
-              onClick={() => save(rows)}
-            >
-              <Download size={15} aria-hidden="true" /> {text.save}
-            </button>
-          </div>
-          {rows.length === 0 ? (
-            <Empty title={text.noMatch}>
-              <p>{text.noMatchNote}</p>
-            </Empty>
-          ) : (
-            <Table rows={rows} open={open} />
-          )}
+          <LedgerList
+            name="access"
+            text={text}
+            rows={assignments}
+            // 気にするもの（IaC の外、相手がいない、作成待ち）の数を、全部の数と並べる。
+            counts={[
+              { label: text.origins.manual, value: number((row) => row.origin === "manual") },
+              { label: text.statuses.orphaned, value: number((row) => row.status === "orphaned") },
+              { label: text.statuses.pending, value: number((row) => row.status === "pending") },
+            ].filter((item) => item.value > 0)}
+            choices={[
+              {
+                key: "kind",
+                label: text.range,
+                of: (row: AccessRow) => row.kind,
+                options: [
+                  ["landing_zone", text.landingZones],
+                  ["platform", text.platform],
+                ] as const,
+              },
+              {
+                key: "origin",
+                label: text.origin,
+                of: (row: AccessRow) => row.origin,
+                options: optionsOf(
+                  assignments.map((row) => row.origin),
+                  text.origins,
+                  Object.keys(ORIGINS) as AccessRow["origin"][],
+                ),
+              },
+              {
+                key: "status",
+                label: text.status,
+                of: (row: AccessRow) => row.status,
+                options: optionsOf(
+                  assignments.map((row) => row.status),
+                  text.statuses,
+                  Object.keys(STATUSES) as AccessRow["status"][],
+                ),
+              },
+            ].filter(
+              (choice) =>
+                choice.key !== "kind" || new Set(assignments.map((row) => row.kind)).size > 1,
+            )}
+            words={(row) => [
+              whoOf(row),
+              row.principal.detail,
+              row.principal.id,
+              row.role,
+              row.landing_zone,
+              row.display_name,
+              scopeOf(row),
+            ]}
+            first={{
+              title: text.principal,
+              name: (row) => <span className="ledger__name">{whoOf(row)}</span>,
+              note: (row) => <span className="muted ledger__sub">{typeOf(row)}</span>,
+            }}
+            columns={[
+              { title: text.role, wrap: true, cell: (row) => row.role },
+              {
+                title: text.range,
+                wrap: true,
+                cell: (row) => (
+                  <>
+                    {rangeOf(row)}
+                    <span className="ledger__line muted">{scopeOf(row)}</span>
+                  </>
+                ),
+              },
+              {
+                title: text.origin,
+                cell: (row) => (
+                  <Badge tone={ORIGINS[row.origin].tone}>{text.origins[row.origin]}</Badge>
+                ),
+              },
+              {
+                title: text.status,
+                cell: (row) => (
+                  <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
+                ),
+              },
+            ]}
+            keyOf={(row) => `${row.scope}/${row.name}`}
+            details={(row) => <Details row={row} open={open} />}
+            save={save}
+          />
         </>
       )}
     </section>
-  );
-}
-
-/** 気にするもの（IaC の外、相手がいない、作成待ち）の数を、全部の数と並べる。 */
-function Counts({ rows }: { rows: AccessRow[] }) {
-  const text = useText(TEXT);
-  const manual = rows.filter((row) => row.origin === "manual").length;
-  const shown = (["orphaned", "pending"] as const)
-    .map((status) => ({ status, number: rows.filter((row) => row.status === status).length }))
-    .filter((item) => item.number > 0);
-  return (
-    <ul className="tiles" aria-label={text.counts}>
-      <li>
-        <Tile label={text.all} value={text.number(rows.length)} />
-      </li>
-      {manual > 0 && (
-        <li>
-          <Tile label={text.origins.manual} value={text.number(manual)} />
-        </li>
-      )}
-      {shown.map(({ status, number }) => (
-        <li key={status}>
-          <Tile label={text.statuses[status]} value={text.number(number)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Filters({
-  rows,
-  filter,
-  change,
-}: {
-  rows: AccessRow[];
-  filter: Filter;
-  change: (next: Filter) => void;
-}) {
-  const text = useText(TEXT);
-  const kinds = new Set(rows.map((row) => row.kind));
-  const origins = (Object.keys(ORIGINS) as AccessRow["origin"][]).filter((origin) =>
-    rows.some((row) => row.origin === origin),
-  );
-  const statuses = (Object.keys(STATUSES) as AccessRow["status"][]).filter((status) =>
-    rows.some((row) => row.status === status),
-  );
-  return (
-    <div className="ledger__filters">
-      <label className="field ledger__search">
-        <Search className="field__icon" size={15} aria-hidden="true" />
-        <span className="visually-hidden">{text.search}</span>
-        <input
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={filter.text}
-          onChange={(event) => change({ ...filter, text: event.target.value })}
-        />
-      </label>
-      {kinds.size > 1 && (
-        <label className="ledger__choice">
-          {text.range}
-          <select
-            value={filter.kind}
-            onChange={(event) => change({ ...filter, kind: event.target.value })}
-          >
-            <option value="">{text.everything}</option>
-            <option value="landing_zone">{text.landingZones}</option>
-            <option value="platform">{text.platform}</option>
-          </select>
-        </label>
-      )}
-      <label className="ledger__choice">
-        {text.origin}
-        <select
-          value={filter.origin}
-          onChange={(event) => change({ ...filter, origin: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {origins.map((origin) => (
-            <option key={origin} value={origin}>
-              {text.origins[origin]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="ledger__choice">
-        {text.status}
-        <select
-          value={filter.status}
-          onChange={(event) => change({ ...filter, status: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {text.statuses[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function Table({ rows, open }: { rows: AccessRow[]; open: boolean }) {
-  const text = useText(TEXT);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const toggle = (key: string) =>
-    setExpanded(
-      expanded.includes(key) ? expanded.filter((item) => item !== key) : [...expanded, key],
-    );
-  return (
-    <table className="plain stack ledger">
-      <caption className="visually-hidden">{text.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{text.principal}</th>
-          <th scope="col">{text.role}</th>
-          <th scope="col">{text.range}</th>
-          <th scope="col">{text.origin}</th>
-          <th scope="col">{text.status}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const key = `${row.scope}/${row.name}`;
-          const shown = expanded.includes(key);
-          const more = `access-more-${row.name.replaceAll(/[^a-z0-9-]/g, "-")}`;
-          return (
-            <Fragment key={key}>
-              <tr data-open={shown}>
-                <th scope="row" className="plain__wrap">
-                  <button
-                    type="button"
-                    className="ledger__toggle"
-                    aria-expanded={shown}
-                    aria-controls={more}
-                    onClick={() => toggle(key)}
-                  >
-                    {shown ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                    <span className="ledger__name">{whoOf(row)}</span>
-                  </button>
-                  <span className="muted ledger__sub">{typeOf(row)}</span>
-                </th>
-                <td data-label={text.role} className="plain__wrap">
-                  {row.role}
-                </td>
-                <td data-label={text.range} className="plain__wrap">
-                  {rangeOf(row)}
-                  <span className="ledger__line muted">{scopeOf(row)}</span>
-                </td>
-                <td data-label={text.origin}>
-                  <Badge tone={ORIGINS[row.origin].tone}>{text.origins[row.origin]}</Badge>
-                </td>
-                <td data-label={text.status}>
-                  <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
-                </td>
-              </tr>
-              {shown && (
-                <tr className="ledger__more" id={more}>
-                  <td colSpan={5}>
-                    <Details row={row} open={open} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
 
@@ -634,27 +506,6 @@ function scopeOf(row: AccessRow) {
     default:
       return scopes.root;
   }
-}
-
-function matches(filter: Filter) {
-  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (row: AccessRow) => {
-    if (filter.kind && row.kind !== filter.kind) return false;
-    if (filter.origin && row.origin !== filter.origin) return false;
-    if (filter.status && row.status !== filter.status) return false;
-    const haystack = [
-      whoOf(row),
-      row.principal.detail,
-      row.principal.id,
-      row.role,
-      row.landing_zone,
-      row.display_name,
-      scopeOf(row),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
 }
 
 /** 表示している行を、CSV で保存する。表計算ソフトが日本語を読めるよう、先頭に BOM を付ける。 */

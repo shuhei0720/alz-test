@@ -154,7 +154,7 @@ const TEXT = defineText(
     destroyTitle: "基盤を削除しますか",
     destroyStart: "削除を始める",
     destroyBody:
-      "基盤が作ったものを、下から順に削除します。管理グループの階層、ポリシー、共有ネットワーク、ログ基盤、払い出しで作った VNet や予算、カスタムの Private DNS ゾーン（中のレコードごと）が消えます。",
+      "基盤が作ったものを、下から順に削除します。管理グループの階層、ポリシー、共有ネットワーク、ログ基盤、払い出しで作った VNet や予算、AI・データ・Databricks の一式（中のデータごと）、カスタムの Private DNS ゾーン（中のレコードごと）が消えます。",
     destroyKeeps:
       "サブスクリプションそのものと、常設部分（このポータル、state、CI 用の ID）、ログの書き出し先、チームのグループとアプリの登録は残ります。利用者が作ったリソースも残りますが、払い出しのネットワークのリソースグループ（rg-<払い出しの名前>-network-<リージョン>）は、中に置かれたものごと消えます。払い出しの VNet を使っているもの（NIC やプライベートエンドポイントなど）が残っていると、削除は、払い出しのところで止まります。",
     placedChecking: "払い出しのネットワークのリソースグループを確かめています…",
@@ -296,7 +296,7 @@ const TEXT = defineText(
     destroyTitle: "Destroy the platform?",
     destroyStart: "Start destroying",
     destroyBody:
-      "Deletes what the platform created, from the bottom up. The management group hierarchy, policies, the shared network, the log platform, the VNets and budgets created by vending, and the custom Private DNS zones (with their records) are removed.",
+      "Deletes what the platform created, from the bottom up. The management group hierarchy, policies, the shared network, the log platform, the VNets and budgets created by vending, the AI, data, and Databricks services (with the data in them), and the custom Private DNS zones (with their records) are removed.",
     destroyKeeps:
       "The subscriptions themselves, the always-on part (this portal, the state, the CI identities), the log archive, the team groups and the app registrations stay. Resources that users created stay too, but the network resource group of each vended subscription (rg-<landing zone>-network-<region>) is deleted with everything in it. If something still uses a vended VNet (a NIC, a private endpoint and so on), destroying stops at vending.",
     placedChecking: "Checking the network resource groups of the vended subscriptions…",

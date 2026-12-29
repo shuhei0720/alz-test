@@ -2,8 +2,8 @@
 id: DES-008
 title: Detailed design (teams and app registrations)
 status: approved
-updated: 2026-12-22
-source_hash: "9f2132d6a814"
+updated: 2026-12-29
+source_hash: "5d87282629da"
 ---
 
 # Detailed design (teams and app registrations)
@@ -58,6 +58,8 @@ applications:                 # Optional. Up to 20
       - name: batch
         managed_identity: 00000000-0000-0000-0000-000000000000   # Object ID of the managed identity
 ```
+
+Teams that use the sets shared by the company also have `ai`, `data` and `databricks` (10.5; what they contain is in [DES-006](DES-006-vending.en.md), 7.3 to 7.5).
 
 Validation (`uv run alzkit validate`) checks the following in addition to the schema.
 
@@ -245,7 +247,7 @@ could be restored, and the platform never restores.
 | `tests/unit/portal/test_teams.py` | In the portal: what is visible, adding and removing members and their history, permissions, handling of propagation delay |
 | `tests/unit/portal/test_team_requests.py` | Team requests (new files, overlapping names, administrators not in the tenant, that app registrations cannot be deleted) |
 | `tests/unit/portal/test_account_requests.py` | Account requests (nothing appears in the repository, receiving and the password, overlapping names, the delay until joining the team, when there is no domain) |
-| `tests/e2e/test_screens.py` | Team screens (adding and removing, what is visible, choosing a team when granting permissions, team, app registration, and account requests, smartphones) |
+| `tests/e2e/test_teams.py` | Team screens (adding and removing, what is visible, choosing a team when granting permissions, team, app registration, and account requests, smartphones) |
 | `tests/e2e/test_deployed.py` | That the real portal reads teams through Graph, and does not show them to or let them be changed by identities outside the team |
 
 ## 10. Team screens of the portal
@@ -258,12 +260,12 @@ The reason is in [ADR-0038](../adr/ADR-0038-teams-in-entra.en.md).
 
 | Shown | Read from |
 |:--|:--|
-| Teams, team administrators, apps | The definitions (`config/teams/`). What is included in the portal's image |
+| Teams, team administrators, apps | The definitions (`config/teams/`). What is included in the portal's release |
 | Group | `groups(uniqueName='<root_id>-team-<name>')` |
 | Members | `groups/{id}/members` (display name and sign-in name. Members that are not users (such as nested groups) are shown with their kind, and are not removed from the portal) |
 | Team administrators | `users/{UPN or object ID}`. Gets the object ID and compares it with the person who signed in |
 | Client ID of an app | `applications(uniqueName='<root_id>-app-<team>-<app>')` |
-| Vendings that the team has roles on | `team` in `access` of the landing zone definitions (decommissioned ones are not shown) |
+| Vendings that the team has roles on | `team` in `access` of the landing zone definitions (cancelled ones are not shown) |
 | History of additions and removals | The portal's records (category `team-<name>`; the 20 newest) |
 
 What is read is remembered for 1 minute. Additions and removals that the portal made itself are shown on the screen right away (10.4).
@@ -278,7 +280,7 @@ What is read is remembered for 1 minute. Additions and removals that the portal 
 | Others | None (team screens are 404) | No |
 
 - The API checks again whether a change is allowed. It does not just hide the buttons on the screen.
-- A person to add is searched for among the tenant users by at least the first 2 characters of their name or sign-in name (up to 10 people).
+- A person to add is searched for among the tenant users by at least the first 2 characters of their name, sign-in name or email address (up to 10 people).
   A `'` in the input becomes `''` inside the Graph filter.
 
 ### 10.3 Add and remove
@@ -291,7 +293,7 @@ What is read is remembered for 1 minute. Additions and removals that the portal 
 
 - The portal identity can change only team groups it owns (it owns the groups it created with `Group.Create`;
   [DES-002](DES-002-control-plane.en.md)). It cannot add or remove members of groups made by hand.
-- For a team whose group does not exist yet (right after the definition is merged), the screen shows "Not in Entra ID yet", and adding and removing are stopped.
+- For a team whose group does not exist yet (right after the definition is merged), the screen shows "Waiting for the group to be created", and adding and removing are stopped.
 - Additions and removals are recorded in the portal's records (when, who, whether added or removed, and the person). They are shown in the history on the team screen.
 
 ### 10.4 Propagation delay
@@ -300,7 +302,7 @@ Graph delays checked in the live environment:
 
 | Situation | What happens | How the portal handles it |
 |:--|:--|:--|
-| Removing right after adding | Refused with 404 for about 1 minute | Tells the user "Wait about 1 minute" |
+| Removing right after adding | Refused with 404 for about 1 minute | Tells the user "Wait about a minute" |
 | Reading the list right after adding or removing | An old list is returned | Overlays the additions and removals the portal made itself on the list for 3 minutes |
 | Azure permissions of a person who was added | It takes a few minutes until the role assignment to the group takes effect for that person | Not shown on the screen (an Azure delay) |
 | Adding an account to a group right after it is created | Refused with 400 (the person does not exist) for about 10 seconds | Tries up to 5 times, every 5 seconds (10.6) |
@@ -316,9 +318,9 @@ Like other definitions, team definitions are changed through request → PR → 
 
 | Kind | Items changed | Who can submit |
 |:--|:--|:--|
-| Create a team | A new file (name, display name, description, team administrators, app registrations) | Anyone who has signed in. The team administrator field starts with the person making the request (by the sign-in name in the tenant; for a person with a personal Microsoft account, it differs from the address they sign in with) |
-| Change a team | `display_name`, `description`, `admins` | The administrators of that team and platform administrators |
-| App registrations | `applications` | Same as above |
+| Team creation | A new file (name, display name, description, team administrators, app registrations) | Anyone who has signed in. The team administrator field starts with the person making the request (by the sign-in name in the tenant; for a person with a personal Microsoft account, it differs from the address they sign in with) |
+| Team change | `display_name`, `description`, `admins` | The administrators of that team and platform administrators |
+| App registration | `applications` | Same as above |
 | Use AI | `ai` (the monthly cost limit, the apps that call models, the apps that store images) | Same as above |
 | Use data | `data` | Same as above |
 | Use Databricks | `databricks` | Same as above |
@@ -337,7 +339,7 @@ Like other definitions, team definitions are changed through request → PR → 
 - `config/teams/` was added to the places that portal PRs may change (the first step of `.github/workflows/ci.yaml`).
   What can be changed if the portal is taken over is in 10.5 of [DES-007](DES-007-portal.en.md).
 - After the merge, the vending pipeline creates the groups and app registrations with the `entra` stack (chapter 8).
-  When that run finishes, the request screen shows "Apply finished".
+  When that run finishes, the request screen shows "Applying finished".
 
 ### 10.6 Account creation requests
 

@@ -2,10 +2,10 @@
 id: LRN-009
 title: Using the portal
 status: approved
-updated: 2026-12-21
+updated: 2026-12-29
 summary: The portal screens seen by a platform administrator, and the code behind them
 minutes: 40
-source_hash: "96c4945ba9da"
+source_hash: "40f8ff0f7af9"
 ---
 
 # Using the portal
@@ -44,11 +44,11 @@ Screens and their code. The URLs are the `Route` entries in [portal/src/app.tsx]
 | Home | `/` | `Home.tsx` | `directory.py`, `notices.py` |
 | Architecture diagram | `/diagram` | `Diagram.tsx` | `diagram.py` |
 | Subscription | `/subscriptions/:id` | `Subscription.tsx`, `SubscriptionCosts.tsx`, `SubscriptionFindings.tsx` | `posture.py`, `costs.py` |
-| Ledger | `/ledger` and others | `Ledger.tsx`, `DnsLedger.tsx`, `FirewallLedger.tsx`, `ExemptionLedger.tsx`, `AccessLedger.tsx` | `ledger.py`, `access.py` |
+| Ledger | `/ledger` and others | `Ledger.tsx`, `DnsLedger.tsx`, `FirewallLedger.tsx`, `ExemptionLedger.tsx`, `AccessLedger.tsx` (the list itself is `components/LedgerList.tsx`) | `ledger.py`, `access.py` |
 | Costs | `/costs` | `Allocation.tsx` | `costs.py` |
 | IP addresses | `/addresses` | `Addresses.tsx` | `addresses.py` |
 | Teams | `/teams` | `Teams.tsx` | `teams.py`, `accounts.py` |
-| Requests | `/requests` and others | `Requests.tsx`, `RequestNew.tsx`, `RequestDetail.tsx`, `RequestPurchase.tsx` | `requests.py`, `forms.py` |
+| Requests | `/requests` and others | `Requests.tsx`, `RequestNew.tsx`, `RequestDetail.tsx` (made of `RequestGuide.tsx` and others), `RequestPurchase.tsx` | `requests.py`, `request_checks.py`, `request_progress.py`, `forms.py` |
 | Advice | `/consult` | `Agents.tsx` | `agents/` |
 | Documents | `/docs` | `Docs.tsx` | `documents.py` |
 | Administration | `/admin` and others | `Admin.tsx` and `Admin*.tsx` | `pipeline.py`, `github.py`, `notices.py`, `entra_logs.py`, `posture.py`, `agents/` |
@@ -67,14 +67,14 @@ that carries the signed-in person (`x-ms-client-principal`). It removes a header
 
 The app trusts that header only when the request came from the sidecar.
 
-From `from_sign_in` in [src/alzportal/auth.py](../../src/alzportal/auth.py).
-
 ```python
     client, server = scope.get("client"), scope.get("server")
     if not client or not server or client[0] != server[0]:
         return None
     return headers.get(PRINCIPAL_HEADER)
 ```
+
+(Lines 109 to 112 of [src/alzportal/auth.py](../../src/alzportal/auth.py))
 
 A connection from the sidecar has the same address as the app itself. Anything else is a request that did not pass through the built-in authentication.
 This stops someone from faking the header to pose as another person, for example before the built-in authentication is set up, or when another app in the same environment connects directly.
@@ -111,7 +111,7 @@ whether the platform is deployed, the state of the GitHub connection, whether `m
 Home (`Home.tsx`) shows a summary of the subscriptions, requests in progress, notices and the state of the platform.
 A platform administrator sees every subscription under the top management group.
 
-- When there are requests that passed their checks, or questions not yet answered, a platform administrator sees "There are n requests waiting for you".
+- When there are requests that passed their checks, or questions not yet answered, a platform administrator sees "n requests are waiting for you".
 - Notices are written by the scheduled notifications (LRN-008 (operations), chapter 4). Items that were not there last time are marked "New" and come first.
 - A platform administrator sees "Investigate this" on each notice. It opens the administrator investigation screen (`/admin/investigate`).
   The question box already holds the subscription's items and a request to find out "since when it has appeared, how far it reaches, the likely cause, and what to do next".
@@ -127,7 +127,7 @@ The portal does not store the state of the platform. It works it out each time i
 | Deploying or destroying | A manual deploy or destroy is queued or running | Shows the progress. Stops requests |
 | Platform exists | None of the above | Everything works |
 
-Ordinary changes applied by a merge or by the daily run do not count as "deploying", because the platform stays usable.
+Ordinary changes applied by a merge or by the daily run do not count as "Deploying", because the platform stays usable.
 
 ## 4. Requests and approval
 
@@ -139,12 +139,12 @@ The screen for one request (`RequestDetail.tsx`) shows the progress, what change
 and the "Approve" and "Reject" buttons. For a reservation purchase it also shows the estimate.
 
 The progress of a request is not stored. Each time it is shown, it is worked out from the state of the PR, its checks and the pipeline that applies it
-([src/alzportal/requests.py](../../src/alzportal/requests.py), and DES-007 section 10.3).
+([src/alzportal/request_progress.py](../../src/alzportal/request_progress.py), and DES-007 section 10.3).
 
 | State | How it is decided | Who acts next |
 |:--|:--|:--|
 | Checking | The PR's checks have not finished | (wait) |
-| Checks failed | At least one of the PR's checks failed | Platform administrator (reject, or rerun the checks) |
+| Check failed | At least one of the PR's checks failed | Platform administrator (reject, or rerun the checks) |
 | Waiting for approval | All of the PR's checks passed | Platform administrator |
 | Applying | Approved and the PR is merged. The pipeline has not finished | (wait) |
 | Done | The pipeline succeeded | - |
@@ -152,7 +152,7 @@ The progress of a request is not stored. Each time it is shown, it is worked out
 | Rejected | A platform administrator wrote a reason and rejected it. Also when the PR was closed on GitHub | Requester (fix and send again) |
 | Withdrawn | The requester withdrew it before approval | - |
 | Not sent | After it was recorded, the PR could not be created on GitHub | Requester (send again) |
-| Waiting to be received | An account creation was approved. The requester has not received it yet | Requester (receive it) |
+| Ready to receive | An account creation was approved. The requester has not received it yet | Requester (receive it) |
 
 While the screen is open, the portal asks GitHub. However many people are looking, the same request is asked about at most once every 10 seconds.
 "Done" and "closed on GitHub" cannot change any more, so they are written to the record and GitHub is not asked again.
@@ -181,17 +181,17 @@ sequenceDiagram
     W-->>P: Progress (read while the screen is open)
 ```
 
-1. Check that the request is "Waiting for approval". If not, refuse with "Only requests that passed their checks can be approved."
+1. Check that the request is "Waiting for approval". If not, refuse with "Only requests that passed the checks can be approved."
 2. Write who approved it to the portal's record (Table Storage). If that cannot be written, do not merge.
 3. Squash-merge the PR, naming its head commit.
 4. If GitHub refuses the merge (405, 409 or 422; for example when it overlaps another change), remove the approval from the record and show
-   "The PR could not be merged. It may overlap another change. Reject it and ask for it to be sent again."
+   "Could not merge the pull request. It may conflict with other changes. Reject it and ask for it to be submitted again."
 
 After the merge, a pipeline does the applying. Vending and team requests use "Vending" (`vending.yaml`);
 platform settings requests use "Landing zone" (`landing-zone.yaml`).
-If you set approvers on the GitHub environments, one more approval on GitHub is needed before apply (OPS-001, step 7).
+If you set approvers on the GitHub environments, one more approval on GitHub is needed before apply ("Set reviewers on the GitHub environments (optional)" in OPS-001).
 
-Only account creation requests do not become PRs, so that names are not written to the repository. Once approved, the request is "Waiting to be received",
+Only account creation requests do not become PRs, so that names are not written to the repository. Once approved, the request is "Ready to receive",
 and the portal creates the account in Entra ID when the requester receives it (LRN-005 (vending and teams), chapter 6).
 Questions do not become PRs either. They are kept in the portal's record, and a platform administrator answers them on the request screen.
 
@@ -207,8 +207,8 @@ On submit, the server checks in this order (DES-007 section 10.2).
 
 1. Does it match the schema? Is a reason written?
 2. Is there any change from the current definition?
-3. Anything that cannot pass as a request however it is fixed (a cancelled or decommissioned landing zone, removing a vended VNet, changing the size of a vended subnet, and so on).
-   If found, only that is told (`_retired`, `_fixed_networks`).
+3. Anything that cannot pass as a request however it is fixed (a cancelled or decommissioned landing zone, removing a vended VNet, changing the size of a vended subnet,
+   removing the set of AI services, data services or Databricks, and so on). If found, only that is told (`_retired`, `fixed_networks`, `fixed_services`).
 4. The same validation as CI (`alzkit validate`).
 5. Does it match the current state of Azure? Whether a newly vended VNet fits in the current free space, whether a subnet to remove is empty, whether the subnets to add fit in the free space of the VNet
    ([src/alzportal/spokes.py](../../src/alzportal/spokes.py)), whether it contends with requests in progress for other landing zones (`_contended`).
@@ -222,7 +222,7 @@ The plan of vending does not read inside the subscription, so it passes even whe
 
 The names and sizes of vended subnets cannot be pressed in the form (`x-kept` in the schema). This is because subnets are left to the users after they are made.
 
-The kinds of request and the items each one changes are listed in `KINDS` in [src/alzportal/forms.py](../../src/alzportal/forms.py).
+The kinds of request and the items each one changes are listed in `KINDS` in [src/alzportal/request_kinds.py](../../src/alzportal/request_kinds.py).
 
 ## 5. Administration
 
@@ -239,27 +239,44 @@ From the top of the screen you can go to the platform administrator course (`/le
 | Scheduled notifications | `AdminNotifications.tsx` | `GET /api/platform/notifications` and others |
 | Entra ID logs | `AdminEntraLogs.tsx` | `GET /api/platform/entra-logs` |
 | Agent usage | `AdminAgents.tsx` | `GET /api/agents/stats` |
+| Template updates | `Admin.tsx` | None (opens the screen of the introduction page that takes in the template's changes) |
 | Initial setup (GitHub connection) | `AdminSetup.tsx` | `GET /api/setup` and others |
 
 ### 5.1 Initial setup (GitHub connection)
 
-The portal acts on GitHub as a GitHub App: it turns requests into PRs and starts the platform deploy and destroy. A platform administrator creates the App once, from this screen
-(`AdminSetup.tsx`, [src/alzportal/github.py](../../src/alzportal/github.py), DES-007 section 7.1).
+The portal acts on GitHub as a GitHub App: it turns requests into PRs and starts the platform deploy and destroy.
+The App is created once, on the initial setup screen of the introduction page. When seeding was done with commands, and when the App is created again,
+it is created from this screen (`AdminSetup.tsx`, [src/alzportal/github.py](../../src/alzportal/github.py), DES-007 section 7.1).
 The portal decides the App's settings (name, permissions, return address) and passes them on, so there is nothing to type on GitHub's screens.
 
-The App gets only the permissions in `PERMISSIONS` in `github.py`. The initial setup screen shows the same list.
-
-From [src/alzportal/github.py](../../src/alzportal/github.py).
+The App gets only the permissions in `permissions` in `github.py`. The initial setup screen shows the same list.
 
 ```python
-PERMISSIONS = {
-    "actions": ("write", "基盤のデプロイと削除のワークフローを起動する。実行状況を読む"),
-    "checks": ("read", "申請の PR の、検査の結果を読む"),
-    "contents": ("write", "申請を、ブランチとコミットにする。承認された PR をマージする"),
-    "metadata": ("read", "どの App にも付く"),
-    "pull_requests": ("write", "申請を PR にする"),
-}
+    return {
+        "actions": (
+            "write",
+            t(
+                "基盤のデプロイと削除のワークフローを起動する。実行状況を読む",
+                "Start the workflow that deploys and destroys the platform. Read its runs",
+            ),
+        ),
+        "checks": (
+            "read",
+            t("申請の PR の、検査の結果を読む", "Read the check results of request pull requests"),
+        ),
+        "contents": (
+            "write",
+            t(
+                "申請を、ブランチとコミットにする。承認された PR をマージする",
+                "Turn requests into branches and commits. Merge approved pull requests",
+            ),
+        ),
+        "metadata": ("read", t("どの App にも付く", "Given to every app")),
+        "pull_requests": ("write", t("申請を PR にする", "Turn requests into pull requests")),
+    }
 ```
+
+(Lines 47 to 68 of [src/alzportal/github.py](../../src/alzportal/github.py))
 
 The App does not get the permission to change workflow files. GitHub refuses changes to `.github/workflows/` from an App without it.
 The private key goes into the key vault right after it is exchanged, and never appears on screen or in the record. The portal only asks the key vault to sign.
@@ -270,7 +287,7 @@ How far the initial setup has got is not stored either. Each time, it is worked 
 |:--|:--|:--|
 | `none` | There is no key | Shows the steps to create the App |
 | `created` | There is a key, but the App is not installed on this repository | Shows the steps to install it |
-| `installed` | It is installed | If `main` is protected, "The initial setup is finished". If not, shows the steps to protect `main` |
+| `installed` | It is installed | If `main` is protected, "The initial setup is done". If not, shows the steps to protect `main` |
 | `lost` | There is a key, but GitHub does not know the App (it was deleted on GitHub) | Guides you to create it again |
 | `unknown` | The key vault or GitHub cannot be reached | Shows "Check again". The other screens work as they are |
 
@@ -285,21 +302,26 @@ The section shows the current state, the "Deploy the platform" and "Destroy the 
 Pressing a button opens a confirmation window that says what will happen. In the destroy window, "Start destroying" cannot be pressed until you type the top management group ID.
 This confirmation is checked in three places: the screen, the API and the workflow.
 
-Before starting, the portal checks the following and writes a record.
-
-From `start` in [src/alzportal/pipeline.py](../../src/alzportal/pipeline.py).
+Before starting, the portal checks that no other deploy or destroy is running (`self.current()`). Then it checks the following and writes a record.
 
 ```python
-if self.current():
-    raise Busy("基盤のデプロイか削除が、いま動いています。終わってから、試してください。")
-if action == DESTROY and self._vending():
-    # If vending applies while the platform is destroyed, what was deleted is created again and left behind.
-    raise Busy("払い出しの適用が、いま動いています。終わってから、削除を始めてください。")
-operation = secrets.token_hex(4)
-# If the record cannot be written, do not start.
-self._records.add_event(who, action, operation)
-inputs = {"action": action, "confirm": confirm, "request": operation}
+            if action == DESTROY and self._vending():
+                # If vending applies while the platform is destroyed, what was deleted is created again and left behind.
+                raise Busy(
+                    t(
+                        "払い出しの適用が、いま動いています。終わってから、削除を始めてください。",
+                        "Vending is being applied. Start the destroy after it finishes.",
+                    )
+                )
+            operation = secrets.token_hex(4)
+            # If the record cannot be written, do not start.
+            self._records.add_event(who, action, operation)
+            inputs = {"action": action, "confirm": confirm, "request": operation}
+            if everything:
+                inputs["everything"] = "true"
 ```
+
+(Lines 304 to 317 of [src/alzportal/pipeline.py](../../src/alzportal/pipeline.py))
 
 - Only a meaningless number (`operation`) is passed to GitHub. No names are passed. The number appears in the workflow run's title (`run-name`)
   in the form `deploy 1a2b3c4d`. The portal reads the kind from the title, looks the number up in the record, and shows who started the run.
@@ -322,7 +344,7 @@ The "Platform settings" section has three buttons. Each opens a request form.
 | Change address reservations | Address reservation and release | `reservations` |
 
 There are two more requests that only platform administrators can make. "Common firewall rules" (`firewall_rules` and `dns_forwarding_rules`) is made from
-"Change common rules" on the firewall ledger. "Platform-wide exemptions" is explained in 5.4.
+"Change the common rules" on the firewall ledger. "Platform-wide exemptions" is explained in 5.4.
 
 The forms are built from [schemas/settings.schema.json](../../schemas/settings.schema.json). Checks, approval and progress are the same as for other requests,
 and the platform pipeline applies them. They can be made before the platform is deployed (decide first, then deploy).
@@ -348,7 +370,7 @@ Since there is one platform settings file, while any platform settings request (
 "See recommendations" (`/admin/recommendations`, `AdminRecommendations.tsx`) shows the Microsoft Defender for Cloud recommendations of all subscriptions
 in one place (`GET /api/platform/security`, [src/alzportal/posture.py](../../src/alzportal/posture.py)).
 
-- Each recommendation shows the subscriptions it applies to and an "Exempt across the platform" button. It opens the form for the request kind "Platform-wide exemptions"
+- Each recommendation shows the subscriptions it applies to and an "Exempt for the whole platform" button. It opens the form for the request kind "Platform-wide exemptions"
   (`benchmark_exemptions` in `config/settings.yaml`). Once approved, that recommendation no longer appears in any subscription of the platform.
 - A recommendation that does not come from a policy cannot be exempted by a portal request.
 - To exempt one landing zone only, use that landing zone's "Policy exemption" request.
@@ -356,7 +378,7 @@ in one place (`GET /api/platform/security`, [src/alzportal/posture.py](../../src
   "Overlaps with ALZ" ones are exempted automatically. "Platform design" ones are in `config/policy.yaml` and are changed by a PR
   ([DES-003](../design/DES-003-governance.en.md), section 3.9).
 
-A platform-wide exemption removes a recommendation from every subscription, so only platform administrators can request it (`admin=True` in `forms.py`).
+A platform-wide exemption removes a recommendation from every subscription, so only platform administrators can request it (`admin=True` in `request_kinds.py`).
 
 ![See the recommendations of all subscriptions together, and exempt what you accept across the platform](../../portal/public/media/recommendations.en.gif)
 
@@ -364,8 +386,8 @@ A platform-wide exemption removes a recommendation from every subscription, so o
 
 | Section | Screen code | What you can do |
 |:--|:--|:--|
-| Scheduled notifications | `AdminNotifications.tsx` (`notices.py`) | See the settings and the last 10 runs. "Run now" (refused if the previous run has not finished, so the same e-mail is not sent twice). "Test e-mail" when e-mail is turned on |
-| Entra ID logs | `AdminEntraLogs.tsx` (`entra_logs.py`) | See whether Entra ID audit and sign-in logs are reaching the operations log workspace (the volume over the last 7 days and the latest time). A tenant administrator creates the export setting during seeding (`uv run alzkit seed apply`) |
+| Scheduled notifications | `AdminNotifications.tsx` (`notices.py`) | See the settings and the last 10 runs. "Run now" (refused if the previous run has not finished, so the same e-mail is not sent twice). "Test email" when e-mail is turned on |
+| Entra ID logs | `AdminEntraLogs.tsx` (`entra_logs.py`) | See whether Entra ID audit and sign-in logs are reaching the operations log workspace (the volume over the last 7 days and the latest time). The platform deploy (the `management` stack) creates the export setting |
 | Agent usage | `AdminAgents.tsx` | This month's number of answers, tokens and estimated cost, by agent and model and by user. Model versions and retirement dates. The last evaluation. Ratings given by users. Recent conversations |
 
 ## 6. Ledgers, IP addresses and teams
@@ -378,13 +400,13 @@ IPAM and the request records (DES-007 section 9.6).
 
 | State | How it is decided |
 |:--|:--|
-| Waiting to be created | There is a definition but nothing in Azure (shown to platform administrators only) |
-| Being removed | The definition has `removed: true` |
+| To be created | There is a definition but nothing in Azure (shown to platform administrators only) |
+| Cancelling | The definition has `removed: true` |
 | Decommissioned | The definition has `decommissioned: true` |
 | Disabled | The state in Azure is not `Enabled` |
 | In use | None of the above |
 
-The "In the wrong place" mark appears, when the platform is deployed, if the management group the definition calls for differs from the management group in Azure.
+The "Misplaced" mark appears, when the platform is deployed, if the management group the definition calls for differs from the management group in Azure.
 It appears before the vending pipeline runs, or when someone moved the subscription in Azure.
 Opening a row shows, for each item, a link to the request form that changes it. The ledger is never edited directly.
 Saving as CSV keeps the rows you have filtered, with every item, on your computer.
@@ -408,7 +430,7 @@ Team administrators and platform administrators add and remove members without a
 
 - Graph reads can be stale right after a write (about 1 minute). The portal shows its own recent changes on top of the list for a while.
 - A member who was just added cannot be removed for about 1 minute, because Graph cannot find them yet.
-- Who added or removed whom is kept in the portal's record and shown under "Member change history" on the team's screen,
+- Who added or removed whom is kept in the portal's record and shown under "History of member changes" on the team's screen,
   because the Entra ID audit log only says that the portal's identity made the change.
 
 ## 7. The three agents
@@ -520,8 +542,8 @@ When you add or change a screen, follow these rules (DES-007, chapter 9).
 | Loading, empty, failure and no-permission views use the same components on every screen | [portal/src/components/States.tsx](../../portal/src/components/States.tsx) |
 | Colors are decided in one place | [portal/src/styles/tokens.css](../../portal/src/styles/tokens.css) |
 | Everything works with the keyboard alone. States are shown with symbols and words, not only color | Tests through the screens |
-| A new screen is added to the smartphone tests too | [tests/e2e/test_screens.py](../../tests/e2e/test_screens.py) |
-| Tests through the screens and the GIFs run on sample data | `src/alzportal/demo.py` and `demo_*.py` |
+| A new screen is added to the smartphone tests too | [tests/e2e/test_navigation.py](../../tests/e2e/test_navigation.py) |
+| Tests through the screens and the GIFs run on sample data | `src/alzportal/demo*.py` |
 | APIs that change state require the dedicated header | `REQUEST_MARK` in `app.py` |
 
 After changing a screen, check it with `(cd portal && npm run check)`. Record the chapters' recordings again with `uv run --group e2e python tests/e2e/record.py learn`.
@@ -573,8 +595,8 @@ After changing a screen, check it with `(cd portal && npm run check)`. Record th
 - The portal runs FastAPI and React in one container. Reads are gathered on the server side and filtered to what the person can see before they are returned.
 - Sign-in is left to the built-in authentication, and only requests from the sidecar are trusted. Platform administrators are decided by an app role; what a user can see is decided by Azure roles.
 - Approval writes the record first, then merges. A pipeline does the applying, and the progress is read from GitHub.
-- Administration holds initial setup, deploy and destroy, platform settings and configuration, recommendations, investigation, scheduled notifications, Entra ID logs and agent usage. Every action that changes something becomes either a request or a workflow start.
-- The agents' read scope is enforced by identity roles, and users have usage limits. Language switching has been decided, but the screen code does not have it yet.
+- Administration holds initial setup, deploy and destroy, platform settings and configuration, recommendations, investigation, scheduled notifications, Entra ID logs, agent usage and template updates. Every action that changes something becomes either a request or a workflow start.
+- The agents' read scope is enforced by identity roles, and users have usage limits. The screens and the documents can be switched between Japanese and English.
 
 ## Learn more
 

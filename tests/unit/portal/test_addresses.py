@@ -8,18 +8,19 @@ from fastapi.testclient import TestClient
 
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
-from alzportal import demo
 from alzportal.addresses import Addresses
 from alzportal.demo_addresses import RESERVATION
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_personas import BY_KEY
 from alzportal.directory import Directory
 
 from .conftest import sign_in
 
 pytestmark = pytest.mark.req("FR-PRT-28")
 
-SATO = demo.BY_KEY["sato"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
-ADMIN = demo.BY_KEY["tanaka"].principal
+SATO = BY_KEY["sato"].principal
+YAMADA = BY_KEY["yamada"].principal
+ADMIN = BY_KEY["tanaka"].principal
 
 
 def test_pools_come_in_their_hierarchy_with_usage_and_free_ranges(addresses: Addresses) -> None:
@@ -54,7 +55,7 @@ def test_region_pool_keeps_the_rest_free(addresses: Addresses) -> None:
 
 
 def test_pool_that_is_handed_out_entirely_has_no_free_range(
-    platform: Platform, azure: demo.DemoAzure, directory: Directory
+    platform: Platform, azure: DemoAzure, directory: Directory
 ) -> None:
     inner = azure.transport()
 
@@ -63,7 +64,7 @@ def test_pool_that_is_handed_out_entirely_has_no_free_range(
             return httpx.Response(200, json={"numberOfAvailableIPAddresses": "0"})
         return inner.handle_request(request)
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handle))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handle))
     full = Addresses(platform, arm, directory, remember=60).view(SATO)["pools"][0]
 
     assert (full["available"], full["free"], full["largest"]) == (0, [], None)
@@ -143,7 +144,7 @@ def test_room_tells_how_large_a_network_each_region_can_still_give(addresses: Ad
 
 
 def test_nothing_is_listed_before_the_network_is_built(
-    addresses: Addresses, azure: demo.DemoAzure
+    addresses: Addresses, azure: DemoAzure
 ) -> None:
     # 階層はあるが、接続用のスタックを、まだデプロイしていない。
     azure.changed = lambda: {"connectivity": False, "landing-zones": False}
@@ -154,7 +155,7 @@ def test_nothing_is_listed_before_the_network_is_built(
 
 
 def test_pools_are_read_once_while_remembered(
-    platform: Platform, azure: demo.DemoAzure, directory: Directory
+    platform: Platform, azure: DemoAzure, directory: Directory
 ) -> None:
     asked: list[str] = []
     inner = azure.transport()
@@ -164,7 +165,7 @@ def test_pools_are_read_once_while_remembered(
             asked.append(f"{request.method} {request.url.path.rsplit('/', 1)[-1]}")
         return inner.handle_request(request)
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handle))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handle))
     addresses = Addresses(platform, arm, directory, remember=60)
 
     addresses.view(SATO)
@@ -187,7 +188,7 @@ def test_addresses_are_served_to_anyone_signed_in(client: TestClient) -> None:
 
 
 @pytest.mark.req("FR-PRT-11")
-def test_addresses_wait_for_the_platform(client: TestClient, azure: demo.DemoAzure) -> None:
+def test_addresses_wait_for_the_platform(client: TestClient, azure: DemoAzure) -> None:
     azure.state = "none"
 
     assert sign_in(client, "sato").get("/api/addresses").status_code == 409

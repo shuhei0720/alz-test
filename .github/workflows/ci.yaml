@@ -122,7 +122,7 @@ jobs:
             push) changed="$(git diff --name-only --no-renames "$BEFORE" HEAD || echo stacks/)" ;;
             *) changed=stacks/ ;;
           esac
-          related="$(grep -E '^(stacks|modules|schemas|config|src/alzkit|tests/combinations)/|^src/alzportal/demo\.py$|^\.github/workflows/ci\.yaml$' <<< "$changed" || true)"
+          related="$(grep -E '^(stacks|modules|schemas|config|src/alzkit|tests/combinations)/|^src/alzportal/demo_(config|teams)\.py$|^\.github/workflows/ci\.yaml$' <<< "$changed" || true)"
           related="$(grep -v -E '^config/(landing-zones|teams)/|^config/(settings|platform|seed)\.yaml$' <<< "$related" || true)"
           if [ -z "$related" ]; then
             echo "plan が変わりうる変更がないので、動かしません。"

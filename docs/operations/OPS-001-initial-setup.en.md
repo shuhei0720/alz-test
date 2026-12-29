@@ -2,8 +2,8 @@
 id: OPS-001
 title: Initial setup procedure
 status: approved
-updated: 2026-12-24
-source_hash: "a68f5f66dc91"
+updated: 2026-12-29
+source_hash: "c22ee354ee52"
 ---
 
 # Initial setup procedure
@@ -80,7 +80,9 @@ The contacts start with the address of the person who signed in. With a personal
 continue until you choose one. The same applies to "Domain of accounts created from the portal".
 If you do not need them, choose "Do not use this". Without a billing scope, portal requests cannot create new subscriptions
 and can only use ones prepared in advance. [OPS-004](OPS-004-vending.en.md) describes how to start using one later.
-Everything else can be changed later on the Admin page of the portal.
+You can add regions and change the contacts and the budgets later on the Admin page of the portal. To change the roles of the subscriptions,
+the display name of the top management group or the domain of accounts, change `config/platform.yaml` with a pull request and run seeding again
+("Running again and changing settings" below).
 
 Press "Check and continue". If there is a mistake, it is shown at the field.
 
@@ -113,22 +115,22 @@ Press "Protect main" on the last screen of the setup or on the Admin page of the
 
 1. Press "Start on GitHub", and press "Create GitHub App" on GitHub.
 2. On the next page, choose "Only select repositories", select only this repository and press "Install".
-3. "main is protected" appears. Press "Check again" on the Admin page of the portal, and it says "The initial setup is complete".
+3. "main is protected" appears. Press "Check again" on the Admin page of the portal, and it says "The initial setup is done".
 
 This creates a throwaway GitHub App that is used only for this setting. Once it has set the rules in `.github/rulesets/main.json` of the repository,
 it is removed from the repository automatically and its key is not kept. Its name stays in the list of apps on GitHub, and you can delete it with the link on the last page.
 To set this up by hand, follow "To set it up by hand" on the Admin page of the portal and import the rules file on GitHub.
 
 With `main` protected, getting a change into `main` requires a pull request and a passing check `Static checks`.
-The check that limits changes made by the portal to landing zone definitions only works when this is in place
-(10.5 of [DES-007](../design/DES-007-portal.en.md)). The portal is not given the permission to change this setting.
+The check that limits changes the portal is involved in to the landing zone and team definitions and the settings changed in operation
+(`config/settings.yaml`) only works when this is in place (10.5 of [DES-007](../design/DES-007-portal.en.md)). The portal is not given the permission to change this setting.
 
 ### Set reviewers on the GitHub environments (optional)
 
 If you set the platform administrators as "Required reviewers" on the environments for apply (all except `plan`) under Settings → Environments
 of the repository, an approval on GitHub is needed before each apply. The pipelines also work without it.
 
-There is no need to restrict the branches that can use the identities that change Azure. The identities themselves only trust the apply jobs
+There is no need to restrict the branches that can use the identities that change Azure. The identities themselves only trust the jobs
 that run the content of `main` (chapter 4 of [DES-002](../design/DES-002-control-plane.en.md)).
 
 ## With commands
@@ -143,7 +145,7 @@ Copy this repository from the template and change two files to your own values.
 | File | What to write | How to change it later |
 |:--|:--|:--|
 | `config/platform.yaml` | The top management group, the tenant, the subscriptions for the platform and the always-on part, the repository, whether new subscriptions can be created | Change it with a pull request and run seeding again |
-| `config/settings.yaml` | Regions and address spaces, address reservations, budgets, contacts, notifications, common tags, the composition of the platform (profile and toggles) | "Admin" → "Platform settings" and "Composition of the platform" in the portal (becomes a request). A pull request also works |
+| `config/settings.yaml` | Regions and address spaces, address reservations, budgets, contacts, notifications, common tags, the composition of the platform (profile and toggles) | "Admin" → "Platform settings" and "Platform configuration" in the portal (becomes a request). A pull request also works |
 
 Delete what belongs to the original environment (on screens, this is done automatically).
 
@@ -164,6 +166,10 @@ az login --tenant <tenant ID>
 ```
 
 ```bash
+uv run alzkit lib generate
+```
+
+```bash
 uv run alzkit validate --strict
 ```
 
@@ -175,6 +181,7 @@ uv run alzkit seed plan
 uv run alzkit seed apply
 ```
 
+`lib generate` rebuilds the definition of the hierarchy (`lib/architecture_definitions/`) from the settings you changed.
 `seed plan` only reads, and lists what will be created, changed and deleted. `seed apply` takes a few minutes.
 If it fails halfway, fix the cause and run it again. What is already there stays as it is.
 
@@ -197,7 +204,7 @@ If it fails halfway, fix the cause and run it again. What is already there stays
 ### Commit the result and run the pipelines
 
 `config/seed.yaml` is written. It holds IDs, a host name and the region of the always-on part. None of them are secret.
-Open a pull request with it and the settings, and merge it into `main`.
+Open a pull request with it, the settings and the rebuilt files in `lib/`, and merge it into `main`.
 
 The merge starts the workflows "Landing zone" and "Portal". The `bootstrap` stack creates the places for the state of the other stacks and
 the role assignments, and the portal is deployed. The stacks of the platform are only planned until the platform is deployed; nothing is created.
@@ -209,9 +216,9 @@ The portal acts as a GitHub App to turn requests into pull requests and to start
 
 1. Open the portal. The person who ran seeding is the first platform administrator. Also sign in to GitHub as the owner of the repository
    (an owner of the organization for a repository of an organization. Set `github.owner_type` in `config/platform.yaml` to `Organization` first).
-2. "Admin" in the menu → "Create an App on GitHub". On GitHub, check the name and press "Create GitHub App".
+2. "Admin" in the menu → "Create the App on GitHub". On GitHub, check the name and press "Create GitHub App".
    You return to the portal, which says "The GitHub App was created".
-3. "Install it on GitHub". On GitHub, choose "Only select repositories", select only this repository and press "Install".
+3. "Install on GitHub". On GitHub, choose "Only select repositories", select only this repository and press "Install".
 4. Do "Protect `main`" above. With the GitHub CLI, the following command run by an administrator of the repository does the same.
 
    ```bash
@@ -234,7 +241,7 @@ created in your environment ([samples/README.md](../../samples/README.md)).
 
 ## Check
 
-If the Admin page of the portal says "The initial setup is complete", it worked. To check in detail with commands:
+If the Admin page of the portal says "The initial setup is done", it worked. To check in detail with commands:
 
 ```bash
 uv run alzkit seed plan                                   # changes needed: 0
@@ -256,12 +263,12 @@ uv run pytest --live tests/spec/test_tenant.py tests/spec/test_bootstrap.py
 | "You cannot assign roles in the billing scope you chose" appears | You are not its owner. With "Change the settings", choose a billing scope that you own, or "Do not use this". Its owner can grant the role later with a command (`uv run alzkit seed apply --billing-scope <ID>`) |
 | "The management group … already exists and is not empty" appears | A management group with the same ID as "Prefix of resource names" is already used for something else. Choose another prefix, or, under "Management groups" in the Azure portal, move its subscriptions out and delete its child management groups and policies, then retry. An empty management group is used as it is |
 | Many jobs are "skipped" in a repository that was just copied | This is normal. While the settings are not its own yet, the jobs that connect to Azure are skipped |
-| "Administration" shows "The initial setup state cannot be checked right now" | The portal cannot reach the key vault or GitHub. Right after the portal is deployed, wait a few minutes for the roles to take effect. If it continues, check that `bootstrap` in the "Landing zone" workflow succeeded (role assignments to the portal's identity) |
-| "The GitHub App could not be created" is shown | More than one hour passed since you started, or you came back from a different screen. If the App was created in GitHub's Settings → Developer settings → GitHub Apps, delete it and start again |
-| "The owner of the GitHub App differs from the owner of the repository" is shown | You were signed in to GitHub with a different account. Delete the App that was created, sign in as the owner of the repository, and start again. For an organization's repository, check `github.owner_type` |
-| "The GitHub App key could not be imported into the key vault" is shown | The role `<root_id>-portal-signing` is not assigned to the portal's identity, or has not taken effect yet. Delete the App that was created, wait a few minutes, and start again |
+| "Administration" shows "The state of the initial setup cannot be checked right now" | The portal cannot reach the key vault or GitHub. Right after the portal is deployed, wait a few minutes for the roles to take effect. If it continues, check that `bootstrap` in the "Landing zone" workflow succeeded (role assignments to the portal's identity) |
+| "Could not create the GitHub App" is shown | More than one hour passed since you started, or you came back from a different screen. If the App was created in GitHub's Settings → Developer settings → GitHub Apps, delete it and start again |
+| "The owner of the GitHub App is not the owner of the repository" is shown | You were signed in to GitHub with a different account. Delete the App that was created, sign in as the owner of the repository, and start again. For an organization's repository, check `github.owner_type` |
+| "Could not import the key of the GitHub App into the key vault" is shown | The role `<root_id>-portal-signing` is not assigned to the portal's identity, or has not taken effect yet. Delete the App that was created, wait a few minutes, and start again |
 | GitHub says "Name is already in use" | An App with the same name exists somewhere on GitHub. Change the name on the GitHub screen and create it (any name works) |
-| "The App cannot be found on GitHub" is shown | The App was deleted on the GitHub side. Do "Create the GitHub App" above from the beginning. The key is replaced with a new one |
+| "The App is not found on GitHub" is shown | The App was deleted on the GitHub side. Do "Create the GitHub App" above from the beginning. The key is replaced with a new one |
 | Installed, but still at step 2 | This repository is not included in the installation. Add the repository in GitHub's Settings → Applications → the App you created → Configure |
 | Protecting `main` is refused with a 403 that says "Upgrade to GitHub Pro" | The repository is private and is on GitHub's free plan. Make the repository public, or upgrade the plan |
 | Protected it, but still "main is not protected" | Check that the ruleset is "Active" and that its target is the default branch. The check name is `Static checks` (the job name in `.github/workflows/ci.yaml`). Branch protection in the old style (the Branches screen) does not count |
@@ -274,7 +281,7 @@ Run it again in these cases.
 
 - You changed `config/platform.yaml` (subscriptions, repository, whether new subscriptions can be created, and so on).
   It is not needed for changes to `config/settings.yaml` (the pipeline applies them).
-- What seeding creates changed (a change to `src/alzkit/seed.py`). `seed plan` shows the difference.
+- What seeding creates changed (a change to `src/alzkit/seed.py` or `src/alzkit/seed_resources.py`). `seed plan` shows the difference.
   New things are created before unneeded ones are deleted. Run it before merging into `main`
   (the pipeline after the merge assumes the new permissions).
 

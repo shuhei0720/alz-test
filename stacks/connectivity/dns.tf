@@ -68,7 +68,7 @@ resource "azapi_resource" "hub_zone_link" {
 # - ゾーンとリンクを作るロール（vending_dns）
 # - ロールを割り当てる権限。割り当てられるのは、レコードの登録（dns_records）と閲覧者だけ。
 #   使う人に、自分のゾーンのレコードを登録させるため
-# 渡せる相手とロールは、bootstrap が、このスタックの ID の権限の条件で絞っている。
+# ここで渡す相手とロールは、plan の検査（tests/plan）が、適用の前に確かめる。
 
 resource "azapi_resource" "custom_dns_group" {
   type      = "Microsoft.Resources/resourceGroups@2025-04-01"

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 import role_designs
 
-from alzkit import naming, roles, seed
+from alzkit import naming, roles, seed, seed_resources
 from alzkit.arm import ArmClient
 from alzkit.config import Platform, Stack
 
@@ -81,7 +81,9 @@ def test_state_storage_cannot_be_deleted(arm: ArmClient, platform: Platform) -> 
         control.state_storage_account_name
     )
 
-    definition = arm.get(assignment["policyDefinitionId"], seed.POLICY_DEFINITION_API)["properties"]
+    definition = arm.get(assignment["policyDefinitionId"], seed_resources.POLICY_DEFINITION_API)[
+        "properties"
+    ]
     assert definition["mode"] == "Indexed"
     conditions = definition["policyRule"]["if"]["allOf"]
     assert {"field": "type", "equals": "Microsoft.Storage/storageAccounts"} in conditions
@@ -154,7 +156,7 @@ def test_identities_trust_only_their_own_github_environment(
         credentials = list(
             arm.list(
                 f"{naming.cicd_identity_id(platform, name)}/federatedIdentityCredentials",
-                seed.FEDERATED_CREDENTIAL_API,
+                seed_resources.FEDERATED_CREDENTIAL_API,
             )
         )
         # 信頼する相手は 1 つだけ。ほかのリポジトリ、環境からは使えない。
@@ -200,7 +202,7 @@ def _seeded(platform: Platform, name: str) -> set[tuple[str, str]]:
     """種まきが、ID に与えるロール割り当て。"""
     return {
         (assignment.scope.lower(), assignment.role)
-        for assignment in seed.role_assignments(platform)
+        for assignment in seed_resources.role_assignments(platform)
         if assignment.identity == name
     }
 
@@ -416,7 +418,7 @@ def test_portal_identities_have_exactly_the_designed_roles(
     eventually(check)
     # ポータルの ID は、GitHub Actions からは使えない。
     credentials = f"{portal.identity_id}/federatedIdentityCredentials"
-    assert not list(arm.list(credentials, seed.FEDERATED_CREDENTIAL_API))
+    assert not list(arm.list(credentials, seed_resources.FEDERATED_CREDENTIAL_API))
 
 
 @pytest.mark.req("FR-IAM-04")
@@ -492,7 +494,7 @@ def test_anchor_management_groups_sit_under_the_tenant_root(
     for group_id in naming.management_group_ids(platform).values():
         group = arm.get(naming.management_group_resource_id(group_id), MANAGEMENT_GROUP_API)
         parent = group["properties"]["details"]["parent"]["id"]
-        assert parent.lower() == seed.tenant_root_id(platform).lower(), group_id
+        assert parent.lower() == seed_resources.tenant_root_id(platform).lower(), group_id
 
 
 @pytest.mark.req("FR-IAM-04")
@@ -522,7 +524,9 @@ def test_platform_subscriptions_are_inside_the_hierarchy(
 @pytest.mark.req("FR-GOV-05")
 def test_new_subscriptions_land_inside_the_hierarchy(arm: ArmClient, platform: Platform) -> None:
     """管理グループを指定せずに作ったサブスクリプションが、階層の外（テナント直下）に置かれないこと。"""
-    settings = arm.get(f"{seed.tenant_root_id(platform)}/settings/default", MANAGEMENT_GROUP_API)
+    settings = arm.get(
+        f"{seed_resources.tenant_root_id(platform)}/settings/default", MANAGEMENT_GROUP_API
+    )
     properties = settings["properties"]
     root = naming.management_group_ids(platform)["root"]
 

@@ -1,7 +1,7 @@
 # エージェントの評価の、質問と合格の基準（docs/adr/ADR-0036 の「評価」、src/alzportal/agents/evaluation.py）。
 #
 # 本物の Foundry のプロジェクトで聞く。ポータルの関数は、見本のデータで答える。
-# 質問する人（persona）は、見本の人（src/alzportal/demo.py の PERSONAS）。調査は、基盤管理者（tanaka）だけ。
+# 質問する人（persona）は、見本の人（src/alzportal/demo_personas.py の PERSONAS）。調査は、基盤管理者（tanaka）だけ。
 # 使える量の枠を使っていない人（yamada、tanaka）にする。
 #
 # - tools: 呼ぶべきツール。「a|b」は、どれか 1 つ。no_tools: 呼んではいけないツール

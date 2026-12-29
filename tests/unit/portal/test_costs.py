@@ -13,8 +13,11 @@ from fastapi.testclient import TestClient
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzportal import costs as module
-from alzportal import demo, i18n
+from alzportal import i18n
 from alzportal.costs import FAILED, PENDING, READY, Costs, allocate
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_github import DemoGitHub
+from alzportal.demo_personas import BY_KEY
 from alzportal.directory import Directory, Subscription
 from alzportal.records import Records
 
@@ -25,8 +28,8 @@ pytestmark = pytest.mark.req("FR-PRT-14", "FR-PRT-15")
 SALES = "aaaaaaaa-0000-4000-8000-000000000001"
 DATA_LAB = "aaaaaaaa-0000-4000-8000-000000000002"
 RECRUIT = "aaaaaaaa-0000-4000-8000-000000000003"
-TANAKA = demo.BY_KEY["tanaka"].principal
-SATO = demo.BY_KEY["sato"].principal
+TANAKA = BY_KEY["tanaka"].principal
+SATO = BY_KEY["sato"].principal
 
 
 def _subscription(directory: Directory, subscription_id: str) -> Subscription:
@@ -36,7 +39,7 @@ def _subscription(directory: Directory, subscription_id: str) -> Subscription:
 class Counted:
     """見本の Azure への問い合わせを数える。費用の問い合わせを、失敗させることもできる。"""
 
-    def __init__(self, azure: demo.DemoAzure) -> None:
+    def __init__(self, azure: DemoAzure) -> None:
         self._inner = azure.transport()
         self.cost_requests = 0
         self.fail = False
@@ -45,7 +48,7 @@ class Counted:
 
     def client(self) -> ArmClient:
         return ArmClient(
-            demo.DemoCredential(),
+            DemoCredential(),
             transport=httpx.MockTransport(self._handle),
             sleep=lambda seconds: None,
         )
@@ -249,7 +252,7 @@ def _costs(
     counted: Counted,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     **more: Any,
 ) -> Costs:
     options = {"run": lambda task: task(), "today": lambda: TODAY, **more}
@@ -258,10 +261,10 @@ def _costs(
 
 def test_cost_is_asked_twice_per_subscription_and_then_kept(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     counted = Counted(azure)
     first = _costs(platform, counted, records, directory, hub)
@@ -281,10 +284,10 @@ def test_cost_is_asked_twice_per_subscription_and_then_kept(
 
 def test_stale_cost_is_read_again(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     counted, now = Counted(azure), [1_800_000_000.0]
     costs = _costs(platform, counted, records, directory, hub, clock=lambda: now[0])
@@ -302,10 +305,10 @@ def test_stale_cost_is_read_again(
 
 def test_kept_cost_of_an_earlier_month_is_not_used(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     counted = Counted(azure)
     management = _subscription(directory, platform.subscriptions["management"])
@@ -320,10 +323,10 @@ def test_kept_cost_of_an_earlier_month_is_not_used(
 
 def test_cost_read_before_the_month_changed_is_not_used(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     counted, today = Counted(azure), [date(2026, 12, 31)]
     costs = _costs(platform, counted, records, directory, hub, today=lambda: today[0])
@@ -340,10 +343,10 @@ def test_cost_read_before_the_month_changed_is_not_used(
 
 def test_screen_is_not_kept_waiting_while_azure_is_read(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     """読み直しは、裏で行う。まだ 1 度も読めていない間は、「集計中」と答える。"""
     counted = Counted(azure)
@@ -362,10 +365,10 @@ def test_screen_is_not_kept_waiting_while_azure_is_read(
 
 def test_cost_that_cannot_be_read_is_tried_again_later(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     counted, now = Counted(azure), [1_800_000_000.0]
     counted.fail = True
@@ -396,10 +399,10 @@ NOT_COUNTED_YET = (
 @pytest.mark.parametrize("message", NOT_COUNTED_YET)
 def test_new_subscription_shows_no_cost_until_azure_counts_it(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     message: str,
 ) -> None:
     """作ったばかりのサブスクリプションは、費用の集計にまだ出ない。失敗にしないで、費用なしで出す。
@@ -434,10 +437,10 @@ def test_new_subscription_shows_no_cost_until_azure_counts_it(
 
 def test_platform_made_today_shows_its_cost_as_zero(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     """基盤用のサブスクリプションも、作ったばかりなら、まだ集計に出ない。全部がそうでも、失敗にしない。"""
     counted = Counted(azure)
@@ -468,10 +471,10 @@ REFUSALS = {
 @pytest.mark.parametrize("response", REFUSALS.values(), ids=REFUSALS)
 def test_landing_zone_that_cannot_be_read_does_not_stop_the_allocation(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     response: httpx.Response,
 ) -> None:
     """払い出したものの費用が読めなくても、全員の配賦は出す。その分は 0 として計算し、件数を返す。
@@ -504,10 +507,10 @@ def test_landing_zone_that_cannot_be_read_does_not_stop_the_allocation(
 @pytest.mark.parametrize("response", REFUSALS.values(), ids=REFUSALS)
 def test_platform_cost_that_cannot_be_read_is_still_a_failure(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     response: httpx.Response,
 ) -> None:
     """基盤の費用が読めないときは、配賦を出さない（分ける額が、分からない）。"""
@@ -522,10 +525,10 @@ def test_platform_cost_that_cannot_be_read_is_still_a_failure(
 
 def test_cost_that_was_read_is_shown_even_when_it_cannot_be_kept(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """読めた費用は、保存に失敗しても、捨てない。"""
@@ -556,10 +559,10 @@ def test_landing_zone_vended_after_the_allocation_waits_for_the_next_one(
 
 def test_allocation_waits_until_every_cost_is_read(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     waiting: list[Callable[[], None]] = []
     costs = _costs(platform, Counted(azure), records, directory, hub, run=waiting.append)

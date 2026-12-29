@@ -2,8 +2,8 @@
 id: ADR-0016
 title: Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests
 status: approved
-updated: 2026-12-24
-source_hash: "7b039afa904a"
+updated: 2026-12-29
+source_hash: "59ad9d0088cb"
 ---
 
 # ADR-0016: Terraform sets the Defender for Cloud plans and notification contacts, and exemptions are managed with requests and pull requests
@@ -133,7 +133,6 @@ This approach had the following problems.
     This rule is neither, so no exemption is needed.
 - With the `free` default, threat detection for servers, storage and so on, attack path analysis, and agentless scanning are not available.
 - Nothing is set on the subscription of the always-on part. It is outside the management of the platform, and it should cost nothing when there is no platform.
-  How the always-on part is handled is decided in the design of the portal.
 - Plans and notification contacts are set with a "put" operation (they can simply replace the settings on subscriptions that already have them).
   Manual changes do not show as a difference in the plan, and are not reverted automatically. The live specs check that the settings are as written.
   To place them again, increase the placement number (`placement`) in `modules/subscription-settings/main.tf` by one

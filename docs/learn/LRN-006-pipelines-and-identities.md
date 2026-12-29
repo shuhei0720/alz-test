@@ -2,7 +2,7 @@
 id: LRN-006
 title: パイプラインと ID
 status: approved
-updated: 2026-12-27
+updated: 2026-12-29
 summary: 変更が Azure に届くまで。ワークフロー、plan と apply、CI 用の ID、種まき
 minutes: 40
 ---
@@ -36,7 +36,8 @@ minutes: 40
 | [terraform.yaml](../../.github/workflows/terraform.yaml) | Terraform | ほかのワークフローから呼ばれる | 1 つのスタックの plan、apply、実環境テスト |
 | [updates.yaml](../../.github/workflows/updates.yaml) | Updates | 月曜 09:17（日本時間）、手動 | バージョン、モデル、訳の古さを確かめ、Issue で知らせる |
 | [agents.yaml](../../.github/workflows/agents.yaml) | Agents | ポータルのパイプラインから、月曜 10:41（日本時間）、手動 | エージェントを本物のモデルで評価する |
-| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | 基盤、払い出し、ポータルのパイプラインが `main` で失敗したとき | 失敗したジョブだけを、2 回まで動かし直す |
+| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | 基盤、払い出し、ポータルのパイプラインが `main` で失敗したとき | 失敗したジョブだけを、2 回まで動かし直す（Terraform の適用の失敗は、適用のジョブの中でやり直すので、ここでは動かし直さない） |
+| [setup.yaml](../../.github/workflows/setup.yaml) | Setup | 紹介ページの初期設定の画面、手動 | 種まきとポータルのデプロイ（初期設定）。最上位の管理グループの ID を書いて動かすと、ポータルと常設部分を全部消す |
 | [samples.yaml](../../.github/workflows/samples.yaml) | Samples | 手動 | サンプルアプリを、チームのアプリの権限でデプロイ、確認、削除する（基盤のパイプラインではない） |
 
 ### だれの変更かで分ける
@@ -103,8 +104,8 @@ minutes: 40
 | 手動 destroy | destroy | 動かない |
 | 手動 plan | plan | plan |
 
-- 「デプロイ済み」とは、最初の基盤のスタック（`management-groups-canary`）の state に、リソースがあることです。
-  削除の後は、空の state が残ります。
+- 「デプロイ済み」とは、払い出しの直前にデプロイするスタック（`policy`）の state に、リソースがあることです。
+  デプロイや削除が途中で止まった基盤は、デプロイ済みと見ません。削除の後は、空の state が残ります。
 - apply と destroy は、`main` からだけ実行できます。destroy は、`confirm` に最上位の管理グループ ID（`config/platform.yaml` の `root_id`）を入れたときだけ動きます。
 - 常設部分は、基盤をデプロイしていなくても、マージと毎日の実行で apply します（`control_plane_mode`）。
   後ろのスタックが使う ID と state の置き場所を、先に用意するためです。削除はしません。
@@ -196,14 +197,17 @@ flowchart LR
 
 ### Apply
 
-`mode` が plan でなく、差分があるときに動きます（毎日の実行で修復が要るときと、AMBA の後片付けが要るときも動きます）。
+`mode` が plan でなく、差分があるときに動きます（差分がなくても、毎日の実行で修復が要るとき、AMBA や VM の監視の後片付けが要るとき、削除の残りがあるとき、
+データか Databricks の一式のある払い出しのように、plan では実環境との違いを読めないときは動きます）。
 GitHub の環境は `identity` の名前（たとえば `governance`）です。
 
 1. スタック用の ID で、plan を作り直します（`-lock-timeout=30m`）。
 2. 同じ plan の検査を、もう一度通します。
 3. その plan を `terraform apply` します。
-4. 待てば通る失敗（作ったばかりのものを、Azure がまだ「ない」と答える、など）のときだけ、1 分おいて、1 から 3 をやり直します。
-   できていたものは、先に state に入れます。そうしないと、次の適用が「もうある」と断られます（[reapply.py](../../src/alzkit/reapply.py)）。
+4. 失敗したら、1 から 3 を自動でやり直します（[reapply.py](../../src/alzkit/reapply.py)）。待てば通ると分かっている失敗
+   （作ったばかりのものを、Azure がまだ「ない」と答える、など）は、1 分おきに 1 時間まで。ほかの失敗は、2 分後と 5 分後の 2 回までです。
+   できていたものは、先に state に入れます。そうしないと、次の適用が「もうある」と断られます。
+   予約の購入（`purchases`）だけは、二重に買わないように、自動ではやり直しません。
 
 plan のファイルは、成果物として保存しません。公開リポジトリでは、成果物はだれでも取得できるからです。
 そこで、apply のジョブがその場で plan を作り、同じ検査を通してから適用します。
@@ -243,14 +247,14 @@ CI 用の ID は、ユーザー割り当てマネージド ID です。名前は
 | `bootstrap` | `bootstrap`、`management-groups-canary`、`management-groups` | 種まき | ID と state の置き場所の作成、ロール割り当て、階層の作成とサブスクリプションの配置 |
 | `directory` | `entra` | 種まき | チームのグループとアプリの登録（Microsoft Graph）。変えられるのは自分が作ったものだけ |
 | `governance` | `policy-canary`、`policy` | `bootstrap` スタック | ポリシーの定義と割り当て、決まったロールだけの割り当て |
-| `management` | `log-archive`、`management` | `bootstrap` スタック | 管理用とセキュリティ用のサブスクリプションの所有者 |
+| `management` | `log-archive`、`management` | 種まき | 管理用とセキュリティ用のサブスクリプションの所有者 |
 | `connectivity` | `connectivity` | `bootstrap` スタック | 接続用のサブスクリプションの所有者 |
-| `vending` | `landing-zones` | `bootstrap` スタック | サブスクリプションの作成と配置、払い出したサブスクリプションの初期構成 |
+| `vending` | `landing-zones` | 種まき | サブスクリプションの作成と配置、払い出したサブスクリプションの初期構成 |
 | `purchasing` | `purchases` | `bootstrap` スタック | 予約の購入者。購入のある払い出しのサブスクリプションだけ |
 | `portal` | `portal` | `bootstrap` スタック | ポータル用リソースグループでの Container Apps の管理と、配布物の書き込み |
 
 どのスタックがどの ID を使うかは、[config/stacks.yaml](../../config/stacks.yaml) の `identity` に書きます。
-[stacks/bootstrap/main.tf](../../stacks/bootstrap/main.tf) は、この一覧から、種まきが作る 3 つ（`plan`、`bootstrap`、`directory`）を除いた ID を作ります。
+[stacks/bootstrap/main.tf](../../stacks/bootstrap/main.tf) は、この一覧から、種まきが作る 5 つ（`plan`、`bootstrap`、`directory`、`management`、`vending`）を除いた ID を作ります。
 
 governance の ID がロールを割り当てられるのは、[config/policy-roles.yaml](../../config/policy-roles.yaml) にあるロールだけ、相手はサービスプリンシパルだけです。
 ロール割り当てを作れる ID は、権限を広げる経路になるので、条件で絞っています。
@@ -260,7 +264,7 @@ Defender for Cloud の「機密データの検出」は、有効にした ID の
 共同作成者では、エラーなしで無効のまま残るからです（[ADR-0016](../adr/ADR-0016-defender-for-cloud.md)）。
 
 動いているポータルが Azure を読むのに使う ID（`id-<root_id>-portal`）は、CI 用の ID とは別のものです。
-GitHub Actions からは使えません。最上位の管理グループの閲覧者で、何も変更できません。
+GitHub Actions からは使えません。最上位の管理グループの閲覧者で、基盤と払い出しは、何も変更できません。
 
 ### 信頼の条件（OIDC）
 
@@ -356,7 +360,7 @@ uv run alzkit seed apply
 結果は `config/seed.yaml` に書かれます。plan 用の ID のクライアント ID や、ポータルのホスト名などで、秘密ではありません。PR でコミットします。
 マージすると、`bootstrap` スタックが残りの ID と state の置き場所を作り、ポータルのパイプラインがポータルをデプロイします。
 
-種まきは、何度実行しても同じ結果になります。`config/platform.yaml` を変えたときと、`src/alzkit/seed.py` を変えたときに、もう一度実行します。
+種まきは、何度実行しても同じ結果になります。`config/platform.yaml` を変えたときと、種まきのコード（`src/alzkit/seed.py` と `src/alzkit/seed_resources.py`）を変えたときに、もう一度実行します。
 逆の操作（常設部分を全部消す）は `uv run alzkit seed remove` で、ワークフロー「Setup」を手で始めてもできます。
 
 ### GitHub App
@@ -364,7 +368,7 @@ uv run alzkit seed apply
 ポータルは、GitHub App として、申請を PR にし、基盤のデプロイと削除を起動します。
 App は、初期設定の画面で 1 回作り、自分のリポジトリだけに入れます（コマンドで種まきをしたときは、ポータルの「管理」から作ります）。
 
-App の権限は [src/alzportal/github.py](../../src/alzportal/github.py) の `PERMISSIONS` で決まっています。
+App の権限は [src/alzportal/github.py](../../src/alzportal/github.py) の `permissions` で決まっています。
 
 | 権限 | 使い道 |
 |:--|:--|
@@ -398,6 +402,8 @@ GitHub の環境（`plan` のほか）に承認者（Required reviewers）を設
 | `updates.yaml` | `updates` | 止める（読むだけ） |
 | `retry.yaml` | `retry-<失敗した実行>` | 止めない |
 | `agents.yaml` | `agent-evaluation` | 止めない |
+| `setup.yaml` | `setup` | 止めない |
+| `samples.yaml` | `samples-sales-portal` | 止めない |
 
 apply の途中で止めると、state が中途半端になります。だから、Azure を変えるものは `cancel-in-progress: false` です。
 さらに、apply は `-lock-timeout=30m` で、state のロックが空くのを待ちます。
@@ -408,7 +414,8 @@ apply の途中で止めると、state が中途半端になります。だか�
 ## 7. 申請が PR になり、apply されるまで
 
 [ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.md) で、申請は設定ファイルの変更として PR になると決めました（理由は [LRN-001](LRN-001-overview.md) の 5 章）。
-コードは [src/alzportal/requests.py](../../src/alzportal/requests.py) にあります。
+コードは、申請を PR にするまでが [requests.py](../../src/alzportal/requests.py)、出す前の確かめが [request_checks.py](../../src/alzportal/request_checks.py)、
+進み具合が [request_progress.py](../../src/alzportal/request_progress.py) にあります（どれも `src/alzportal/`）。
 
 ```mermaid
 sequenceDiagram
@@ -472,7 +479,7 @@ sequenceDiagram
 
 - 基盤のデプロイか削除が動いていれば、断ります。削除は、払い出しの適用が動いている間も断ります。
 - 先に、だれが起動したかを記録します。記録を残せないなら、起動しません。
-- `landing-zone.yaml` を、`main` に対して、`action`、`confirm`、`request`（記録と結び付ける番号）を入れて起動します。
+- `landing-zone.yaml` を、`main` に対して、`action`、`confirm`、`request`（記録と結び付ける番号）、削除で「ふだんは残すものも消す」を選んだときは `everything` も入れて起動します。
   実行の題（`run-name`）に `action` と番号が出るので、ポータルは、どの実行がだれの操作かを見分けられます。
 - 削除の確認の入力は、API でも、ワークフローでも確かめます。
 
@@ -509,8 +516,8 @@ sequenceDiagram
 - landing-zone.yaml が、すべてのスタックを順に apply する
 + vending.yaml が、その払い出しだけを plan し、基盤がデプロイ済みなら apply する
 - ポータルが、マネージド ID で直接 Azure に作る
-> 払い出しの定義の変更は、vending.yaml だけを起動します（ADR-0028）。landing-zone.yaml の paths は config/landing-zones/ を除いています。
-> ポータルは Azure を変える権限を持ちません。
+> 基盤と払い出しのパイプラインのうち、払い出しの定義の変更で動くのは vending.yaml だけです（ADR-0028）。landing-zone.yaml の paths は config/landing-zones/ を除いています。
+> ポータルは、払い出しを作る権限を持ちません。
 ```
 
 ```quiz
@@ -545,7 +552,7 @@ sequenceDiagram
 - 種まきは、ID を作れないから
 + 人が行うのは、パイプラインが動くまでの最小限だけにし、残りはパイプラインが記録を残して適用するから
 - bootstrap スタックは、PR からでも apply できるから
-> 種まきが作るのは、権限を与える側の権限が先に要るもの（plan、bootstrap、directory の ID、state の置き場所など）だけです（ADR-0010）。
+> 種まきが作るのは、権限を与える側の権限が先に要るもの（plan、bootstrap、directory、management、vending の ID、state の置き場所など）だけです（ADR-0010）。
 > それより後は、bootstrap スタックが main からの apply で作ります。PR では plan だけです。
 ```
 

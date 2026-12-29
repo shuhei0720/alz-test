@@ -2,8 +2,8 @@
 id: ADR-0017
 title: The portal builds the cost and compliance dashboards and the scheduled notifications by reading Azure
 status: approved
-updated: 2026-12-19
-source_hash: "5f5f79fc2d0e"
+updated: 2026-12-29
+source_hash: "cffe73a7470e"
 ---
 
 # ADR-0017: The portal builds the cost and compliance dashboards and the scheduled notifications by reading Azure
@@ -60,11 +60,10 @@ Users who do not come to look are not told about high-risk states.
   With many recipients, one run takes a long time to finish sending, and what cannot be sent within 3 hours is not sent in that run (this is kept in the run's record).
   Organizations with more than a few dozen recipients should switch to a custom domain (this platform has not built that yet).
 - Costs can be up to 6 hours late. The cost data on the Azure side also takes time to show up.
-- After nobody has looked for a while, costs show "Aggregating" for about a minute before they appear
-  (Azure throttles queries, so subscriptions are read one at a time). Once the scheduled job exists, it will read them in advance.
+- After nobody has looked for a while, costs show "Calculating" for about a minute before they appear
+  (Azure throttles queries, so subscriptions are read one at a time).
 - Reader is wider than what the cost and compliance views need (it can read resource settings and also search logs). The portal uses neither.
-  It can only read, not change. When the role without log search ([ADR-0011](ADR-0011-agent-read-scope.en.md)) is made,
-  the portal's identity will also be switched to that role.
+  It can only read, not change.
 - Azure's descriptions and steps (Defender for Cloud recommendations, policies) are read and shown in the language of
   the screen. Text that Azure does not have in that language (such as Japanese for Advisor recommendations) is shown in
   English as it is ([DES-007](../design/DES-007-portal.en.md) 9.2,

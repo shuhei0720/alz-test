@@ -2,8 +2,8 @@
 id: ADR-0028
 title: Split the pipeline in two by who makes the change
 status: approved
-updated: 2026-12-24
-source_hash: "c8fc10ababbc"
+updated: 2026-12-29
+source_hash: "eec0c97ef634"
 ---
 
 # ADR-0028: Split the pipeline in two by who makes the change
@@ -31,7 +31,7 @@ Split the pipeline in two by who makes the change.
 | Workflow | `landing-zone.yaml` | `vending.yaml` |
 | Whose change | Platform administrator | User requests (the portal turns them into pull requests) |
 | Frequency | Low | High |
-| Started by | Changes other than landing zone and team definitions, daily, manually (deploy, destroy) | Changes to landing zone definitions (`config/landing-zones/`) and team definitions (`config/teams/`) |
+| Started by | Changes to the code and settings of the platform (except landing zone and team definitions, the portal, and documents), daily, manually (deploy, destroy) | Changes to landing zone definitions (`config/landing-zones/`) and team definitions (`config/teams/`) |
 | What it runs | Always-on part → canary hierarchy → production platform → all vendings | Teams → only the vendings whose definitions changed → their purchases |
 | State used | Per stack | Per vending (one for teams) |
 | Apply identity | One identity per stack | Only vending (vendings), directory (teams) and purchasing (purchases) |
@@ -40,6 +40,7 @@ Split the pipeline in two by who makes the change.
 
 - The split is by the changed files. Only files under `config/landing-zones/` and `config/teams/` (team definitions,
   [ADR-0038](ADR-0038-teams-in-entra.en.md)) go to the vending pipeline; everything else goes to the platform pipeline.
+  Changes to the portal code and the documents are handled by the portal pipeline (`portal.yaml`).
   A request does not start the platform pipeline.
 - Static checks and unit tests (`ci.yaml`) run for every change. Definitions are validated there.
 - In both pipelines, the stacks whose definitions requests change (teams, vending, purchases of reservations) run
@@ -81,8 +82,9 @@ Split the pipeline in two by who makes the change.
   pipeline either.
 - While the platform is not deployed, only plan runs. When the platform is deployed, they are all applied together
   at the end of the platform pipeline.
-  Whether the platform is deployed is checked with the stack just before vending (`policy`). Nothing is applied in the
-  middle of deploying the platform, or after the policies have been removed during a destroy.
+  Whether the platform is deployed is checked with the `policy` stack (of the stacks deployed before vending, the last
+  one that a destroy of the platform always removes). Nothing is applied in the middle of deploying the platform, or
+  after the policies have been removed during a destroy.
 - It has no scheduled or manual start. The daily correction of drift is done by the platform pipeline.
 - Failures are reported in an Issue (`vending-failure`).
 

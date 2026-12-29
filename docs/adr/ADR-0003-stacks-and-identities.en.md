@@ -2,8 +2,8 @@
 id: ADR-0003
 title: Separate stacks, state and identities by trust boundary
 status: approved
-updated: 2026-12-23
-source_hash: "079af4e12849"
+updated: 2026-12-29
+source_hash: "666142b8bce8"
 ---
 
 # ADR-0003: Separate stacks, state and identities by trust boundary
@@ -19,7 +19,8 @@ If the whole platform is handled with one state and one identity, the following 
 
 - State is separated per stack. The list of stacks is in chapter 4 of the [architecture document](../design/DES-001-architecture.en.md).
 - The identity for plan (read) and the identity for apply are separated. Pull requests use only the plan identity.
-- Apply identities are separated per boundary: governance, management and security, connectivity, and vending.
+- Apply identities are separated per boundary: governance, management and security, connectivity, teams (Entra ID), vending,
+  reservation purchases, and the portal.
   Within governance, the management group hierarchy is handled by the bootstrap identity, and policies by the governance identity
   (revised in [ADR-0021](ADR-0021-hierarchy-is-built-by-bootstrap.en.md)).
 - Apply identities can be used only from apply jobs that run the content of `main`

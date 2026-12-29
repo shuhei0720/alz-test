@@ -31,16 +31,18 @@ import yaml
 from alzkit import config, dns, services, terraform
 from alzkit.paths import RepoPaths
 from alzkit.validate import validate_config
-from alzportal import demo
+from alzportal import demo_config
+from alzportal.demo_config import LANDING_ZONES, SEED, SETTINGS
+from alzportal.demo_teams import TEAMS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REPO = RepoPaths(REPO_ROOT)
 # Azure なしでは plan できないスタック（上の説明）。
 ONLINE_ONLY = {"policy", "policy-canary"}
 STACKS = [path.name for path in terraform.discover(REPO) if path.name not in ONLINE_ONLY]
-# 見本の設定（alzportal.demo）のリージョンと、アドレスの範囲。主、副の順。
-SAMPLE_REGIONS = list(demo.SETTINGS["regions"])
-SPACES = [region["address_space"] for region in demo.SETTINGS["regions"].values()]
+# 見本の設定（alzportal.demo_config）のリージョンと、アドレスの範囲。主、副の順。
+SAMPLE_REGIONS = list(SETTINGS["regions"])
+SPACES = [region["address_space"] for region in SETTINGS["regions"].values()]
 TEST_FILE = "offline.tftest.json"
 OBJECT_ID = "00000000-0000-4000-8000-00000000000a"
 
@@ -137,14 +139,14 @@ AI_USE = {"monthly_limit_usd": 100, "callers": ["web"], "builders": ["web"]}
 
 def _services(firewall: bool, region: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """払い出しの定義と、使うチーム（見本の先頭）の定義に足すもの。"""
-    team = next(iter(demo.TEAMS))
+    team = next(iter(TEAMS))
     ai = {
         "models": [{"name": "gpt-5.4-mini", "processing": "data-zone", "capacity": 50}],
         "tool_hosts": ["learn.microsoft.com"],
         **({"shared": True} if firewall else {"users": [_own_use(team)]}),
     }
     zone = {
-        **copy.deepcopy(demo.LANDING_ZONES["data-lab"]),
+        **copy.deepcopy(LANDING_ZONES["data-lab"]),
         "display_name": "社内の共有サービス",
         "subscription_id": "aaaaaaaa-0000-4000-8000-000000000099",
         "networks": {region: {"size": 21, "ai": True}},
@@ -172,7 +174,7 @@ def write_config(folder: Path, variant: Variant) -> None:
     """見本の設定を、この組み合わせに書き換える。"""
     codes = dns.region_codes(folder)
     names = list(variant.regions)
-    settings = copy.deepcopy(demo.SETTINGS)
+    settings = copy.deepcopy(SETTINGS)
     settings["profile"] = variant.profile
     settings["regions"] = {
         name: {
@@ -190,19 +192,19 @@ def write_config(folder: Path, variant: Variant) -> None:
     _write(folder / config.SETTINGS_FILE, settings)
     _write(
         folder / config.SEED_FILE,
-        {**demo.SEED, "region": names[0], "region_short_name": codes[names[0]]},
+        {**SEED, "region": names[0], "region_short_name": codes[names[0]]},
     )
     # 見本の払い出しの VNet を、主リージョンのものは主に、副のものは副（なければ主）に移す。
     moved = {SAMPLE_REGIONS[0]: names[0], SAMPLE_REGIONS[1]: names[-1]}
-    for name, definition in demo.LANDING_ZONES.items():
+    for name, definition in LANDING_ZONES.items():
         zone = copy.deepcopy(definition)
         zone["networks"] = {moved[region]: item for region, item in zone["networks"].items()}
         _write(folder / "landing-zones" / f"{name}.yaml", zone)
     firewall = config.load(folder).toggles["firewall"]
     zone, use = _services(firewall, names[0])
     _write(folder / "landing-zones" / f"{SERVICES_ZONE}.yaml", zone)
-    team = next(iter(demo.TEAMS))
-    _write(folder / "teams" / f"{team}.yaml", {**demo.TEAMS[team], **use})
+    team = next(iter(TEAMS))
+    _write(folder / "teams" / f"{team}.yaml", {**TEAMS[team], **use})
 
 
 def _properties(**values: Any) -> dict[str, Any]:
@@ -217,13 +219,13 @@ def _answers(stack: str, regions: list[str]) -> dict[str, dict[str, Any]]:
     """
     identity = _properties(clientId=OBJECT_ID, principalId=OBJECT_ID)
     authorization = "/providers/Microsoft.Authorization"
-    zones = {**demo.LANDING_ZONES, SERVICES_ZONE: _services(False, regions[0])[0]}
+    zones = {**LANDING_ZONES, SERVICES_ZONE: _services(False, regions[0])[0]}
     exemptions = [
         item
         for name, zone in zones.items()
         for item in services.with_exemptions(name, zone).get("exemptions", [])
     ]
-    admins = sorted({upn for team in demo.TEAMS.values() for upn in team["admins"]})
+    admins = sorted({upn for team in TEAMS.values() for upn in team["admins"]})
     # 可用性ゾーンは、主リージョンにあり、副リージョンにない。両方の式を通す。
     locations = [{"name": name} for name in regions]
     locations[0]["availabilityZoneMappings"] = [{"logicalZone": "1"}]
@@ -324,7 +326,7 @@ def mock_file(stack: str, regions: list[str]) -> dict[str, Any]:
         # 払い出しごとに、1 回。
         runs = {
             name: {"command": "plan", "variables": {"name": name}}
-            for name in [*demo.LANDING_ZONES, SERVICES_ZONE]
+            for name in [*LANDING_ZONES, SERVICES_ZONE]
         }
     if stack == "landing-zones":
         # PR の plan の ID は、Databricks の中を読めない。作る前の一式でも、plan できること。
@@ -397,7 +399,7 @@ def base(tmp_path_factory: pytest.TempPathFactory) -> Path:
     base = tmp_path_factory.mktemp("combinations") / "base"
     for name in ("stacks", "modules"):
         shutil.copytree(REPO_ROOT / name, base / name, ignore=shutil.ignore_patterns(".terraform"))
-    demo.sample_repo(REPO, base)
+    demo_config.sample_repo(REPO, base)
     for stack in STACKS:
         code, output = _terraform(
             ["init", "-backend=false", "-input=false"], base / "stacks" / stack

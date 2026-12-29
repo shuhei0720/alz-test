@@ -10,7 +10,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alzkit import exemptions
-from alzportal import demo
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_insights import CUSTOM_RBAC
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
@@ -18,11 +22,11 @@ LEDGER = "/api/ledger/exemptions"
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _rows(client: TestClient, persona: str) -> list[dict[str, Any]]:
@@ -31,7 +35,7 @@ def _rows(client: TestClient, persona: str) -> list[dict[str, Any]]:
     return found["exemptions"]
 
 
-def _put(hub: demo.DemoGitHub, name: str, definition: dict[str, Any]) -> None:
+def _put(hub: DemoGitHub, name: str, definition: dict[str, Any]) -> None:
     hub.files[f"config/landing-zones/{name}.yaml"] = json.dumps(definition)
 
 
@@ -64,8 +68,8 @@ def test_admin_sees_landing_zone_and_platform_exemptions(client: TestClient) -> 
     # MCSB のポリシーは、表示名で出す。
     roles = by_name["custom-roles"]
     assert roles["mcsb"] is True
-    assert roles["policies"][0]["id"] == demo.CUSTOM_RBAC
-    assert roles["policies"][0]["title"] != demo.CUSTOM_RBAC
+    assert roles["policies"][0]["id"] == CUSTOM_RBAC
+    assert roles["policies"][0]["title"] != CUSTOM_RBAC
 
     platform = [row for row in rows if row["kind"] == "platform"]
     assert platform
@@ -93,10 +97,10 @@ def test_people_see_their_landing_zones_and_the_platform(client: TestClient) -> 
 
 
 @pytest.mark.req("FR-PRT-32")
-def test_status_follows_the_expiry_and_azure(client: TestClient, hub: demo.DemoGitHub) -> None:
+def test_status_follows_the_expiry_and_azure(client: TestClient, hub: DemoGitHub) -> None:
     today = exemptions.today()
     sales = {
-        **demo.LANDING_ZONES["sales-portal"],
+        **LANDING_ZONES["sales-portal"],
         "exemptions": [
             {
                 "name": "soon",
@@ -126,10 +130,10 @@ def test_status_follows_the_expiry_and_azure(client: TestClient, hub: demo.DemoG
 
 @pytest.mark.req("FR-PRT-32")
 def test_expiring_and_retired_landing_zones(
-    client: TestClient, hub: demo.DemoGitHub, azure: demo.DemoAzure
+    client: TestClient, hub: DemoGitHub, azure: DemoAzure
 ) -> None:
     today = exemptions.today()
-    sales = json.loads(json.dumps(demo.LANDING_ZONES["sales-portal"]))
+    sales = json.loads(json.dumps(LANDING_ZONES["sales-portal"]))
     sales["exemptions"][0]["expires"] = (today + timedelta(days=exemptions.WARN_DAYS)).isoformat()
     _put(hub, "sales-portal", sales)
     azure.applied["sales-portal"] = sales
@@ -146,7 +150,7 @@ def test_expiring_and_retired_landing_zones(
 
 @pytest.mark.req("FR-PRT-32")
 def test_exemption_ledger_works_before_the_platform_exists(
-    client: TestClient, azure: demo.DemoAzure
+    client: TestClient, azure: DemoAzure
 ) -> None:
     azure.state = "absent"
 

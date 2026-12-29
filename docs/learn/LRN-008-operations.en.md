@@ -2,10 +2,10 @@
 id: LRN-008
 title: Operations
 status: approved
-updated: 2026-12-24
+updated: 2026-12-29
 summary: What runs by itself and what people decide, notifications, deploy and destroy, keeping current
 minutes: 40
-source_hash: "00a807872dbf"
+source_hash: "35869b6659a4"
 ---
 
 # Operations
@@ -50,7 +50,8 @@ The work left to people is as follows (a shortened version of the table in chapt
 | Checking platform-wide recommendations | When needed | The portal's "Administration" → "See recommendations" |
 | Connecting to on-premises | When adding a connection | The Azure portal. It needs the other side's details and secrets, so a person builds what lies beyond the gateway |
 | Extending the retention of the log export destination | When the period required by regulation changes | It cannot be undone, so a person decides and runs it (chapter 2 of OPS-003) |
-| Preparing to vend an existing subscription | At that time | Assign Owner to the vending identity |
+| Preparing to vend an existing subscription | At that time | Move it under the top-level management group, and assign Owner to the vending identity. The commands are shown on the request's screen |
+| Taking in the template's changes | When needed | The portal's "Administration" → "Take in the template's changes" |
 | Initial setup | Once, at the start | Chapter 9 |
 
 Apart from these, there is no work to do on fixed days.
@@ -68,6 +69,7 @@ Apart from these, there is no work to do on fixed days.
 | Daily at 03:37 | Drift detection with an apply that puts things back to the configuration, remediation, live specs, checking exemption expiry | `landing-zone.yaml` |
 | Mondays at 09:00 | Dependency update PRs (GitHub Actions, Python and npm packages, Terraform providers) | Dependabot (`.github/dependabot.yml`) |
 | Mondays at 09:17 | Version checks, agent model checks, English document checks | `updates.yaml` |
+| When the platform, vending or portal pipeline fails on `main` | Runs the failed jobs again, up to twice. A failed Terraform apply has already been retried up to twice inside the apply job | `retry.yaml` |
 | Mondays at 10:41, and merges that change agents | Agent evaluation | `agents.yaml` |
 | Mondays or daily at 08:17 (the configured frequency) | Scheduled notifications | The portal's scheduled job |
 | Any time | Budget overruns and forecasts, service health, AMBA alerts | Azure (e-mail) |
@@ -81,12 +83,12 @@ they fail if values on the Azure side differ from the configuration.
 
 The daily run is the scheduled run of the platform pipeline.
 
-From [.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml).
-
 ```yaml
   schedule:
     - cron: "37 18 * * *" # daily at 03:37 (Japan time)
 ```
+
+(Lines 60 to 61 of [.github/workflows/landing-zone.yaml](../../.github/workflows/landing-zone.yaml))
 
 What it does is decided by `landing_zone_mode` in [src/alzkit/ci.py](../../src/alzkit/ci.py).
 
@@ -103,6 +105,8 @@ What it does is decided by `landing_zone_mode` in [src/alzkit/ci.py](../../src/a
     if mode != "plan" and ref != MAIN_REF:
         raise Refused(f"デプロイと削除は main からだけ実行できます（今のブランチ: {ref}）")
 ```
+
+(Lines 324 to 334 of [src/alzkit/ci.py](../../src/alzkit/ci.py))
 
 Whether the platform is deployed is decided by whether the state of the `policy` stack holds resources (`platform_deployed` in the same file).
 `policy` comes just before the vendings in a deploy and just after them in a destroy. A platform whose deploy or destroy stopped part-way
@@ -126,14 +130,14 @@ flowchart TD
 
 ### 2.3 Weekly checks
 
-From [.github/workflows/updates.yaml](../../.github/workflows/updates.yaml).
-
 ```yaml
 on:
   schedule:
     - cron: "17 0 * * 1" # Mondays at 09:17 (Japan time)
   workflow_dispatch:
 ```
+
+(Lines 8 to 11 of [.github/workflows/updates.yaml](../../.github/workflows/updates.yaml))
 
 This workflow has three jobs.
 
@@ -154,9 +158,9 @@ The body of a failure Issue contains the failed jobs, the run log, and a pointer
 
 | Label | Meaning | What to do |
 |:--|:--|:--|
-| `landing-zone-failure` | In the platform pipeline, an apply, a remediation or a live spec failed | Read the run log. If it is a temporary failure, rerun the failed job. If the configuration is wrong, fix it with a PR |
+| `landing-zone-failure` | In the platform pipeline, an apply, a remediation or a live spec failed | If it is still failing after the automatic retries, read the run log. If it is a temporary failure, rerun the failed job. If the configuration is wrong, fix it with a PR |
 | `vending-failure` | In the vending pipeline, an apply or a live spec failed | The same. A landing zone that is still broken is applied again by the daily run |
-| `portal-failure` | In the portal pipeline, the deployment to `main` or the check of the deployed portal failed | Read the run log. If it is a temporary failure, rerun the failed job. If a screen test failed, fix it with a PR |
+| `portal-failure` | In the portal pipeline, the deployment to `main` or the check of the deployed portal failed | If it is still failing after the automatic retries, read the run log. If it is a temporary failure, rerun the failed job. If a screen test failed, fix it with a PR |
 | `updates-failure` | The weekly check for updates itself failed midway | Read the run log. If it is a temporary failure, run "Updates" in Actions again |
 | `landing-zone-drift` | The daily run found a difference between the configuration and Azure, and put it back | Check in the plan what had changed. Tell whoever changed it by hand to change it with a PR. If the same drift appears every day, it is a change on the Azure side, so adjust the configuration |
 | `updates` | A pinned version has a newer version | Run `uv run alzkit versions update` and open a PR |
@@ -180,16 +184,16 @@ The reasons for this design are in [ADR-0017](../adr/ADR-0017-dashboards-and-not
 
 | Topic | Rule |
 |:--|:--|
-| Items collected | Defender for Cloud recommendations of "High" severity, non-compliance with policies marked as important in the settings, and landing zone exemptions within 30 days of expiry or past it |
+| Items collected | Defender for Cloud recommendations of "High" severity, non-compliance with policies marked as important in the settings, landing zone exemptions within 30 days of expiry or past it, and what the pipelines cannot clean up after parts are switched (backups that remain after automatic VM backup is disabled) |
 | Frequency | `notifications.frequency` in `config/settings.yaml` (`weekly` or `daily`). Both at 08:17 |
 | What runs | The Container Apps job `caj-<root_id>-notify`, which runs `python -m alzportal notify`. It is not retried (so that the same e-mail does not arrive twice) |
 | Recipients | For vended subscriptions, the definition's `owner`; for platform subscriptions, `contacts.security` |
 | E-mail | When `notifications.email` is on. One e-mail per recipient. Sent in Japanese ("What does not change" in [ADR-0048](../adr/ADR-0048-bilingual-documents-and-portal.en.md)) |
 | Sending limits | An Azure-managed domain allows 5 e-mails per minute and 10 per hour. It waits 13 seconds between e-mails and keeps sending for at most 3 hours per run ([src/alzportal/mail.py](../../src/alzportal/mail.py)) |
-| Records | Each run records its result and the recipients it could not reach. A run still unfinished after 4 hours is shown as "stopped partway" |
+| Records | Each run records its result and the recipients it could not reach. A run still unfinished after 4 hours is shown as "Stopped partway" |
 
 Platform administrators check the settings and the run records in the portal's "Administration" → "Scheduled notifications", and can use
-"Run now" and "Test e-mail". The settings are changed with a "Platform settings" request.
+"Run now" and "Test email". The settings are changed with a "Platform settings" request.
 
 ![Notices, and the settings and records of scheduled notifications](../../portal/public/media/notices.en.gif)
 
@@ -285,7 +289,7 @@ a part lets go (`uv run alzkit detach <side>`, [src/alzkit/detach.py](../../src/
 | `connectivity` | connectivity | When a gateway is removed, applies the setting that stops spokes from using the hub's gateway. Removes hub VNets from the plan |
 
 - What to let go of is decided from the toggles and the actual state of Azure. When no part is being removed (normally), it does nothing.
-- The plan job (with the read-only identity) shows what will be let go (`--dry-run`). In the job summary, "What the policies detach" and
+- The plan job (with the read-only identity) shows what will be let go (`--dry-run`). In the job log, the steps "What the policies detach" and
   "What the landing zones detach" show at PR time what will be let go. If there is nothing, the detach jobs do not run.
 - Until a policy change has spread through Azure, a VNet that is removed is associated again. It retries every minute, for up to 30 minutes, until it stays removed.
 - In a change that removes parts, the landing zones' internet egress and name resolution stop until the vending stack has finished (chapter 2 of OPS-003).
@@ -305,8 +309,8 @@ When you fix a Japanese document, fix the English version as well, in the same P
 The hash is never written by hand. The documents at the repository root (README, CONTRIBUTING, SECURITY, MAINTAINING) have English as `<name>.md` and
 Japanese as `<name>.ja.md`; they are not tracked by hash, and both are fixed in the same PR.
 
-Switching the language of the portal's screens was also decided in ADR-0048, but as of 2026-12-20 this repository's code has no screen dictionaries yet,
-and the screens are Japanese only. This is covered in LRN-009 (portal operations).
+The portal's screens can also be switched between Japanese and English (ADR-0048). The text of a screen is written in the file that uses it, Japanese and English side by side.
+How to use it is covered in LRN-009 (portal operations).
 
 ## 8. Keeping versions current
 
@@ -385,7 +389,7 @@ If the App is deleted in GitHub, "Administration" guides you to create it again.
 Run seeding again in these cases:
 
 - When `config/platform.yaml` changed (subscriptions, repository and so on). It is not needed for changes to `config/settings.yaml`
-- When what seeding creates (`src/alzkit/seed.py`) changed. Run it before merging into `main` (the pipelines after the merge assume the new permissions)
+- When what seeding creates (`src/alzkit/seed.py` and `src/alzkit/seed_resources.py`) changed. Run it before merging into `main` (the pipelines after the merge assume the new permissions)
 
 The primary region and its short name cannot be changed after seeding. They are part of the location and names of the always-on part, and the
 validation does not accept settings that differ from the record in `config/seed.yaml`.
@@ -397,7 +401,7 @@ The amounts are the December 2026 list-price estimates written in the documents.
 | What | Estimate | Source |
 |:--|:--|:--|
 | The `free` platform | About 65–75 dollars a month, plus about 5 dollars per landing zone (about 20 dollars with a VNet) | [README.md](../../README.md) |
-| The `production` platform | About 7,800 dollars a month, plus log usage | The same |
+| The `production` platform (two regions) | About 8,200 dollars a month, plus log usage | The same |
 | AVNM | About 15 dollars a month per VNet with the configuration applied | Chapter 11 of [DES-005](../design/DES-005-network.en.md) |
 | Azure Firewall (Standard, two regions) | About 1,830 dollars a month, plus the data processed | The same |
 | DDoS network protection | About 2,940 dollars a month per plan | The same |
@@ -440,7 +444,7 @@ What actually happened, and how it was handled, as written in OPS-001, OPS-002 a
 | "Administration" shows "The state of the initial setup cannot be checked right now" | The portal cannot reach the key vault or GitHub. Right after a deployment, wait a few minutes for the roles to take effect. If it continues, check that `bootstrap` succeeded |
 | A live spec fails with "no setting that sends the activity log" or similar | A setting placed by overwriting was deleted from outside. Open a PR that increases the `placement` number in `modules/subscription-settings/main.tf` by one |
 | A live spec fails with "the period differs from the configuration file" | The retention period of the log export destination differs from `config/logging.yaml`. If you extended it, extend the period of each container. Once locked it cannot be shortened, so if someone changed it, set the configuration to the actual period |
-| A scheduled notification record shows "failed" or "stopped partway" | In the Azure portal, check the run history and logs of the job `caj-<root_id>-notify`. If it was temporary, use "Run now" |
+| A scheduled notification record shows "Failed" or "Stopped partway" | In the Azure portal, check the run history and logs of the job `caj-<root_id>-notify`. If it was temporary, use "Run now" |
 | An evaluation Issue opened, but Azure was busy and the run did not finish | Run "Agents" in Actions by hand |
 | After removing a platform subscription from `config/platform.yaml`, the apply failed | The pipeline's identity cannot delete that subscription's budget. Delete the budget `budget-<root_id>-<name>` by hand and rerun the job |
 | After deploying again, Entra ID logs do not arrive | It takes about 15 minutes until they start arriving. If it continues, check the live specs of `management` in "Landing zone" ([OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md)) |
@@ -466,7 +470,7 @@ What actually happened, and how it was handled, as written in OPS-001, OPS-002 a
 ```
 
 ```quiz
-? You opened a PR that goes back from production to free. What does "What the landing zones detach" in the plan job's summary show?
+? You opened a PR that goes back from production to free. What does the step "What the landing zones detach" of the plan job show?
 - The list of all landing zones that will be cancelled
 - The list of landing zone parts that remain even in free
 + What the landing zone side removes before the connectivity stack deletes parts (detaching VNets from the DDoS plan, rule collection groups and so on)
@@ -486,7 +490,7 @@ What actually happened, and how it was handled, as written in OPS-001, OPS-002 a
 + No. Changes to config/settings.yaml are applied by the pipeline
 - Yes. Whenever a platform-wide input changes, seeding is run again
 - Yes, but only after destroying the platform
-> Seeding needs to be run again when config/platform.yaml changed, when seed.py changed, after the first deployment, after changing sentinel, and so on (OPS-001). Settings changed in operations are changed with a request or a PR and applied by the platform pipeline.
+> Seeding needs to be run again only when config/platform.yaml changed and when what seeding creates (seed.py or seed_resources.py) changed (OPS-001). Settings changed in operations are changed with a request or a PR and applied by the platform pipeline.
 ```
 
 ## Summary

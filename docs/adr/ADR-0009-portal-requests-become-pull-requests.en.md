@@ -2,8 +2,8 @@
 id: ADR-0009
 title: The portal turns requests into PRs and does not change Azure directly
 status: approved
-updated: 2026-12-18
-source_hash: "068b00d09c41"
+updated: 2026-12-29
+source_hash: "bd55e08dde66"
 ---
 
 # ADR-0009: The portal turns requests into PRs and does not change Azure directly
@@ -16,7 +16,9 @@ There would also be two paths for changes, through the portal and through the re
 
 ## Decision
 
-- The portal has no permissions to change Azure. It has only permission to store requests, and read access.
+- The portal has no permissions to change the Azure resources of the platform and the vendings. In Azure, it has only read access and the permissions
+  it needs to work (storing records, signing, starting the scheduled notifications, sending email, using the agents). In Entra ID, it directly does only two things:
+  adding and removing team members, and creating approved accounts ([ADR-0038](ADR-0038-teams-in-entra.en.md)).
 - A request becomes a PR as a change to configuration files. Checks, approval by a platform administrator, and apply go through the same path as a PR made by hand.
 - The portal creates the PR. As a GitHub App, it creates branches, commits, and PRs.
 - A platform administrator approves in the portal. On approval, the portal merges the PR. On rejection, it closes the PR.
@@ -45,10 +47,12 @@ At first, the portal was going to send only a signal to GitHub, and GitHub Actio
 - If the portal is taken over, changes to the landing zone definitions (`config/landing-zones/`), the team definitions (`config/teams/`), and
   the settings changed in operation (`config/settings.yaml`) can be made into PRs and merged. The pipeline applies them.
   What can be done is limited to what these three can express (adding and changing vending, adding and changing teams and app registrations, notification recipients, budgets,
-  the secondary region, address reservations, common tags). App registrations cannot have secrets and are not given API permissions
+  the secondary region, address reservations, common tags, the profile and the toggles of parts, the common firewall rules,
+  platform-wide exemptions, the settings of the agents and the AI models, and so on). App registrations cannot have secrets and are not given API permissions
   (consent is given by a platform administrator in the Microsoft Entra admin center).
-  Code, workflows, and the other files under `config/` (including the tenant, subscriptions, trusted repositories, profiles,
-  and the definitions of CI identities and roles) cannot be changed (NFR-SEC-05). Deletion of protected resources is stopped by the plan checks (NFR-OPS-03).
+  Code, workflows, and the other files under `config/` (including the tenant, subscriptions, trusted repositories, the contents of the profiles,
+  and the definitions of CI identities and roles) cannot be changed (NFR-SEC-05). Which profile is used and the toggles of parts were moved to
+  `config/settings.yaml` in [ADR-0035](ADR-0035-toggles-can-be-changed-one-by-one.en.md). Deletion of protected resources is stopped by the plan checks (NFR-OPS-03).
 - At first, the whole of `config/` could be changed. `config/` also holds the definitions of CI identities and roles, so
   we narrowed it to the landing zone definitions only. When we built the feature that changes the platform configuration from the portal (FR-PRT-27), we split the input for the whole platform
   into two files and added only the one changed in operation (`config/settings.yaml`). We do not decide this per item

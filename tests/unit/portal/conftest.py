@@ -15,7 +15,7 @@ from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths
-from alzportal import demo
+from alzportal import demo, demo_config, demo_personas
 from alzportal.access import Access, Principals
 from alzportal.accounts import Accounts
 from alzportal.addresses import Addresses
@@ -23,8 +23,15 @@ from alzportal.agents.conversations import Agents
 from alzportal.agents.evaluation import LastEvaluation
 from alzportal.agents.foundry import Foundry
 from alzportal.agents.tools import Tools
-from alzportal.app import REQUEST_MARK, Services, create_app
+from alzportal.api.common import Services
+from alzportal.app import REQUEST_MARK, create_app
 from alzportal.costs import Costs
+from alzportal.demo_agents import DemoFoundry
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_config import MAIL_ENDPOINT, MAIL_SENDER, PROFILE
+from alzportal.demo_github import GITHUB_WEB, PACE, DemoGitHub, DemoVault
+from alzportal.demo_personas import PERSONA_COOKIE
+from alzportal.demo_teams import DemoGraph
 from alzportal.diagram import Diagram
 from alzportal.directory import Directory
 from alzportal.documents import Library
@@ -53,12 +60,12 @@ TODAY = date(2026, 12, 18)
 @pytest.fixture
 def platform(repo: RepoPaths) -> Platform:
     """見本と同じプロファイル。基盤の設定で選んだプロファイルによらない。"""
-    return config.load(repo.config, profile=demo.PROFILE)
+    return config.load(repo.config, profile=PROFILE)
 
 
 @pytest.fixture
-def azure(platform: Platform, repo: RepoPaths) -> demo.DemoAzure:
-    return demo.DemoAzure(
+def azure(platform: Platform, repo: RepoPaths) -> DemoAzure:
+    return DemoAzure(
         platform,
         config.load_hierarchy(repo.config),
         dns.shared_zone_names(repo.config, platform.primary_region.name),
@@ -66,55 +73,55 @@ def azure(platform: Platform, repo: RepoPaths) -> demo.DemoAzure:
 
 
 @pytest.fixture
-def hub(platform: Platform, repo: RepoPaths) -> demo.DemoGitHub:
+def hub(platform: Platform, repo: RepoPaths) -> DemoGitHub:
     """GitHub の代わり。"""
     settings = config.read_yaml(repo.config / config.SETTINGS_FILE)
-    return demo.DemoGitHub(platform, config.load_stacks(repo.config), settings)
+    return DemoGitHub(platform, config.load_stacks(repo.config), settings)
 
 
 @pytest.fixture
-def arm(azure: demo.DemoAzure) -> ArmClient:
-    return ArmClient(demo.DemoCredential(), transport=azure.transport())
+def arm(azure: DemoAzure) -> ArmClient:
+    return ArmClient(DemoCredential(), transport=azure.transport())
 
 
 @pytest.fixture
-def directory(platform: Platform, arm: ArmClient, hub: demo.DemoGitHub) -> Directory:
+def directory(platform: Platform, arm: ArmClient, hub: DemoGitHub) -> Directory:
     # 覚えておく時間を 0 にする。テストが時間を進めたら、すぐに Azure（の代わり）に聞き直す。
     return Directory(platform, arm, hub.definitions, remember=0)
 
 
 @pytest.fixture
-def later(hub: demo.DemoGitHub) -> Callable[[float], None]:
+def later(hub: DemoGitHub) -> Callable[[float], None]:
     """見本のパイプラインの時計を、ジョブ何個分か進める。"""
     now = [time.time()]
     hub.clock = lambda: now[0]
 
     def advance(jobs: float) -> None:
-        now[0] += jobs * demo.PACE
+        now[0] += jobs * PACE
 
     return advance
 
 
 @pytest.fixture
-def vault() -> demo.DemoVault:
+def vault() -> DemoVault:
     """キーコンテナーの代わり。"""
-    return demo.DemoVault()
+    return DemoVault()
 
 
 @pytest.fixture
-def signing_key(platform: Platform, vault: demo.DemoVault) -> SigningKey:
+def signing_key(platform: Platform, vault: DemoVault) -> SigningKey:
     uri = naming.portal(platform).vault_uri
-    return SigningKey(uri, demo.DemoCredential(), transport=vault.transport())
+    return SigningKey(uri, DemoCredential(), transport=vault.transport())
 
 
 @pytest.fixture
-def github(platform: Platform, hub: demo.DemoGitHub, signing_key: SigningKey) -> GitHubApp:
+def github(platform: Platform, hub: DemoGitHub, signing_key: SigningKey) -> GitHubApp:
     return GitHubApp(
         platform.github,
         signing_key,
         root_id=platform.root_id,
         portal_url=PORTAL_URL,
-        web_url=demo.GITHUB_WEB,
+        web_url=GITHUB_WEB,
         transport=hub.transport(),
     )
 
@@ -127,7 +134,7 @@ def table() -> demo.DemoTable:
 
 @pytest.fixture
 def records(table: demo.DemoTable) -> Records:
-    return Records(table.URL, "records", demo.DemoCredential(), transport=table.transport())
+    return Records(table.URL, "records", DemoCredential(), transport=table.transport())
 
 
 @pytest.fixture
@@ -146,7 +153,7 @@ def diagram(
     repo: RepoPaths,
     platform: Platform,
     arm: ArmClient,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     directory: Directory,
     pipeline: Pipeline,
     github: GitHubApp,
@@ -171,7 +178,7 @@ def costs(
     arm: ArmClient,
     records: Records,
     directory: Directory,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> Costs:
     # 読み直しは、裏に回さず、その場で行う。
     return Costs(
@@ -186,7 +193,7 @@ def costs(
 
 
 @pytest.fixture
-def posture(platform: Platform, arm: ArmClient, hub: demo.DemoGitHub) -> Posture:
+def posture(platform: Platform, arm: ArmClient, hub: DemoGitHub) -> Posture:
     # 基盤の設計で決めた、基盤全体の適用除外。見本の Azure にあるのは、このうちの custom-roles。
     return Posture(platform, arm, hub.definitions, designed=["custom-roles"], remember=0)
 
@@ -201,21 +208,21 @@ def notices(
     repo: RepoPaths,
     platform: Platform,
     arm: ArmClient,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     directory: Directory,
     posture: Posture,
     records: Records,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> Notices:
     """定期通知。見本と同じく、メールはオン。送ったメールは `azure.mails` に残る。"""
     mail = Mail(
-        demo.MAIL_ENDPOINT,
-        demo.MAIL_SENDER,
-        demo.DemoCredential(),
+        MAIL_ENDPOINT,
+        MAIL_SENDER,
+        DemoCredential(),
         transport=azure.transport(),
         interval=0,
     )
-    shown = demo.demo_platform(platform)
+    shown = demo_config.demo_platform(platform)
     return Notices(
         shown,
         directory,
@@ -229,32 +236,30 @@ def notices(
 
 
 @pytest.fixture
-def forms(repo: RepoPaths, platform: Platform, hub: demo.DemoGitHub) -> Forms:
+def forms(repo: RepoPaths, platform: Platform, hub: DemoGitHub) -> Forms:
     # 作るアカウントのドメインは、見本の人と同じ（example.com）。
-    return Forms(repo, demo.demo_platform(platform), teams=hub.teams, landing_zones=hub.definitions)
+    return Forms(
+        repo, demo_config.demo_platform(platform), teams=hub.teams, landing_zones=hub.definitions
+    )
 
 
 @pytest.fixture
-def graph(platform: Platform, hub: demo.DemoGitHub) -> demo.DemoGraph:
+def graph(platform: Platform, hub: DemoGitHub) -> DemoGraph:
     """Microsoft Graph の代わり。チームのグループ、人、アプリの登録。"""
-    return demo.DemoGraph(platform, hub.teams)
+    return DemoGraph(platform, hub.teams)
 
 
 @pytest.fixture
-def teams(
-    platform: Platform, graph: demo.DemoGraph, hub: demo.DemoGitHub, records: Records
-) -> Teams:
+def teams(platform: Platform, graph: DemoGraph, hub: DemoGitHub, records: Records) -> Teams:
     # 覚えておく時間を 0 にする。見本の Graph を変えたら、すぐに聞き直す。
-    client = GraphClient(demo.DemoCredential(), transport=graph.transport())
+    client = GraphClient(DemoCredential(), transport=graph.transport())
     return Teams(
         platform, client, hub.teams, hub.definitions, records, remember=0, sleep=lambda _: None
     )
 
 
 @pytest.fixture
-def prices(
-    platform: Platform, arm: ArmClient, directory: Directory, azure: demo.DemoAzure
-) -> Prices:
+def prices(platform: Platform, arm: ArmClient, directory: Directory, azure: DemoAzure) -> Prices:
     return Prices(platform, arm, directory.all, transport=azure.transport())
 
 
@@ -277,14 +282,14 @@ def requests(
     directory: Directory,
     prices: Prices,
     teams: Teams,
-    graph: demo.DemoGraph,
+    graph: DemoGraph,
     platform: Platform,
     arm: ArmClient,
     posture: Posture,
     spokes: Spokes,
 ) -> Requests:
     # 覚えておく時間を 0 にする。テストが時間を進めたら、すぐに GitHub（の代わり）に聞き直す。
-    graph_client = GraphClient(demo.DemoCredential(), transport=graph.transport())
+    graph_client = GraphClient(DemoCredential(), transport=graph.transport())
     return Requests(
         github,
         records,
@@ -318,11 +323,9 @@ def agent_settings(repo: RepoPaths) -> config.Agents:
 
 
 @pytest.fixture
-def foundry(
-    platform: Platform, agent_settings: config.Agents, azure: demo.DemoAzure
-) -> demo.DemoFoundry:
+def foundry(platform: Platform, agent_settings: config.Agents, azure: DemoAzure) -> DemoFoundry:
     """Foundry の代わり。ログの検索と、モデルの一覧にも答える（見本の Azure から呼ぶ）。"""
-    fake = demo.DemoFoundry(platform, agent_settings)
+    fake = DemoFoundry(platform, agent_settings)
     azure.foundry = fake
     return fake
 
@@ -371,9 +374,9 @@ def ledger(
     addresses: Addresses,
     requests: Requests,
     posture: Posture,
-    graph: demo.DemoGraph,
+    graph: DemoGraph,
 ) -> Ledger:
-    people = Principals(GraphClient(demo.DemoCredential(), transport=graph.transport()))
+    people = Principals(GraphClient(DemoCredential(), transport=graph.transport()))
     return Ledger(
         platform,
         directory,
@@ -392,8 +395,8 @@ def agents(
     agent_settings: config.Agents,
     directory: Directory,
     tools: Tools,
-    foundry: demo.DemoFoundry,
-    azure: demo.DemoAzure,
+    foundry: DemoFoundry,
+    azure: DemoAzure,
     records: Records,
     arm: ArmClient,
 ) -> Agents:
@@ -403,11 +406,13 @@ def agents(
         agent_settings,
         directory=directory,
         tools=tools,
-        foundry=Foundry(endpoint, demo.DemoCredential(), transport=foundry.transport()),
+        foundry=Foundry(endpoint, DemoCredential(), transport=foundry.transport()),
         records=records,
         arm=arm,
         evaluation=LastEvaluation(
-            release.evaluation_url(platform), demo.DemoCredential(), transport=azure.transport()
+            release.evaluation_url(platform),
+            DemoCredential(),
+            transport=azure.transport(),
         ).get,
     )
 
@@ -430,7 +435,7 @@ def screens(tmp_path: Path) -> Path:
 @pytest.fixture
 def services(
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     directory: Directory,
     library: Library,
     github: GitHubApp,
@@ -447,9 +452,9 @@ def services(
     teams: Teams,
     ledger: Ledger,
     spokes: Spokes,
-    graph: demo.DemoGraph,
-    hub: demo.DemoGitHub,
-    vault: demo.DemoVault,
+    graph: DemoGraph,
+    hub: DemoGitHub,
+    vault: DemoVault,
     table: demo.DemoTable,
     screens: Path,
 ) -> Services:
@@ -482,7 +487,7 @@ def services(
         ledger=ledger,
         spokes=spokes,
         static_dir=screens,
-        principal_header=demo.principal_header,
+        principal_header=demo_personas.principal_header,
         demo=demo.Demo(azure, hub, vault, table, forget, notices, graph=graph),
     )
 
@@ -494,5 +499,5 @@ def client(services: Services) -> TestClient:
 
 def sign_in(client: TestClient, persona: str) -> TestClient:
     """見本の人に切り替える。"""
-    client.cookies.set(demo.PERSONA_COOKIE, persona)
+    client.cookies.set(PERSONA_COOKIE, persona)
     return client

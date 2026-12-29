@@ -2,8 +2,8 @@
 id: ADR-0004
 title: Input is written in YAML, and costly parts are switched with profiles
 status: approved
-updated: 2026-12-19
-source_hash: "d455deb8c399"
+updated: 2026-12-29
+source_hash: "d9e3f503449b"
 ---
 
 # ADR-0004: Input is written in YAML, and costly parts are switched with profiles
@@ -31,7 +31,6 @@ source_hash: "d455deb8c399"
 ## Consequences
 
 - The code that reads the settings and the naming rules exist in both Terraform and Python. Tests confirm that they give the same results (NFR-TST-04).
-- Parts cannot be varied per region. To use `production` while a firewall cannot be created in Japan East,
-  a per-region setting would need to be added (`free` is not affected).
+- Parts cannot be varied per region.
 - In a configuration without a part, some things cannot be verified. For example, on `free`, traffic through the firewall cannot be verified.
 - Type checking of Terraform variables does not apply. Mistakes in the input are found by the schema and `alzkit validate`.

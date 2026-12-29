@@ -63,7 +63,7 @@ type Target = { to: string } | { href: string; external: boolean };
  * 文書の中のリンクの行き先を決める。
  * ほかの文書へのリンクは、ポータルの中の文書の画面へ。文書でないファイルへのリンクは、GitHub へ。
  */
-export function resolveLink(
+function resolveLink(
   href: string,
   current: DocumentSummary,
   index: DocumentSummary[],
@@ -92,7 +92,7 @@ const PUBLIC = "portal/public/";
  * （`../../portal/public/media/x.gif` は `/media/x.gif`）。
  * ほかのファイルと外の画像は、画面には出さず（CSP が、外の画像を読ませない）、リンクにする。
  */
-export function resolveImage(
+function resolveImage(
   src: string,
   current: DocumentSummary,
   repository: string,
@@ -105,7 +105,7 @@ export function resolveImage(
 }
 
 /** 確かめの問題の答え。学習の画面が、正解した問題を覚えておくのに使う。問題は、文書の中の順の番号。 */
-export type QuizMemory = { solved: number[]; onSolved: (quiz: number) => void };
+type QuizMemory = { solved: number[]; onSolved: (quiz: number) => void };
 
 const QuizMemoryContext = createContext<QuizMemory | undefined>(undefined);
 
@@ -444,7 +444,7 @@ function quizStarts(markdown: string): number[] {
  * 確かめの問題（```quiz）を読む。`? 問い` の 1 行、`- 選択肢` と `+ 正しい選択肢`（正しいものは 1 つ、
  * 全部で 2〜5 個）、`> 説明` の行（alzkit docs が同じ形を検査する）。形が違えば null（ただのコードとして出す）。
  */
-export function parseQuiz(source: string): Question | null {
+function parseQuiz(source: string): Question | null {
   const [first, ...rest] = source.split("\n").filter((line) => line.trim());
   if (!first?.startsWith("? ")) return null;
   const choices: Question["choices"] = [];

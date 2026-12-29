@@ -24,7 +24,7 @@ import defender_checks
 import pytest
 from failure_notes import pytest_runtest_makereport, pytest_terminal_summary
 
-from alzkit import config, naming, seed
+from alzkit import config, naming, seed_resources
 from alzkit.api_versions import ROLE_ASSIGNMENT_API
 from alzkit.arm import ArmClient
 from alzkit.credential import default_credential
@@ -287,7 +287,7 @@ def landing_zone_leftovers(
             ),
             (
                 f"{naming.portal(platform).foundry_id}/projects/{project}",
-                seed.COGNITIVE_SERVICES_API,
+                seed_resources.COGNITIVE_SERVICES_API,
             ),
             *(
                 (
@@ -363,7 +363,7 @@ def granted(arm: ArmClient, platform: config.Platform) -> Callable[[str], list[G
             for row in rows
         ]
         # Entra ID の診断設定の範囲。管理グループの外にあるので、直接読む。
-        scope = seed.ENTRA_DIAGNOSTICS_SCOPE
+        scope = seed_resources.ENTRA_DIAGNOSTICS_SCOPE
         entra = [
             Granted(scope, item["properties"]["roleDefinitionId"].rsplit("/", 1)[-1].lower(), None)
             for item in arm.list(

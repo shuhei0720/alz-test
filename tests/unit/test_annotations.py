@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from alzkit import annotations
-from alzkit.__main__ import _report, main
+from alzkit.__main__ import main
+from alzkit.cli.checks import report
 from alzkit.problems import Problem
 
 # terraform plan の標準エラー（色付き）。前提の確かめ（precondition）で落ちたもの。
@@ -110,10 +111,10 @@ def test_validation_problems_are_annotations_only_in_github_actions(
         Problem("config/settings.yaml", "/tags", "仮の値が残っている", level="warning"),
     ]
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    assert _report(problems, "") == 1
+    assert report(problems, "") == 1
     assert capsys.readouterr().out == ""
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    assert _report(problems, "") == 1
+    assert report(problems, "") == 1
     assert capsys.readouterr().out.splitlines() == [
         "::error file=config/landing-zones/x.yaml,title=/budget::予算は 1 以上にする",
         "::warning file=config/settings.yaml,title=/tags::仮の値が残っている",

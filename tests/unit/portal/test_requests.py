@@ -19,11 +19,16 @@ from alzkit.databricks import SETUP_PENDING, SETUP_STEP
 from alzportal import demo, i18n
 from alzportal.addresses import Addresses
 from alzportal.auth import OBJECT_ID
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import PACE, DemoGitHub, DemoVault
 from alzportal.demo_insights import CUSTOM_RBAC, SHARED_KEY
+from alzportal.demo_personas import BY_KEY
 from alzportal.forms import Forms, Invalid
 from alzportal.github import GitHubApp, GitHubError, Reason
 from alzportal.records import REQUEST, Records
-from alzportal.requests import (
+from alzportal.request_checks import fixed_networks, fixed_services
+from alzportal.request_states import (
     ANSWERED,
     APPLY_FAILED,
     APPLYING,
@@ -41,17 +46,16 @@ from alzportal.requests import (
     WITHDRAWN,
     Check,
     Refused,
-    Requests,
-    _fixed_networks,
-    _fixed_services,
 )
+from alzportal.requests import Requests
+from alzportal.vault import jwk
 
 from .conftest import PORTAL_URL
 
-SATO = demo.BY_KEY["sato"].principal
-SUZUKI = demo.BY_KEY["suzuki"].principal
-TANAKA = demo.BY_KEY["tanaka"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
+SATO = BY_KEY["sato"].principal
+SUZUKI = BY_KEY["suzuki"].principal
+TANAKA = BY_KEY["tanaka"].principal
+YAMADA = BY_KEY["yamada"].principal
 
 REASON = "月末のバッチ処理のために、サブネットを 1 つ足したい。"
 SALES_FILE = "config/landing-zones/sales-portal.yaml"
@@ -79,21 +83,21 @@ NEW = {
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 @pytest.fixture
-def later(hub: demo.DemoGitHub) -> Any:
+def later(hub: DemoGitHub) -> Any:
     """見本の GitHub の時計を、検査 1 つ分ずつ進める。"""
     now = [time.time()]
     hub.clock = lambda: now[0]
 
     def advance(steps: float) -> None:
-        now[0] += steps * demo.PACE
+        now[0] += steps * PACE
 
     return advance
 
@@ -109,10 +113,10 @@ def _row(table: demo.DemoTable, number: str) -> dict[str, Any]:
 
 
 @pytest.mark.req("FR-PRT-03")
-def test_form_starts_from_the_definition_on_main(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_form_starts_from_the_definition_on_main(requests: Requests, hub: DemoGitHub) -> None:
     form = requests.form("network", "sales-portal")
 
-    assert form["value"] == {"networks": demo.LANDING_ZONES["sales-portal"]["networks"]}
+    assert form["value"] == {"networks": LANDING_ZONES["sales-portal"]["networks"]}
     assert list(form["schema"]["properties"]) == ["networks"]
     # 新しい払い出しは、空から始める。
     assert requests.form("subscription")["value"] == {}
@@ -124,7 +128,7 @@ def test_form_starts_from_the_definition_on_main(requests: Requests, hub: demo.D
 
 @pytest.mark.req("FR-PRT-04", "FR-PRT-08", "FR-PRT-09")
 def test_request_becomes_a_pull_request_that_names_nobody(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     table.rows.clear()
 
@@ -134,12 +138,12 @@ def test_request_becomes_a_pull_request_that_names_nobody(
     (pull,) = hub.pulls.values()
     assert list(pull["changed"]) == [SALES_FILE]
     assert config.parse_yaml(pull["changed"][SALES_FILE]) == {
-        **demo.LANDING_ZONES["sales-portal"],
+        **LANDING_ZONES["sales-portal"],
         **GROWN,
     }
     assert pull["title"] == f"申請 {found.id}: VNet の払い出しと拡張（sales-portal）"
     # main は、承認まで変わらない。
-    assert hub.definitions()["sales-portal"] == demo.LANDING_ZONES["sales-portal"]
+    assert hub.definitions()["sales-portal"] == LANDING_ZONES["sales-portal"]
     # だれが、なぜ、は、ポータルの記録にだけある。
     (row,) = table.rows
     assert (row["PartitionKey"], row["RowKey"]) == (REQUEST, found.id)
@@ -154,7 +158,7 @@ def test_request_becomes_a_pull_request_that_names_nobody(
 
 @pytest.mark.req("FR-PRT-08")
 def test_github_is_told_only_the_number_and_the_change(
-    requests: Requests, github: GitHubApp, hub: demo.DemoGitHub
+    requests: Requests, github: GitHubApp, hub: DemoGitHub
 ) -> None:
     sent: list[httpx.Request] = []
     inner = hub.transport()
@@ -183,7 +187,7 @@ def test_github_is_told_only_the_number_and_the_change(
 
 @pytest.mark.req("FR-PRT-05", "FR-PRT-06")
 def test_progress_follows_the_checks_the_approval_and_the_apply(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable, later: Any
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable, later: Any
 ) -> None:
     applied: list[str] = []
     hub.on_applied = lambda path, definition: applied.append(path)
@@ -228,9 +232,7 @@ def test_progress_follows_the_checks_the_approval_and_the_apply(
 
 
 @pytest.mark.req("FR-PRT-05")
-def test_failed_checks_cannot_be_approved(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
-) -> None:
+def test_failed_checks_cannot_be_approved(requests: Requests, hub: DemoGitHub, later: Any) -> None:
     hub.checks_fail = True
     number = _grow(requests)
     later(5)
@@ -242,14 +244,14 @@ def test_failed_checks_cannot_be_approved(
     assert {check.state for check in found.checks} == {"failed"}
     with pytest.raises(Refused, match="検査に通った"):
         requests.approve(TANAKA, number)
-    assert hub.definitions()["sales-portal"] == demo.LANDING_ZONES["sales-portal"]
+    assert hub.definitions()["sales-portal"] == LANDING_ZONES["sales-portal"]
     # 差し戻しは、できる。
     assert requests.reject(TANAKA, number, "検査に通っていません。").state == REJECTED
 
 
 @pytest.mark.req("FR-PRT-06")
 def test_failed_checks_tell_why_they_failed(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """落ちた検査には、パイプラインが書いた理由を添える。
 
@@ -272,7 +274,7 @@ def test_failed_checks_tell_why_they_failed(
 
 @pytest.mark.req("FR-PRT-06")
 def test_failed_apply_is_shown_with_the_run(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     hub.apply_fails = True
     number = _grow(requests)
@@ -301,7 +303,7 @@ def test_failed_apply_is_shown_with_the_run(
 
 @pytest.mark.req("FR-PRT-06")
 def test_failed_apply_can_be_retried_from_the_portal(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     number = _grow(requests)
     later(5)
@@ -333,7 +335,7 @@ def test_failed_apply_can_be_retried_from_the_portal(
 
 
 def test_failed_apply_is_done_once_the_platform_pipeline_applies_main(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """基盤のパイプライン（毎日の実行など）は、払い出しも、`main` の内容でまとめて適用する。"""
     hub.apply_fails = True
@@ -367,7 +369,7 @@ def test_failed_apply_is_done_once_the_platform_pipeline_applies_main(
 
 
 def test_retry_is_refused_when_github_does_not_accept_it(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     hub.apply_fails = True
     number = _grow(requests)
@@ -393,7 +395,7 @@ def test_retry_is_refused_when_github_does_not_accept_it(
 
 
 def test_failed_platform_change_is_not_retried_from_the_request(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """基盤の設定は、基盤のパイプラインが、起動したコミットで適用する。古い実行をやり直すと、
     あとの変更を巻き戻しうるので、「管理」の画面から、デプロイし直す。"""
@@ -429,7 +431,7 @@ def _shown(requests: Requests, number: str) -> Any:
 
 @pytest.mark.req("FR-PRT-03")
 def test_apply_held_for_approval_at_github_says_so(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """環境に承認者を設定してあると、適用の前で止まる。待っても進まないので、どこで承認するかを知らせる。"""
     number = _approved(requests, later)
@@ -454,7 +456,11 @@ def test_apply_held_for_approval_at_github_says_so(
 
 @pytest.mark.req("FR-VND-16", "FR-PRT-03")
 def test_the_first_databricks_setup_is_shown_while_the_apply_waits_for_it(
-    requests: Requests, hub: demo.DemoGitHub, azure: demo.DemoAzure, platform: Any, later: Any
+    requests: Requests,
+    hub: DemoGitHub,
+    azure: DemoAzure,
+    platform: Any,
+    later: Any,
 ) -> None:
     """会社で初めての Databricks は、途中で 1 回だけ、人の設定が要る。待っているあいだと、
     待ちきれずに止まった後に、要る値を入れて、基盤管理者にだけ出すこと。"""
@@ -469,7 +475,7 @@ def test_the_first_databricks_setup_is_shown_while_the_apply_waits_for_it(
 
     inner = hub._actions
     now = datetime(2026, 12, 27, 9, 0, tzinfo=UTC)
-    requests._clock = now.timestamp
+    requests._tracker._clock = now.timestamp
     step = {"name": SETUP_STEP, "status": "in_progress", "started_at": "2026-12-27T08:58:00Z"}
     run = {"status": "in_progress", "conclusion": None}
 
@@ -502,20 +508,20 @@ def test_the_first_databricks_setup_is_shown_while_the_apply_waits_for_it(
 
     # 待ちきれずに止まった。理由の注釈で見分ける。
     run.update(status="completed", conclusion="failure")
-    requests._failed_jobs = lambda _: [  # type: ignore[method-assign, assignment]
+    requests._tracker._failed_jobs = lambda _: [  # type: ignore[method-assign, assignment]
         Check("sales-portal / Apply", "failed", "job/1", [Reason("Databricks", SETUP_PENDING)])
     ]
     found = _shown(requests, number)
     assert (found.state, found.stuck) == (APPLY_FAILED, DATABRICKS)
     assert found.databricks is not None
     # ほかの理由で止まったときは、出さない。
-    requests._failed_jobs = lambda _: []  # type: ignore[method-assign, assignment]
+    requests._tracker._failed_jobs = lambda _: []  # type: ignore[method-assign, assignment]
     assert _shown(requests, number).stuck == ""
 
 
 @pytest.mark.req("FR-PRT-03")
 def test_apply_that_never_starts_is_told_and_finishes_with_the_next_platform_run(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """GitHub が、適用の実行を作らないことがある。待ち続けさせない。基盤のパイプラインの、
     あとの実行が、main の内容をまとめて適用すれば、完了になる。"""
@@ -532,7 +538,7 @@ def test_apply_that_never_starts_is_told_and_finishes_with_the_next_platform_run
 
     hub._actions = missing  # type: ignore[method-assign]
     now = time.time()
-    requests._clock = lambda: now
+    requests._tracker._clock = lambda: now
 
     # マージの直後は、まだ始まっていないだけ。
     found = _shown(requests, number)
@@ -553,7 +559,7 @@ def test_apply_that_never_starts_is_told_and_finishes_with_the_next_platform_run
 
 @pytest.mark.req("FR-PRT-06")
 def test_jobs_that_do_not_run_on_a_pull_request_are_not_shown_as_checks(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """PR では動かないジョブ（適用など）を、GitHub は、飛ばされた検査として返す。「合格」と
     出すと、承認の前に、適用が済んだように見える。"""
@@ -581,7 +587,7 @@ def test_jobs_that_do_not_run_on_a_pull_request_are_not_shown_as_checks(
 
 
 def test_jobs_with_the_same_name_and_result_are_shown_once(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """別々のワークフローに、同じ名前のジョブがある（Settings）。同じ行を、2 つ並べない。
     失敗したものは、落ちた理由がそれぞれ違うので、どちらも出す。"""
@@ -609,7 +615,7 @@ def test_jobs_with_the_same_name_and_result_are_shown_once(
 
 
 def test_request_does_not_wait_for_approval_while_only_skipped_jobs_exist(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """飛ばされるジョブは、動くジョブより先に、結果が付く。それだけを見て、検査に通ったとしない。"""
     number = _grow(requests)
@@ -633,9 +639,7 @@ def test_request_does_not_wait_for_approval_while_only_skipped_jobs_exist(
 
 
 @pytest.mark.req("FR-PRT-03")
-def test_checks_that_never_start_are_told(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
-) -> None:
+def test_checks_that_never_start_are_told(requests: Requests, hub: DemoGitHub, later: Any) -> None:
     """Actions が止まっていると、検査は始まらない。検査中のまま、待ち続けさせない。"""
     number = requests.submit(SATO, "network", "sales-portal", GROWN, REASON).id
     inner = hub._repo
@@ -647,7 +651,7 @@ def test_checks_that_never_start_are_told(
 
     hub._repo = unchecked  # type: ignore[method-assign]
     now = time.time()
-    requests._clock = lambda: now
+    requests._tracker._clock = lambda: now
 
     found = _shown(requests, number)
     assert (found.state, found.stuck) == (CHECKING, "")
@@ -661,7 +665,7 @@ def test_checks_that_never_start_are_told(
 
 
 def test_platform_change_overtaken_by_a_later_merge_is_not_shown_as_failed(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """続けてマージすると、待っていた前の実行は、取り消される。あとの実行が、まとめて適用する。"""
     form = requests.form("settings")["value"]
@@ -709,7 +713,7 @@ def test_platform_change_overtaken_by_a_later_merge_is_not_shown_as_failed(
 
 @pytest.mark.req("FR-PRT-05", "FR-PRT-06")
 def test_rejection_keeps_the_reason_and_closes_the_pull_request(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     number = _grow(requests)
     later(5)
@@ -724,7 +728,7 @@ def test_rejection_keeps_the_reason_and_closes_the_pull_request(
     assert hub.pulls[101]["state"] == "closed"
     assert hub.pulls[101]["merged"] is False
     assert hub.branches == {}
-    assert hub.definitions()["sales-portal"] == demo.LANDING_ZONES["sales-portal"]
+    assert hub.definitions()["sales-portal"] == LANDING_ZONES["sales-portal"]
     # 決まった申請は、もう動かせない。
     for decide in (
         lambda: requests.approve(TANAKA, number),
@@ -735,7 +739,7 @@ def test_rejection_keeps_the_reason_and_closes_the_pull_request(
             decide()
 
 
-def test_only_the_requester_withdraws(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_only_the_requester_withdraws(requests: Requests, hub: DemoGitHub) -> None:
     number = _grow(requests)
 
     with pytest.raises(Refused, match="申請した人だけ"):
@@ -795,9 +799,7 @@ def test_requests_are_listed_newest_first(
 
 
 @pytest.mark.req("FR-VND-01")
-def test_new_subscription_is_a_new_file(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
-) -> None:
+def test_new_subscription_is_a_new_file(requests: Requests, hub: DemoGitHub, later: Any) -> None:
     found = requests.submit(YAMADA, "subscription", "", NEW, REASON)
 
     assert (found.landing_zone, found.display_name) == ("press-site", "広報サイト")
@@ -818,7 +820,7 @@ def test_new_subscription_is_a_new_file(
 
 @pytest.mark.req("FR-VND-01")
 def test_request_without_a_subscription_creates_one(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     created = {key: value for key, value in NEW.items() if key != "subscription_id"}
 
@@ -841,11 +843,11 @@ def test_only_a_new_subscription_takes_long(requests: Requests) -> None:
 
 
 def test_request_must_change_something_and_pass_the_checks(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     table.rows.clear()
-    same = {"networks": demo.LANDING_ZONES["sales-portal"]["networks"]}
-    sales = demo.LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
+    same = {"networks": LANDING_ZONES["sales-portal"]["networks"]}
+    sales = LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
     too_small = {
         "networks": {
             "japaneast": {**sales, "subnets": [*sales["subnets"], {"name": "snet-big", "size": 24}]}
@@ -872,10 +874,10 @@ def test_request_must_change_something_and_pass_the_checks(
 
 @pytest.mark.req("FR-VND-04", "FR-VND-06")
 def test_networks_given_out_can_grow_but_not_shrink_or_change_kind(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """払い出した VNet は、広げられるが、狭められない。AI ワークロード用かは、変えられない。"""
-    sales = demo.LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
+    sales = LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
     for change, location, message in (
         ({"size": 25}, "/networks/japaneast/size", "払い出した VNet は、狭められません"),
         ({"size": 23, "ai": True}, "/networks/japaneast/ai", "AI ワークロード用"),
@@ -904,15 +906,15 @@ def test_networks_given_out_can_grow_but_not_shrink_or_change_kind(
 
 @pytest.mark.req("FR-VND-04", "FR-PRT-28")
 def test_growing_a_network_needs_room_for_what_is_added(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     """広げる分は、Azure が同じ場所で広げるか、元の大きさにそろった範囲を足す（実環境で確認）。
 
     空きの合計が、足すアドレスの数より少ないか、元の大きさの空きが 1 つもなければ、PR の前に止める。
     """
-    sales = demo.LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
+    sales = LANDING_ZONES["sales-portal"]["networks"]["japaneast"]
     room = {"japaneast": {"name": "east", "available": 1024, "largest": 25}}
-    requests._room_of = lambda: room
+    requests._prechecks._room_of = lambda: room
     wanted = {"networks": {"japaneast": {**sales, "size": 23}}}
 
     with pytest.raises(Invalid) as caught:
@@ -940,14 +942,14 @@ def test_growing_a_network_needs_room_for_what_is_added(
 
 @pytest.mark.req("FR-PRT-02")
 def test_retirement_is_requested_and_taken_back_with_one_switch(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """廃止は、定義に印を付ける申請。戻すときは、印を外す申請。"""
     found = requests.submit(SATO, "retire", "sales-portal", {"decommissioned": True}, REASON)
 
     (pull,) = hub.pulls.values()
     assert config.parse_yaml(pull["changed"][SALES_FILE]) == {
-        **demo.LANDING_ZONES["sales-portal"],
+        **LANDING_ZONES["sales-portal"],
         "decommissioned": True,
     }
     assert [(change.label, change.after) for change in found.changes] == [("廃止", "する")]
@@ -967,7 +969,7 @@ def test_retirement_is_requested_and_taken_back_with_one_switch(
 
 
 def test_request_that_could_not_be_sent_is_kept_and_does_not_block(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     table.rows.clear()
     inner = hub._repo
@@ -994,7 +996,7 @@ def test_request_that_could_not_be_sent_is_kept_and_does_not_block(
 
 
 def test_nothing_is_kept_when_github_cannot_be_read(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     table.rows.clear()
     hub.installed = False
@@ -1006,7 +1008,7 @@ def test_nothing_is_kept_when_github_cannot_be_read(
 
 
 def test_approval_is_kept_when_only_the_answer_of_the_merge_was_lost(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable, later: Any
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable, later: Any
 ) -> None:
     """GitHub はマージしたのに、応答を受け取れなかった。承認を消すと、申請が宙に浮く。"""
     number = _grow(requests)
@@ -1028,7 +1030,7 @@ def test_approval_is_kept_when_only_the_answer_of_the_merge_was_lost(
 
 
 def test_approval_is_undone_when_github_did_not_merge(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     number = _grow(requests)
     later(5)
@@ -1053,7 +1055,7 @@ def test_approval_is_undone_when_github_did_not_merge(
 
 
 def test_a_pull_request_merged_on_github_counts_as_approved(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable, later: Any
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable, later: Any
 ) -> None:
     """ポータルを通さずにマージされた申請。決定が空のままだと、次の申請を断り続ける。"""
     number = _grow(requests)
@@ -1088,7 +1090,7 @@ def test_a_finished_request_without_a_decision_does_not_block_the_next_one(
 
 
 def test_approval_right_after_another_merge_waits_for_github(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """続けて承認すると、GitHub は、前のマージの直後だけ断る。出し直してもらわずに、待って通す。"""
     number = _grow(requests)
@@ -1112,7 +1114,7 @@ def test_approval_right_after_another_merge_waits_for_github(
 
 @pytest.mark.parametrize("mergeable", [False, None])
 def test_approval_that_cannot_merge_changes_nothing(
-    requests: Requests, hub: demo.DemoGitHub, later: Any, mergeable: bool | None
+    requests: Requests, hub: DemoGitHub, later: Any, mergeable: bool | None
 ) -> None:
     number = _grow(requests)
     later(5)
@@ -1138,13 +1140,13 @@ def test_approval_that_cannot_merge_changes_nothing(
     found = requests.get(TANAKA, number)
     assert found is not None
     assert (found.state, found.decided_by) == (WAITING, "")
-    assert hub.definitions()["sales-portal"] == demo.LANDING_ZONES["sales-portal"]
+    assert hub.definitions()["sales-portal"] == LANDING_ZONES["sales-portal"]
     # 差し戻して、出し直してもらえる。
     assert requests.reject(TANAKA, number, "ほかの変更と重なりました。").state == REJECTED
 
 
 def test_pull_request_closed_on_github_counts_as_rejected(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     number = _grow(requests)
     hub.pulls[101]["state"] = "closed"
@@ -1161,7 +1163,7 @@ def test_pull_request_closed_on_github_counts_as_rejected(
 
 @pytest.mark.req("FR-PRT-02", "FR-PRT-08")
 def test_inquiry_is_kept_in_the_portal_and_answered_by_an_administrator(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     with pytest.raises(Invalid) as raised:
         requests.ask(SATO, "あ", "短い")
@@ -1214,7 +1216,7 @@ def test_changing_the_kind_of_a_given_vnet_tells_what_to_do_instead() -> None:
     plain = {"size": 23}
     ai = {"size": 21, "ai": True}
 
-    (alone,) = _fixed_networks({"networks": {"japaneast": plain}}, {"networks": {"japaneast": ai}})
+    (alone,) = fixed_networks({"networks": {"japaneast": plain}}, {"networks": {"japaneast": ai}})
     assert alone == {
         "location": "/networks/japaneast/ai",
         "message": "japaneast の VNet は、普通の VNet として払い出してあり、"
@@ -1224,10 +1226,10 @@ def test_changing_the_kind_of_a_given_vnet_tells_what_to_do_instead() -> None:
     }
     # ほかのリージョンに AI ワークロード用の VNet があれば、そちらを案内する。
     both = {"networks": {"japaneast": plain, "japanwest": ai}}
-    (other,) = _fixed_networks(both, {"networks": {"japaneast": ai, "japanwest": ai}})
+    (other,) = fixed_networks(both, {"networks": {"japaneast": ai, "japanwest": ai}})
     assert "この払い出しでは、japanwest の VNet が AI ワークロード用です。" in other["message"]
     # AI ワークロード用から戻すときは、チェックを入れたままにしてもらう。
-    (back,) = _fixed_networks(both, {"networks": {"japaneast": plain, "japanwest": {"size": 21}}})
+    (back,) = fixed_networks(both, {"networks": {"japaneast": plain, "japanwest": {"size": 21}}})
     assert back["location"] == "/networks/japanwest/ai"
     assert back["message"].endswith("「AI ワークロード用」のチェックを入れたままにしてください")
 
@@ -1249,14 +1251,14 @@ def test_network_form_tells_how_large_a_network_can_be_given(requests: Requests)
 
 @pytest.mark.req("FR-PRT-28")
 def test_network_larger_than_the_free_room_is_refused_before_the_pull_request(
-    requests: Requests, hub: demo.DemoGitHub, azure: demo.DemoAzure
+    requests: Requests, hub: DemoGitHub, azure: DemoAzure
 ) -> None:
     # japanwest の払い出し用のプールを、小さい空きしか残らないようにする。
     room = {
         "japaneast": {"name": "east", "available": 8192, "largest": 19},
         "japanwest": {"name": "west", "available": 256, "largest": 24},
     }
-    requests._room_of = lambda: room
+    requests._prechecks._room_of = lambda: room
     wanted = {"networks": {**GROWN["networks"], "japanwest": {"size": 22}}}
 
     with pytest.raises(Invalid) as caught:
@@ -1281,7 +1283,7 @@ def test_request_goes_on_when_the_free_room_cannot_be_read(requests: Requests) -
         asked = httpx.Request("POST", "https://management.azure.com/x/getPoolUsage")
         raise ArmError(httpx.Response(403, json={"error": {"code": "Denied"}}, request=asked))
 
-    requests._room_of = broken
+    requests._prechecks._room_of = broken
     wanted = {"networks": {**GROWN["networks"], "japanwest": {"size": 24}}}
 
     form = requests.form("network", "sales-portal")
@@ -1314,8 +1316,8 @@ def _reserve(requests: Requests, *more: dict[str, str]) -> Any:
 @pytest.mark.req("FR-PRT-28")
 def test_reservation_is_a_change_to_the_platform_settings(
     requests: Requests,
-    hub: demo.DemoGitHub,
-    azure: demo.DemoAzure,
+    hub: DemoGitHub,
+    azure: DemoAzure,
     addresses: Addresses,
     later: Any,
 ) -> None:
@@ -1363,9 +1365,7 @@ def test_reservation_is_a_change_to_the_platform_settings(
 
 
 @pytest.mark.req("FR-PRT-28")
-def test_reservation_must_be_free_and_inside_a_pool(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_reservation_must_be_free_and_inside_a_pool(requests: Requests, hub: DemoGitHub) -> None:
     def refused(prefix: str) -> list[dict[str, str]]:
         with pytest.raises(Invalid) as caught:
             _reserve(requests, {**NAGOYA, "prefix": prefix})
@@ -1392,14 +1392,12 @@ def test_reservation_must_be_free_and_inside_a_pool(
         asked = httpx.Request("POST", "https://management.azure.com/x/getPoolUsage")
         raise ArmError(httpx.Response(403, json={"error": {"code": "Denied"}}, request=asked))
 
-    requests._free_of = broken
+    requests._prechecks._free_of = broken
     assert _reserve(requests, {**NAGOYA, "prefix": "10.10.128.0/23"}).url
 
 
 @pytest.mark.req("FR-PRT-27")
-def test_settings_change_only_what_the_form_offers(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_settings_change_only_what_the_form_offers(requests: Requests, hub: DemoGitHub) -> None:
     before = config.parse_yaml(hub.files[SETTINGS_FILE])
     form = requests.form("settings")
     offered = [
@@ -1457,7 +1455,7 @@ def test_settings_change_only_what_the_form_offers(
 
 
 @pytest.mark.req("FR-PRT-27", "FR-MGT-03")
-def test_settings_are_checked_as_strictly_as_ci(requests: Requests, hub: demo.DemoGitHub) -> None:
+def test_settings_are_checked_as_strictly_as_ci(requests: Requests, hub: DemoGitHub) -> None:
     """CI は厳しく確かめる（仮のメールアドレスは誤り）。ポータルも同じに断り、PR を作らない。"""
     current = requests.form("settings")["value"]
     contacts = {**current["contacts"], "security": ["secops@corp.example"]}
@@ -1481,7 +1479,7 @@ def test_settings_are_checked_as_strictly_as_ci(requests: Requests, hub: demo.De
 @pytest.mark.req("FR-PRT-27", "FR-MGT-02")
 @pytest.mark.parametrize(("before", "after"), [(False, True), (True, True), (False, False)])
 def test_composition_that_locks_the_log_archive_says_so(
-    requests: Requests, hub: demo.DemoGitHub, before: bool, after: bool
+    requests: Requests, hub: DemoGitHub, before: bool, after: bool
 ) -> None:
     """ロックは取り消せない。新しくロックすることになる申請にだけ、日数を付ける。"""
     settings = yaml.safe_load(hub.files["config/settings.yaml"])
@@ -1496,9 +1494,7 @@ def test_composition_that_locks_the_log_archive_says_so(
 
 
 @pytest.mark.req("FR-PRT-27")
-def test_regions_in_use_keep_their_names_and_addresses(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_regions_in_use_keep_their_names_and_addresses(requests: Requests, hub: DemoGitHub) -> None:
     current = requests.form("settings")["value"]
 
     def changed(region: str, **fields: str) -> dict[str, Any]:
@@ -1526,7 +1522,7 @@ def test_regions_in_use_keep_their_names_and_addresses(
     # 使っていなくても、デプロイ済みの基盤からは外せない（基盤の削除が要る）。
     spare = {"short_name": "krc", "address_space": "10.40.0.0/16"}
     three = {**current, "regions": {**current["regions"], "koreacentral": spare}}
-    (removed,) = requests._in_use(three, current)
+    (removed,) = requests._prechecks._in_use(three, current)
     assert removed["location"] == "/regions"
     assert removed["message"].startswith(
         "デプロイ済みの基盤からは、リージョン koreacentral を外せません"
@@ -1534,7 +1530,7 @@ def test_regions_in_use_keep_their_names_and_addresses(
     assert hub.pulls == {}
 
     # 基盤がない間は、変えられる。リージョンを足すのは、デプロイ済みでもできる。
-    requests._deployed = lambda: False
+    requests._prechecks._deployed = lambda: False
     assert requests.submit(
         TANAKA,
         "settings",
@@ -1546,7 +1542,7 @@ def test_regions_in_use_keep_their_names_and_addresses(
 
 @pytest.mark.req("FR-PRT-27")
 def test_composition_writes_only_what_differs_from_the_profile(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     form = requests.form("toggles")
     assert list(form["value"]) == ["profile", "toggles"]
@@ -1628,7 +1624,7 @@ def test_composition_refuses_no_change_and_broken_rules(requests: Requests) -> N
 
 @pytest.mark.req("FR-SEC-08")
 def test_platform_wide_exemption_is_added_to_the_settings(
-    requests: Requests, hub: demo.DemoGitHub
+    requests: Requests, hub: DemoGitHub
 ) -> None:
     form = requests.form("benchmark")
     # 管理者が足したものは、まだない。基盤の設計で決めたもの（config/policy.yaml）は、出さない。
@@ -1703,7 +1699,7 @@ def test_platform_wide_exemption_does_not_repeat_the_designed_ones(requests: Req
 
 
 def test_screen_in_english_still_gets_a_japanese_pull_request(
-    requests: Requests, hub: demo.DemoGitHub, later: Any
+    requests: Requests, hub: DemoGitHub, later: Any
 ) -> None:
     """画面への答えは英語。PR の題と本文、コミットメッセージは、リポジトリの言語（日本語）。"""
     with i18n.using("en"):
@@ -1730,7 +1726,7 @@ def test_screen_in_english_still_gets_a_japanese_pull_request(
 
 
 def test_notes_written_by_the_portal_are_shown_in_the_language_of_the_screen(
-    requests: Requests, hub: demo.DemoGitHub, table: demo.DemoTable
+    requests: Requests, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     """記録には日本語で書き、見せるときに、見る人の言語にする。人が書いた理由は、そのまま。"""
     number = _grow(requests)
@@ -1758,15 +1754,15 @@ def test_ai_service_is_not_removed_or_switched_with_a_request() -> None:
     shared = {"services": {"ai": {"shared": True, "models": models}}}
     dedicated = {"services": {"ai": {"models": models}}}
 
-    assert _fixed_services(None, shared) == []
-    assert _fixed_services({}, dedicated) == []
+    assert fixed_services(None, shared) == []
+    assert fixed_services({}, dedicated) == []
     more = {"services": {"ai": {"shared": True, "models": [*models, {"name": "gpt-6"}]}}}
-    assert _fixed_services(shared, more) == []
-    (gone,) = _fixed_services(shared, {})
+    assert fixed_services(shared, more) == []
+    (gone,) = fixed_services(shared, {})
     assert gone["location"] == "/services/ai"
     assert "申請では外せません" in gone["message"]
     for before, after in ((shared, dedicated), (dedicated, shared)):
-        (switched,) = _fixed_services(before, after)
+        (switched,) = fixed_services(before, after)
         assert switched["location"] == "/services/ai/shared"
 
 
@@ -1779,25 +1775,25 @@ def test_data_is_not_removed_with_a_request() -> None:
         return {"services": {"data": {"capacity": "F2", "users": users, **changes}}}
 
     both = zone("sales", "factory")
-    assert _fixed_services(both, zone("sales", "factory", "lab", capacity="F4")) == []
-    assert _fixed_services(both, zone("sales", "factory", hours={"start": 9, "stop": 18})) == []
-    (gone,) = _fixed_services(both, zone("sales"))
+    assert fixed_services(both, zone("sales", "factory", "lab", capacity="F4")) == []
+    assert fixed_services(both, zone("sales", "factory", hours={"start": 9, "stop": 18})) == []
+    (gone,) = fixed_services(both, zone("sales"))
     assert gone["location"] == "/services/data/users"
-    (removed,) = _fixed_services(both, {})
+    (removed,) = fixed_services(both, {})
     assert removed["location"] == "/services/data"
-    (switched,) = _fixed_services(both, {"services": {"data": {"shared": True, "capacity": "F2"}}})
+    (switched,) = fixed_services(both, {"services": {"data": {"shared": True, "capacity": "F2"}}})
     assert switched["location"] == "/services/data/shared"
 
     # チームの定義。
-    assert _fixed_services({}, {"data": True}) == []
+    assert fixed_services({}, {"data": True}) == []
     for after in ({}, {"data": False}):
-        (stopped,) = _fixed_services({"data": True}, after)
+        (stopped,) = fixed_services({"data": True}, after)
         assert stopped["location"] == "/data"
     # Databricks も同じ。
     lab = {"databricks": {"sql_size": "Small", "users": [{"team": "lab"}]}}
-    (removed,) = _fixed_services({"services": lab}, {})
+    (removed,) = fixed_services({"services": lab}, {})
     assert removed["location"] == "/services/databricks"
-    (stopped,) = _fixed_services({"databricks": True}, {})
+    (stopped,) = fixed_services({"databricks": True}, {})
     assert stopped["location"] == "/databricks"
     # AI をやめるのは、できる。
-    assert _fixed_services({"ai": {"monthly_limit_usd": 5}}, {}) == []
+    assert fixed_services({"ai": {"monthly_limit_usd": 5}}, {}) == []

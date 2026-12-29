@@ -9,7 +9,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from alzportal import demo
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import MAIL_SENDER
+from alzportal.demo_personas import BY_KEY
 from alzportal.directory import Directory
 from alzportal.followups import BACKUP_KEY
 from alzportal.notices import NOTICE, REQUEST, RUN, STALE, Notices, StillRunning
@@ -25,7 +27,7 @@ RECRUIT = "aaaaaaaa-0000-4000-8000-000000000003"
 SHARED_KEY = "1c5de8e1-f68d-6a17-e0d2-ec259c42768c"
 VULNERABILITIES = "35f45c95-27cf-4e52-891f-8390d1de5828"
 STORAGE_GUARDRAILS = "landingzones/Enforce-GR-Storage0"
-TANAKA = demo.BY_KEY["tanaka"].principal
+TANAKA = BY_KEY["tanaka"].principal
 
 
 def _items(records: Records, subscription_id: str) -> list[tuple[str, str, int, bool]]:
@@ -137,7 +139,7 @@ def test_score_of_the_day_is_kept_for_the_trend(notices: Notices, records: Recor
 
 
 def test_nothing_is_gathered_without_the_platform(
-    client: TestClient, notices: Notices, records: Records, azure: demo.DemoAzure
+    client: TestClient, notices: Notices, records: Records, azure: DemoAzure
 ) -> None:
     sign_in(client, "tanaka").post("/api/demo/state", json={"state": "none"})
 
@@ -158,7 +160,7 @@ def test_nothing_is_gathered_without_the_platform(
 
 
 def test_one_mail_goes_to_each_owner_for_all_their_subscriptions(
-    notices: Notices, azure: demo.DemoAzure
+    notices: Notices, azure: DemoAzure
 ) -> None:
     azure.mails.clear()
 
@@ -235,7 +237,7 @@ def test_platform_subscription_goes_to_the_security_contacts(notices: Notices) -
 
 
 def test_without_mail_only_the_notices_are_written(
-    notices: Notices, records: Records, azure: demo.DemoAzure
+    notices: Notices, records: Records, azure: DemoAzure
 ) -> None:
     notices.mail = None
     azure.mails.clear()
@@ -395,11 +397,11 @@ def test_settings_and_runs_are_for_platform_admins(client: TestClient) -> None:
     assert found["frequency"] == "weekly"
     assert found["policies"] == [STORAGE_GUARDRAILS]
     assert found["email"] is True
-    assert found["sender"] == demo.MAIL_SENDER
+    assert found["sender"] == MAIL_SENDER
     assert found["runs"][0]["state"] == "done"
 
 
-def test_admin_can_run_now_and_send_a_test_mail(client: TestClient, azure: demo.DemoAzure) -> None:
+def test_admin_can_run_now_and_send_a_test_mail(client: TestClient, azure: DemoAzure) -> None:
     admin = sign_in(client, "tanaka")
     azure.mails.clear()
 
@@ -482,7 +484,7 @@ def test_notice_stored_before_the_names_per_language_is_shown_as_stored(
 
 
 def test_run_started_from_an_english_screen_still_mails_in_japanese(
-    client: TestClient, azure: demo.DemoAzure
+    client: TestClient, azure: DemoAzure
 ) -> None:
     admin = sign_in(client, "tanaka")
     azure.mails.clear()
@@ -521,7 +523,7 @@ def test_refusals_are_in_the_language_of_the_screen(client: TestClient, notices:
 
 
 def test_backups_left_after_turning_vm_backup_off_come_after_exemptions(
-    notices: Notices, records: Records, azure: demo.DemoAzure
+    notices: Notices, records: Records, azure: DemoAzure
 ) -> None:
     # 見本のプロファイル（free）では、VM の自動バックアップは無効。
     azure.policy_backups = [{"subscriptionId": SALES, "total": 2}]
@@ -549,7 +551,7 @@ def test_mail_tells_how_to_clean_up_after_turning_a_part_off(
 
 
 def test_clean_up_is_shown_in_the_language_of_the_screen(
-    client: TestClient, azure: demo.DemoAzure, notices: Notices
+    client: TestClient, azure: DemoAzure, notices: Notices
 ) -> None:
     azure.policy_backups = [{"subscriptionId": SALES, "total": 1}]
     notices.run()
