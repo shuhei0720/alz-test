@@ -2,8 +2,8 @@
 id: DES-006
 title: Detailed design (vending)
 status: approved
-updated: 2026-12-27
-source_hash: "ef75563d9cdb"
+updated: 2026-12-29
+source_hash: "d40abfea8be4"
 ---
 
 # Detailed design (vending)
@@ -53,10 +53,10 @@ flowchart LR
 | Budget | `budget-<name>` | The vended subscription |
 | Resource group (network) | `rg-<name>-network-<region short name>` | Same as above |
 | VNet | `vnet-<name>-<short name>` | The resource group above |
-| Network security group | `nsg-<name>-<short name>` | Same as above. Only when the platform creates subnets |
+| Network security group | `nsg-<name>-<short name>` | Same as above. One is created per VNet (chapter 7) |
 | Route table | `rt-<name>-<short name>` | Same as above. Created regardless of the profile (chapter 7) |
 | Network group membership | `<name>-<short name>` | `ng-<root_id>-corp-<short name>` or `ng-<root_id>-online-<short name>` |
-| Link to Private DNS zones | `<name>-<short name>` | Per zone. Only for `corp` in a configuration without a firewall |
+| Link to Private DNS zones | `<name>-<short name>` | Per zone. For `corp` in a configuration without a firewall, and for VNets for AI workloads |
 
 The names follow from the name of the vending (the file name): 3 to 30 characters (lowercase letters, digits,
 hyphens), starting with a lowercase letter.
@@ -90,6 +90,10 @@ networks: # Optional
   japanwest:
     size: 21 # /21 or larger for AI workloads
     ai: true # false if omitted. corp only. A VNet for AI workloads (7.2)
+services: # Optional. The sets of AI services, data services and Databricks that the platform creates (7.3 to 7.5)
+  data: # The fields are in each section and in the schema
+    shared: true # Shared by the company (only one in the company). If omitted, dedicated to this vending
+    capacity: F2 # Size of the Fabric capacity
 private_dns_zones: [sales-portal.internal] # Optional. A zone for names used only inside the organization (chapter 7). Not for sandbox
 firewall_rules: # Optional. corp only. Firewall openings (7.1)
   - name: payment-api
@@ -140,6 +144,7 @@ purchases: # Optional. Reservation purchases (chapter 9)
 | `networks.<region>.ai` | | Cannot be changed (the portal's request stops it). Can be chosen for a VNet in a newly added region (7.2) |
 | `networks.<region>.subnets` | | Added subnets are created (they can be added anywhere in the list). A size change is not applied (after creation, the content belongs to the user). Removing one deletes that subnet |
 | `firewall_rules` | | The rule collection of this vending in the firewall policy is rewritten (7.1). In a configuration without a firewall, they are only written down and have no effect |
+| `services` | | The sets of AI services, data services and Databricks are created or changed (7.3 to 7.5). Removing one deletes it together with the data inside, so it cannot be done with a request |
 | `private_dns_zones` | | Added zones are created in the connectivity subscription, with links and roles for the people who use them (chapter 7). Only platform administrators can remove them (`config/destroy-allowlist.yaml` is needed) |
 | `exemptions` | | Exemptions are added or removed. Those with an expiry are removed on the next run after the expiry ([DES-003](DES-003-governance.en.md), 3.8) |
 | `purchases` | | Added items are bought (chapter 9). Items once written cannot be changed or removed (the plan checks refuse it) |
@@ -159,6 +164,9 @@ What the configuration check (`uv run alzkit validate`) confirms:
 - VNets for AI workloads are only in `corp`, are /21 or larger, and do not use the names of the subnets and rules the
   platform creates.
   Including the platform's subnets, they fit in the VNet (7.2)
+- For the sets of AI services, data services and Databricks, there is only one shared set of each in the company, what
+  they need (such as a VNet for AI workloads) is there, and the teams that use them have a definition
+  (`src/alzkit/services.py`)
 - The names of custom Private DNS zones are under the suffixes in the platform settings (`custom_dns_suffixes`),
   and do not overlap with other zones
   (the platform's zones for Private Link, other vendings' custom zones). They are not in `sandbox`
@@ -268,7 +276,7 @@ When creating a new one:
 
 When using an existing one:
 
-- A person assigns the Owner role beforehand ([OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md)).
+- A person assigns the Owner role beforehand ([OPS-004](../operations/OPS-004-vending.en.md)).
   The platform identities have no permissions outside the hierarchy or on subscriptions that have not been vended
   yet.
 
@@ -333,7 +341,9 @@ The flow that uses an existing one was verified from creation through change, de
 These three (Defender for Cloud, sending the activity log, service health notifications) are also placed, the same
 way, in the platform subscriptions
 (`modules/subscription-settings`, [ADR-0029](../adr/ADR-0029-subscription-settings-by-terraform.en.md)).
-Users are Owners and can change them, but what they change returns to the configured values on the daily run.
+Users are Owners and can change them. When they change the service health notifications, the daily run puts them back to
+the configured values. For the other two, the plan shows no differences; the daily live specs find the change and report it
+in an issue (how to place them again is in [OPS-003](../operations/OPS-003-operations.en.md), chapter 4).
 
 ## 6. Placement and decommissioning
 
@@ -481,7 +491,7 @@ a firewall.
   traffic goes through the firewall. The platform's subnets always use the platform's route table.
 - The form of the rules and their checks are in [DES-005](DES-005-network.en.md), 8.2. Rules are added with a
   firewall opening request ([DES-007](DES-007-portal.en.md), 10.9). Platform administrators change the common rules
-  with the "Firewall common rules" request. Both can be checked in the portal's firewall rule ledger.
+  with the "Common firewall rules" request. Both can be checked in the portal's firewall rule ledger.
 
 ### 7.2 VNets for AI workloads (FR-VND-06)
 
@@ -612,8 +622,9 @@ services:
   portal shows the steps with the values filled in on the request page (only to platform administrators). If it is not done in time, applying
   stops with the reason, and "Retry what failed" goes on from there.
 - Until the network rules have taken effect everywhere (usually within an hour, according to the Databricks documentation), the same call is
-  refused at one time and accepted at another. Only when it is refused, the pipeline waits a minute and repeats the plan, the checks and the
-  apply from where it stopped (`uv run alzkit ci reapply`, for up to an hour).
+  refused at one time and accepted at another. When it is refused, the pipeline waits a minute and repeats the plan, the checks and the
+  apply from where it stopped (`uv run alzkit ci reapply`, for up to an hour). Failures for other reasons are retried up to twice, with a wait
+  in between ([DES-002](DES-002-control-plane.en.md), chapter 6).
 - The identity used for the plan of a pull request cannot read inside Databricks. For landing zones that already have the set, the plan
   compares the state with the definition. Differences from the real resources are checked before applying and by the daily run.
 - The network rules cannot be deleted for a while after the workspace is deleted. Terraform leaves them, and the pipeline deletes them at the
@@ -642,9 +653,9 @@ one.
   Once everything is removed, it drops out of the pipeline's targets. After that, the definition file may be
   deleted.
   Removing `removed` creates it again.
-- If a definition file is deleted without writing `removed: true` and there is a VNet, the deletion guard
-  (the plan checks in [DES-002](DES-002-control-plane.en.md)) stops it. This is so that renaming a file by mistake
-  does not delete and recreate the VNet.
+- If a definition file is deleted without writing `removed: true` and there is a VNet, a set of services or a newly
+  created subscription, the deletion guard (the plan checks in [DES-002](DES-002-control-plane.en.md)) stops it. This is
+  so that renaming a file by mistake does not delete and recreate them.
 - Removing only the VNet (removing a region) while keeping the vending cannot be done by a user request.
   A platform administrator writes a permission with the vending's name in `config/destroy-allowlist.yaml`, together
   with the change to the definition.
@@ -723,10 +734,11 @@ The permissions held by the vending identity (vending). The `bootstrap` stack gi
 | Connectivity subscription | `alz-vending-network` (a role the `bootstrap` stack creates) | Allocations from the pools, network group membership, DNS links (Private DNS zones and forwarding rulesets), using hub VNets as link targets, firewall routes and rules |
 | Location of the custom Private DNS zones (`rg-alz-dns-custom-jpe`) | `alz-vending-dns` (a role the `bootstrap` stack creates) | Creating, changing and deleting custom zones and links. The `connectivity` stack gives it ([DES-005](DES-005-network.en.md), 6.2) |
 | Same as above | Role Based Access Control Administrator | Assigns the zone record role (`alz-dns-records`) and Reader to the people who use the vending. Cannot assign other roles (condition). The `connectivity` stack gives it |
-| Management subscription | `alz-log-destination` (a role the `bootstrap` stack creates) | Sets the operations log workspace as the destination of the activity log. 2 operations (reading the workspace, and setting it as the destination). Cannot read logs |
+| Management and security subscriptions | `alz-log-destination` (a role the `bootstrap` stack creates) | Sets the operations log and Sentinel workspaces as the destinations of the activity log. 2 operations (reading the workspace, and setting it as the destination). Cannot read logs |
 | Management subscription | `alz-flow-log-destination` (a role the `bootstrap` stack creates) | Sets the storage in the operations log resource group as the destination of VNet flow logs. When Traffic Analytics is on, creates its data collection rule and endpoint ([DES-005](DES-005-network.en.md), chapter 7) |
 | `tfstate-landing-zones` | Storage Blob Data Contributor | Reading and writing state |
-| Purchasing identity (`id-alz-cicd-purchasing`) | Reader | Reads the identity's object ID, to assign the Reservation Purchaser role on subscriptions that have purchases |
+| The place for agents (the Foundry resource) | `alz-agent-projects` (a role seeding creates) | Creates and deletes the agent project of each vending, and its connection to the ARM MCP server (chapter 5) |
+| Resource group of the always-on part | Reader | Reads the object ID of the purchasing identity, to assign the Reservation Purchaser role on subscriptions that have purchases. Reads the billing scope of new subscriptions from a tag |
 | Vended subscriptions | Owner | Everything in the initial configuration. For newly created ones, obtained as the creator. For existing ones, assigned by a person |
 
 - Owner of existing subscriptions is not assigned from the portal. That would mean giving the portal's identity
@@ -791,7 +803,7 @@ Microsoft.Network/privateDnsZones/join/action
   without conditions
   ([ADR-0021](../adr/ADR-0021-hierarchy-is-built-by-bootstrap.en.md)). It is also needed for role assignments for the
   people who use the vending.
-- vending has no permissions on the platform and always-on part subscriptions other than the connectivity roles
+- vending has no permissions on the platform and always-on part subscriptions other than the roles in the table
   above. The live specs check this.
 - The remaining risks are in [DES-002](DES-002-control-plane.en.md), chapter 4.
 
@@ -846,5 +858,4 @@ What was verified live with a service principal that has the same permissions as
 
 | Item | When |
 |:--|:--|
-| Verifying that creating a new subscription passes in one run, from scratch, with the two-phase flow (MCA) | The next time one is created |
 | Verifying with an Enterprise Agreement (assigning the billing role, and creating) | When an environment to verify it in is available |

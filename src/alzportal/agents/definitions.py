@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from alzkit.seed import ARM_MCP_CONNECTION, ARM_MCP_URL
+from alzkit.seed_resources import ARM_MCP_CONNECTION, ARM_MCP_URL
 from alzportal.i18n import Language, pick
 
 CONSULT = "consult"
@@ -131,8 +131,8 @@ def definition(
     """エージェントの定義。`functions` は、ポータルの関数の名前から、その定義への対応。
 
     `subscription` は、利用者がサブスクリプションを選んだか（払い出しのプロジェクトで動く）。
-    選んだときだけ、Azure の資源を読む。ポータルの関数は、選ばなくても使える（質問した人が画面で
-    見られるものを返す）。調査は、いつも基盤管理者のプロジェクトで動く。
+    選んだときだけ、Azure の資源を読む。ポータルの関数は、問い合わせなら、選ばなくても使える
+    （質問した人が画面で見られるものを返す）。構成の相談は絞る（NEW_CONSULT）。調査は、いつも基盤管理者のプロジェクトで動く。
     """
     names = NEW_CONSULT if kind == CONSULT and not subscription else FUNCTIONS[kind]
     reads = kind == INVESTIGATE or subscription

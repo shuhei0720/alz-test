@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.test_screens import PHONE, _assert_room_for_fingers
+from tests.e2e.screens import PHONE, assert_room_for_fingers
 
 # 紹介ページが見せる録画（portal/public/media/）。上から順に。
 INTRO_RECORDINGS = [
@@ -169,7 +169,7 @@ def test_phone_reads_the_intro_without_scrolling_sideways(page: Page, site: str)
     question.locator("summary").tap()
     expect(question).to_have_js_property("open", True)
     assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
-    _assert_room_for_fingers(page)
+    assert_room_for_fingers(page)
 
 
 @pytest.mark.req("FR-PRT-35", "FR-PRT-19")

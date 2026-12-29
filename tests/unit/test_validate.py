@@ -11,7 +11,8 @@ import yaml
 from alzkit import config, exemptions, naming
 from alzkit.paths import RepoPaths
 from alzkit.problems import has_errors
-from alzkit.validate import fits, is_placeholder_email, validate_config
+from alzkit.validate import is_placeholder_email, validate_config
+from alzkit.validate_landing_zones import fits
 
 REAL_IDS = {
     "management": "22222222-2222-2222-2222-222222222222",

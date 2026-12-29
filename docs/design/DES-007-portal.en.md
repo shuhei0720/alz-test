@@ -2,8 +2,8 @@
 id: DES-007
 title: Detailed design (portal)
 status: approved
-updated: 2026-12-24
-source_hash: "fd0a3483f3f5"
+updated: 2026-12-29
+source_hash: "9dc2c93a7050"
 ---
 
 # Detailed design (portal)
@@ -14,8 +14,6 @@ The overall approach is in [DES-001](DES-001-architecture.en.md), and the base o
 
 The portal is the same in `free` and `production`. There is no difference by profile.
 It is outside the platform (in the always-on part), and works even when the platform is not deployed.
-
-The order in which it was built, and what was verified in the live environment, are in chapter 13.
 
 ## 1. Structure
 
@@ -96,11 +94,11 @@ There are 3 identities involved in the portal. All are managed identities and ha
 
 | Identity | Where it is used | Permissions |
 |:--|:--|:--|
-| `id-<root>-cicd-portal` | Pipeline (GitHub environment `portal`) | Create and change Container Apps in the portal's resource group. Write to the place for releases. Give the portal's identity to the Container App. Write its own state |
-| `id-<root>-portal` | The running portal | Reader on the production hierarchy (the top-level management group). Read the place for releases |
+| `id-<root>-cicd-portal` | Pipeline (GitHub environment `portal`) | Create and change, in the portal's resource group, Container Apps (the app and the job), the email endpoint and the agent models. Write to the place for releases. Give the portal's identity to the Container App. Use the agents, to evaluate them before a release. Write its own state |
+| `id-<root>-portal` | The running portal | Reader on the production hierarchy (the top-level management group). Read the costs of the always-on part's subscription, and the address pools. Read the place for releases. Read and write the tables of records. Import the GitHub App key and use it for signing. Start the scheduled notification job and send emails. Use the agents. What it has in Entra ID is in [DES-008](DES-008-teams.en.md) |
 | `id-<root>-cicd-plan` | Browser tests after deployment | The existing read-only identity. It can sign in to the portal |
 
-- The two identities and their permissions are created by the `bootstrap` stack ([DES-002](DES-002-control-plane.en.md)).
+- The portal's identity is created by seeding. `id-<root>-cicd-portal`, and the Azure permissions of the two identities, are created by the `bootstrap` stack ([DES-002](DES-002-control-plane.en.md)).
 - The portal's identity is put among those that the identity that handles policies (`governance`) cannot assign roles to. The portal's permissions
   do not grow unless the code of the `bootstrap` stack is changed.
 
@@ -148,7 +146,9 @@ Unauthenticated requests are sent to the sign-in screen before they reach the ap
 | Location | Content |
 |:--|:--|
 | `src/alzportal/` | API (Python, FastAPI). Uses `alzkit` for reading the configuration, validation, and naming |
+| `src/alzportal/api/` | The routes of the API, one file per topic (ledgers, requests, costs and so on) |
 | `src/alzportal/agents/` | Agents (9.5). Communication with Foundry, definitions and instructions, the portal's tools, advice records, usage limits |
+| `src/alzportal/demo*.py` | Sample data, used by the tests through the screens and by the screen recordings |
 | `portal/` | Screens (TypeScript, React). The API returns the built result |
 | `stacks/portal/` | The portal's Azure resources |
 | `tests/unit/portal/` | API unit tests |
@@ -180,6 +180,7 @@ There is only one table, `records`. The partition (PartitionKey) separates the k
 | `agent-conversation-<advice ID>` | One advice session. The `0000` row is the header (whose, which agent's, and which project's advice it is, and the ID of the last response). From `0001` on are the questions and answers (tools used, token counts, estimated cost, rating, ID of the recommended configuration) |
 | `agent-usage` | The usage allowance per person (one row). The start times of the two allowances, and the amount used (JPY) |
 | `agent-ledger-<year-month>` | Usage record per answer (who, in which advice session, with which agent and model, token counts, estimated cost). Used for the usage view on the administration screen |
+| `team-<team name>` | History of adding and removing team members (who, when, and whom; [DES-008](DES-008-teams.en.md) 10.3) |
 | `agent-proposal` | Recommended configurations produced by configuration advice (JSON of a fixed form). The basis of drafts of vending requests |
 | `agent-feedback` | Ratings given to answers (helpful, not helpful) and the beginning of the question |
 
@@ -197,7 +198,7 @@ There is only one table, `records`. The partition (PartitionKey) separates the k
 
 ## 7. Integration with GitHub
 
-The portal works with GitHub as a GitHub App. The App is given only the following permissions (`PERMISSIONS` in
+The portal works with GitHub as a GitHub App. The App is given only the following permissions (`permissions()` in
 `src/alzportal/github.py`; the initial setup screen shows the same list).
 
 | Permission | Access | Use |
@@ -258,7 +259,7 @@ sequenceDiagram
 |:--|:--|:--|
 | `none` | There is no key | Shows step 1 (create the App) |
 | `created` | There is a key. GitHub answers "not installed on this repository" | Shows step 2 (install it) |
-| `installed` | GitHub answers that it is installed | If `main` is protected, "Initial setup is done". If not, shows step 3 (protect main) |
+| `installed` | GitHub answers that it is installed | If `main` is protected, "The initial setup is done". If not, shows step 3 (protect main) |
 | `lost` | There is a key. GitHub does not know the App (it was deleted on the GitHub side) | Guides you to recreate it. When recreated, the key is replaced with a new version |
 | `unknown` | Key Vault or GitHub cannot be reached | Shows "Check again". The other screens can be used as they are |
 
@@ -298,7 +299,8 @@ sequenceDiagram
 
 - Before starting, the record is written. If it cannot be written, nothing is started. No operation is left without a record.
 - Only the number is passed to GitHub. Names are not passed (FR-PRT-08). The number appears in the title of the workflow run (`run-name`)
-  in the form `deploy 1a2b3c4d`. The portal reads the kind of run from the title, looks up the record by the number, and shows who started it.
+  in the form `deploy 1a2b3c4d` (`destroy everything 1a2b3c4d` for a destroy that also deletes what normally stays). The portal reads the kind of run
+  from the title, looks up the record by the number, and shows who started it.
 - The number in the title is trusted only for runs started by the portal's App. Even if a person who starts a run by hand from GitHub enters the same number,
   another person's name is not shown.
 - While a deployment or destroy is running, the next one cannot be started. Destroy also cannot be started while the vending pipeline (`vending.yaml`)
@@ -310,6 +312,8 @@ sequenceDiagram
   On a deployed platform, approving a request that changes the configuration applies it right away, so a request that newly locks the archive shows
   the same before the approval.
 - The confirmation for destroy (the top-level management group ID) is checked in 3 places: the screen, the API, and the workflow.
+- When "Also delete what normally stays" is chosen in the destroy confirmation, the log export destination, the team groups and the app registrations
+  are deleted too (the workflow input `everything`; for when you stop using the platform). When it is not chosen, they stay.
 - The destroy confirmation lists the resources that users placed in the network resource groups of the vended subscriptions
   (`rg-<landing zone>-network-<region>`). Destroying the platform makes the vending stack delete these resource groups with everything in them.
   What the vending stack created (the VNet, the NSG, the route table) and the alert rules that the AMBA policies created
@@ -320,7 +324,7 @@ sequenceDiagram
     being deleted, so destroying stops at vending. What is deleted is what does not use the VNet.
 - Progress is not stored. Each time it is asked, it is decided from the GitHub run and jobs. The stack and the stage are read from
   the job names (`<stack> / Plan`, `destroy <stack> / Apply`, and so on).
-  The order of the stacks follows `config/stacks.yaml` (for destroy, the platform stacks are in reverse order, and at the end comes the check that nothing is left).
+  The order of the stacks follows `config/stacks.yaml` (for destroy, the stacks to destroy are in reverse order, and at the end comes the check that nothing is left).
 - GitHub is asked once every 3 seconds, however many people are looking (the portal keeps the answer for 3 seconds). If nobody is looking, it is not asked.
 - The token is kept only in the portal's memory (55 minutes). It can be used only for this repository.
 - When the portal sees that a deployment or destroy has finished, it reads the platform state (chapter 8) and the list of subscriptions again.
@@ -329,12 +333,12 @@ How the state of each stack is decided:
 
 | State | How it is decided |
 |:--|:--|
-| Waiting | The jobs of that stack have not appeared yet |
+| Queued | The jobs of that stack have not appeared yet |
 | Running | A job is running (the current stage is shown as checking the difference, applying, or live specs). Or the last stage has not finished yet |
 | Succeeded | It has finished through the last stage (live specs). For vending, all landing zones have finished |
 | Failed | A job has failed. A link to the log of that job and the reason the pipeline wrote are shown |
 | Cancelled | A job was cancelled |
-| Not run | It stopped before this and did not run |
+| Skipped | It stopped before this and did not run |
 
 When a run has stopped, the reason and what to do next are shown above and below the progress (so that the operator understands without opening GitHub).
 
@@ -342,11 +346,14 @@ When a run has stopped, the reason and what to do next are shown above and below
 |:--|:--|:--|
 | Waiting for its turn | The shown run is "Queued" and another run of the same pipeline is running (the workflow's concurrency runs them one at a time) | The kind of the earlier run, who started it, its current stack and stage, a link to GitHub, and that waiting is enough |
 | Waiting for approval | The state of the run on GitHub is `waiting` (the repository environments have required reviewers) | That approving on GitHub lets it continue |
-| Failed | The result of the run is a failure | The reason, on the row of the failed stack. Jobs that failed outside the stacks (such as the settings check) are listed separately. What to do next (run it again → read the reason and fix the settings → report it in an issue on the template), and that resources keep costing money while it is stopped |
+| Failed | The result of the run is a failure | The reason, on the row of the failed stack. Jobs that failed outside the stacks (such as the settings check) are listed separately. What to do next (wait for the automatic retry → run it again → read the reason and fix the settings → report it in an issue on the template), and that resources keep costing money while it is stopped |
 | Cancelled | The result of the run is cancelled | That it can be run again |
-| Applying changes, or the daily run, failed | The newest run is a failed run started by a merge into `main` or by the schedule (not shown when a later run has started: the later run applies everything on `main`) | What failed and why. What to do next (choose "Deploy the platform" → read the reason and fix the settings → report it in an issue on the template). The progress stays that of the last deploy or destroy |
+| Applying changes, or the daily run, failed | The newest run is a failed run started by a merge into `main` or by the schedule (not shown when a later run has started: the later run applies everything on `main`) | What failed and why. What to do next (wait for the automatic retry → choose "Deploy the platform" → read the reason and fix the settings → report it in an issue on the template). The progress stays that of the last deploy or destroy |
 
-- The reason of a failure uses the same mechanism as the checks of a request (chapter 9). The portal reads the annotations (`::error::`) the pipeline wrote
+- The pipeline first retries a failure automatically ([DES-002](DES-002-control-plane.en.md)). A failed apply or destroy is retried inside the job, after
+  2 minutes and after 5 minutes. For other failures, `retry.yaml` runs only the failed jobs again after 2 minutes (up to twice). If it still does
+  not pass, it becomes "Failed" in the table above.
+- The reason of a failure uses the same mechanism as the checks of a request (10.3). The portal reads the annotations (`::error::`) the pipeline wrote
   on the result of the job. When terraform plan or apply fails, `alzkit ci annotate-terraform` writes the summary and the description of the error.
   When a live spec fails, the last retry writes the description of the failed check and the reason (`tests/spec/failure_notes.py`).
   A reason is also written when `terraform init` fails three times in a row, and when an `alzkit` command ends unexpectedly.
@@ -375,7 +382,7 @@ This keeps the permission to rewrite workflows away from the portal (10.5).
 
 Files under `config/` are the settings the user writes, so when the template changed them too, the user's files are kept. Other files
 are set to the template's version. The code is `portal/site/setup/update.ts` (the rules and the calls to GitHub) and `UpdateApp.tsx`
-(the page). The flow of the throwaway app (create, install, work, remove) is the one the protection of `main` uses (`throwaway.ts`).
+(the page). The flow of the throwaway app (create, install, work, remove) is the one the protection of `main` uses (`throwaway.ts` and `ThrowawaySteps.tsx`).
 
 ## 8. Platform state
 
@@ -410,8 +417,9 @@ The screens do not stop when Azure or GitHub cannot be used.
 | Architecture diagram | Three views: hierarchy, network, and stacks. State and information for each element | FR-PRT-20–25 |
 | IP addresses | Pool usage and free space, assigned VNets, reserved ranges (9.3) | FR-PRT-28 |
 | Teams | Your own teams (all teams for platform administrators). Adding and removing members, registering apps, usable subscriptions, change history ([DES-008](DES-008-teams.en.md) chapter 10) | FR-PRT-29 |
-| Ledgers | The subscription ledger (definition, Azure state, IP addresses, and approved requests in one row), the Private DNS zone ledger, the exemption ledger, the permission ledger (9.6) | FR-PRT-30–33 |
+| Ledger | The subscription ledger (definition, Azure state, IP addresses, and approved requests in one row), the Private DNS zone ledger, the firewall rule ledger, the exemption ledger, the permission ledger (9.6) | FR-PRT-30–34 |
 | Documents | The documents of this repository. Table of contents, search, diagrams | FR-PRT-10 |
+| Course | The course for platform administrators. Screen recordings (GIFs) for each chapter, and marks on the chapters read (9.8) | FR-PRT-36 |
 | Advice | The configuration advice and questions agents. Advice history, usage limits (9.5) | FR-AGT-01–06, 08–11, 13 |
 | Administration (platform administrators only) | Requests waiting for approval, deploying and destroying the platform, platform settings, recommendations (whole platform; 9.2), the administrator investigation agent (9.5), scheduled notifications (9.4), delivery of Entra ID logs, agent usage (9.5), template updates (7.3), initial setup | FR-PRT-12, 13, 17, 26, 27, FR-SEC-08, FR-MGT-04, FR-AGT-07, 11, 12, FR-SET-07 |
 | Introduction (no sign-in) | Introduction to the portal. Shows how the main screens work with GIFs recorded with sample data. Reached from the footer (9.7) | FR-PRT-35 |
@@ -436,14 +444,14 @@ Rules for smartphones: there is one set of screens, and only the arrangement cha
 | Title band | At widths of 860px or less, it is made lower and stays at the top of the screen. The menu can be opened even from the middle of a long document. The menu opens over the body, and does not move the reading position |
 | Sidebar | Moves below the body. The list of document headings is not useful at the bottom, so it is shown folded before the body |
 | Tables | At widths of 600px or less, each row becomes one card. The first column is the card's title, and the other columns are stacked vertically with the column heading in front. No horizontal scrolling |
-| Diagrams | Text cannot be read when a diagram is fitted to the width, so a "Show large" button is shown below the diagram. Pressing it shows the diagram full screen at its original size. Parts that do not fit are seen by moving with a finger |
+| Diagrams | Text cannot be read when a diagram is fitted to the width, so a "Show larger" button is shown below the diagram. Pressing it shows the diagram full screen at its original size. Parts that do not fit are seen by moving with a finger |
 | Things to press | On devices operated by finger, buttons, input fields, and links in menus and lists are about 44px high (not below 40px). Links inside text keep the line height |
 | Input fields | Text is 16px or larger. If it is smaller, iOS zooms the screen while typing |
 | Switches | Switches inside a screen (the views of the architecture diagram, costs and compliance) wrap to fit the width. They do not break in the middle of a name |
 | Charts | Shrink to fit the width. No horizontal scrolling. Pressing a bar with a finger shows its value |
 | Notches at the edges | On devices with notches or rounded corners at the edges of the screen, content is moved inward by that amount |
 
-New screens also follow these rules. Add the screen to the smartphone tests in `tests/e2e/test_screens.py`.
+New screens also follow these rules. Add the screen to the smartphone tests in `tests/e2e/test_navigation.py`.
 
 The look of the screens is the style of an old personal blog. It is a place people open every day, so friendliness as something to read comes before the plainness of an admin screen.
 
@@ -500,7 +508,7 @@ An element has one state. When more than one applies, the one higher in the tabl
 - The canary hierarchy is not drawn (the portal's identity can read only under the production top-level management group).
   Canary stacks are shown by name only in the stacks view, and get a state only when the pipeline has reported something.
   The portal's own stack is not shown.
-- If there are management groups or subscriptions under the top-level management group that are not in the settings, they are drawn with "Not in settings".
+- If there are management groups or subscriptions under the top-level management group that are not in the settings, they are drawn with "Not in the configuration".
 - While GitHub cannot be asked (no GitHub App yet, GitHub does not answer), the state is decided only from what Azure says,
   and the screen says so.
 - What is shown: the shared parts of the platform (management groups, hubs, shared parts, stacks) are shown to everyone.
@@ -521,8 +529,8 @@ How the screen is built (FR-PRT-24):
   No component to calculate the layout is needed. Connections (spokes and hubs) are shown with nesting and tags.
 - States are shown with the color of the band on the left of the box, a symbol, and text. The count tags for each state double as the legend. Pressing one keeps only the elements in that state and dims the others.
 - Search looks in names, descriptions, and information (address ranges and so on).
-- The size can be changed from 50% to 150%. "Show large" opens it full screen. Parts that do not fit are seen by moving.
-- "View as list" shows the same content as a table.
+- The size can be changed from 50% to 150%. "Expand" opens it full screen. Parts that do not fit are seen by moving.
+- "Show as a list" shows the same content as a table.
 - Selecting an element shows its information at the bottom of the screen: kind, state and its reason, since when, the stack that creates it,
   and information for each element (address ranges, connected VNets, person in charge, budget, number of assigned policies, and so on).
   Subscriptions also show this month's cost, the score, and the counts of non-compliance and recommendations (the same as the summary in 9.2).
@@ -557,7 +565,7 @@ How costs are read:
 | Item | Rule |
 |:--|:--|
 | Where it reads | Cost Management queries. 2 per subscription (daily amounts, and amounts per month, resource, and service). This month and last month |
-| When it reads | In the background, when a screen needs it. Until reading finishes, the screen shows "Aggregating" and asks again every 5 seconds |
+| When it reads | In the background, when a screen needs it. Until reading finishes, the screen shows "Calculating" and asks again every 5 seconds |
 | Order | One at a time, because Azure throttles queries. If refused, it waits for the number of seconds Azure gives |
 | Copy | Results are kept in `cost` in the table and reused for 6 hours. Even when they are old, the previous results are shown while reading again |
 | Failure | Shows "Could not read" and reads again after 10 minutes |
@@ -566,12 +574,13 @@ How costs are read:
 
 - The month-end forecast is the cost so far ÷ days passed × days in the month. Azure's forecast is not used (it would add queries).
 - The comparison with last month compares amounts up to the same day. An amount from the middle of the month is not compared with the whole of last month.
-- The budget is the amount in the landing zone definition (`budget`). Azure budgets are not read.
+- The budget is the amount in the landing zone definition (`budget`) and, for the platform subscriptions, in the platform settings (`budgets`). Azure budgets
+  are not read.
 - The breakdown by tag reads resource tags with Azure Resource Graph and matches them with the per-resource amounts.
   Because it splits by the current tags, even tags added later can split last month's costs.
 - Cost allocation is calculated from the kept costs each time it is shown. The result is not stored. The formula is as in ADR-0015.
   What counts as platform costs is the platform subscriptions and the always-on part's subscription.
-  This month's amount is shown as "Forecast".
+  This month's amount is shown as "an estimate".
 - A subscription that was just created has a period when its costs cannot be read. That does not stop the whole.
   - One that is not in the cost data yet (Cost Management refuses with 404; one to two days) is kept with costs
     of 0. The cost page of that subscription says they are not there yet. The same goes for platform subscriptions.
@@ -588,11 +597,12 @@ How security, compliance, and recommendations are read: with Azure Resource Grap
 |:--|:--|:--|
 | Security | Defender for Cloud secure score, the score of each control, unhealthy assessments | Score, the table of controls (largest points lost first), recommendations (highest severity first; description, remediation steps, affected resources, points gained by fixing) |
 | Compliance | Policy non-compliance (per assignment and policy), the non-compliance messages of the assignments, the names and descriptions of definitions | Non-compliance per assignment (deny ones first), affected resources, exemptions in effect and their expiry dates |
-| Recommendations | Azure Advisor recommendations | Highest impact first. Category (cost, reliability, performance, operational excellence, security), description, affected resources |
+| Recommendations | Azure Advisor recommendations | Highest impact first. Category (cost, reliability, performance, operational excellence; the security ones are shown on the security screen), description, affected resources |
 
 - For non-compliance with the platform's assignments, the name to write in an exemption request (`<management group>/<assignment name>`) is shown,
   and people who can request are shown a link to the request. It is not shown for assignments that are not the platform's (such as those Defender for Cloud creates itself).
-- Exemptions in effect are read from the landing zone definitions (expired ones are not shown). What is in Azure is not counted again.
+- Exemptions in effect are read from the landing zone definitions and from those the platform adds for the sets of services (expired ones are not shown).
+  What is in Azure is not counted again.
 - The names, descriptions, and steps of Defender for Cloud recommendations, and the names and descriptions of policies, are read in the language of the screen (Azure is told the language of the screen).
   Those for which Azure has no text in that language are shown in English as they are. The text of recommendations is read only once per kind of assessment and language, and kept.
   Advisor recommendations are shown in English as they are, because Azure does not return Japanese for them.
@@ -602,7 +612,7 @@ How security, compliance, and recommendations are read: with Azure Resource Grap
 - Of the exemptions in effect, those that exclude a benchmark policy (`mcsb`) are shown by the policy name.
 - Recommendations (whole platform) reads unhealthy assessments grouped by recommendation. They are ordered by highest severity,
   then by the most subscriptions affected. From a subscription name, you can go to the security view of that subscription.
-  Those that come from benchmark policies are shown a link to a "platform-wide exemption" request with it filled in.
+  Those that come from benchmark policies are shown a link to a "Platform-wide exemptions" request with it filled in.
 - The platform-wide exemptions on the same screen are read from the management group exemptions in Azure (those for the benchmark assignments).
   v1 and v2 are combined into one, and where each came from (a request by a platform administrator, the platform design, overlap with ALZ) is shown
   ([DES-003](DES-003-governance.en.md) section 3.9).
@@ -613,7 +623,7 @@ Rules for charts:
 
 - What a single number is enough for is not made into a chart (summary cards, the bar comparing with the budget).
 - Daily costs and the score trend are bar charts. One color (indigo). Selecting a bar (hovering with the mouse, pressing with a finger, moving with the arrow keys)
-  shows that day's value. "View as table" shows the same content as a table. For the score trend, the first and last scores and their difference are also written as text.
+  shows that day's value. "Show as a table" shows the same content as a table. For the score trend, the first and last scores and their difference are also written as text.
 - Breakdowns are tables with horizontal bars, largest amount first. One color. "Other" is a lighter color.
 - State colors (yellow over 80% of the budget, red over 100%) are used only for states. They are also shown with text and symbols.
 
@@ -630,15 +640,15 @@ The only ledger is the IPAM of network management (AVNM). The portal keeps neith
 | Time kept | 1 minute. When a platform deploy or destroy finishes, what was kept is dropped and read again |
 | Pool label | The pool's description (set by Terraform). The name in Azure is added in small text |
 | When there is no network yet | The list of pools comes back as "none", so it shows "There are no address pools yet" |
-| When there is no platform | It does not read. It shows "Available only while the platform exists" |
+| When there is no platform | It does not read. It shows "Addresses can be shown only while the platform exists." |
 
 The screen (`/addresses`) has these 4 parts, from the top.
 
 | Part | Content |
 |:--|:--|
-| Free space usable for vending | For the vending pool of each region, the amount of free space and the largest free block (VNets larger than this cannot be vended) |
+| Free space for vending | For the vending pool of each region, the amount of free space and the largest free block (VNets larger than this cannot be vended) |
 | Pools | Nested as region → purpose. Range, band (where the used parts are within the range), a sentence with the numbers, free ranges (shown folded) |
-| Assigned VNets | VNet, subscription, range, number of addresses, pool, date assigned |
+| Allocated VNets | VNet, subscription, range, number of addresses, pool, date assigned |
 | Reserved ranges | Ranges used outside Azure (on-premises and so on). Name, use, range, number of addresses, pool |
 
 - IPAM returns both assignments to VNets and reservations (static allocations) as resources associated with the pool.
@@ -707,7 +717,7 @@ Screens:
 |:--|:--|
 | Advice (`/consult`) | Tabs switch between configuration advice and questions. A new advice session (a field to choose a subscription, a question field, usage limits) and past advice sessions (50, newest first) |
 | One advice session (`/consult/<ID>`, investigation is `/admin/investigate/<ID>`) | Questions and answers in order. Answers are shown in Markdown, with the kinds and counts of tools used and the seconds taken. The person themselves sees a rating for each answer (helpful, not helpful) and a field to ask a follow-up. When a platform administrator opens someone else's advice session, it is read only |
-| Recommended configuration | Shown as a card inside the answers of configuration advice and questions. Where to vend and why, kind, VNet size, subnets, services to use with their SKUs and reasons, rules to follow, an approximate monthly cost, what is not decided yet, the documents it is based on. The person themselves sees "Request vending with this configuration" |
+| Recommended configuration | Shown as a card inside the answers of configuration advice and questions. Where to vend and why, kind, VNet size, subnets, services to use with their SKUs and reasons, rules to follow, an approximate monthly cost, what is not decided yet, the documents it is based on. The person themselves sees "Request subscription vending with this configuration" |
 | Draft of a vending request | When opened from a recommended configuration (`/requests/new/subscription?proposal=<ID>`), it shows a form filled in with the display name, where to vend, kind, budget (the approximate monthly cost plus 20%, rounded up to the nearest JPY 1,000), VNet, and subnets. The reason field is filled in with a summary of the recommended configuration. The flow until it is submitted is the same as other requests |
 | Investigation (`/admin/investigate`) | New investigations and past investigations of the administrator investigation agent. When opened from "Investigate this" in the notices on Home, a question describing the items of that subscription is already filled in |
 | Agent usage (administration screen) | This month's counts, token counts, and estimated cost per agent and model and per user. Model versions and their retirement schedule (marked when fewer than 90 days remain). The last evaluation (date and time, pass or fail, the judgment, score, and reason for each question, cost; `evaluation.json` from the release container is kept for 1 hour; if it cannot be read, it says so). The number of ratings users gave, and advice sessions that were not helpful. Recent advice sessions (for everyone; they can be opened and read) |
@@ -752,7 +762,7 @@ The flow of one question:
 | `subscription_posture` | All | Score and its trend, recommendations, non-compliance and exemptions, Advisor recommendations, this month's cost. The same as the subscription screen |
 | `subscription_costs` | All | Cost breakdown (day, service, resource group, resource), comparison with last month, forecast, budget, cost allocation. The same as the costs screen |
 | `landing_zone_definition` | Owners and Contributors of that landing zone, platform administrators | The landing zone definition on `main` (budget, permissions, network, exemptions, Defender for Cloud plans). The same permissions as the request form. Readers cannot read it |
-| `ledger` | All | Ledgers (`view` is `subscriptions`, `dns`, `exemptions`, or `access`). Only what can be seen, the same as the ledger screen. Subscription change history is the 5 newest; DNS zones leave out IDs and shorten links to VNet names only (the shared zones alone are more than 70). Permissions are only the principal, role, scope, what assigned it, and state (for platform administrators there are more than 200) |
+| `ledger` | All | Ledgers (`view` is `subscriptions`, `dns`, `firewall`, `exemptions`, or `access`). Only what can be seen, the same as the ledger screen. Subscription change history is the 5 newest; DNS zones leave out IDs and shorten links to VNet names only (the shared zones alone are more than 70). Permissions are only the principal, role, scope, what assigned it, and state (for platform administrators there are more than 200) |
 | `notices` | All | Notices. Only for subscriptions that can be seen. The same as Home |
 | `ip_addresses` | All | Usage and free space of address pools, assignments (the platform's and those of subscriptions that can be seen; for others, only the count), reservations. The same as the IP addresses screen |
 | `cost_allocation` | All | Platform costs and cost allocation (only for subscriptions that can be seen). The same as the costs screen |
@@ -764,7 +774,8 @@ The flow of one question:
 | `pipeline_runs`, `platform_events` | Investigation | Runs of the platform pipeline, the current state of each stack (failures, differences; the same as the architecture diagram), and the portal's record of operations |
 
 - Tools that point to a subscription point to it by display name, landing zone name, or ID. If empty, the one chosen on the advice screen.
-  Even in advice sessions with no subscription chosen, portal information can be read (Azure resources are not read; FR-AGT-10).
+  Even in question sessions with no subscription chosen, portal information can be read (Azure resources are not read; FR-AGT-10).
+  In configuration advice with none chosen, only `platform_overview`, `search_docs`, `read_doc`, `retail_prices`, and `submit_proposal` can be used.
 - Tools only for investigation are not put in the other definitions, and in addition the portal checks that the person is a platform administrator before running them.
 
 | API | Who | Content |
@@ -789,7 +800,7 @@ puts them together into one row per subscription (`src/alzportal/ledger.py`).
 | Where it reads | What it shows |
 |:--|:--|
 | Azure (Resource Graph; the same reads as Home) | Subscription ID, name in Azure, management group, state in Azure, who can see it, and their roles |
-| Landing zone definitions (`config/landing-zones/` on GitHub) | Destination, person responsible, workload, budget, access (teams or people), VNet size and number of subnets, Defender plans, exemptions (name and expiry date), reservations. The text of request reasons is not shown |
+| Landing zone definitions (`config/landing-zones/` on GitHub) | Destination, person responsible, workload, budget, access (teams, team apps, people, and so on), VNet size and number of subnets, Defender plans, exemptions (name and expiry date), reservations. The text of request reasons is not shown |
 | IPAM (9.3) | The VNet and its address range |
 | Request records (Table Storage) | The kind and date and time of approved requests. A link to the request screen is added depending on whether it is your own request (all of them for platform administrators) |
 
@@ -802,16 +813,16 @@ The state is decided in the following order.
 
 | State | How it is decided |
 |:--|:--|
-| Waiting for creation | There is a definition, but it is not in Azure (shown only to platform administrators) |
+| To be created | There is a definition, but it is not in Azure (shown only to platform administrators) |
 | Cancelling | The definition has `removed: true` |
 | Decommissioned | The definition has `decommissioned: true` |
 | Disabled | The state in Azure is not `Enabled` (disabled, expired, scheduled for deletion, and so on) |
 | In use | None of the above |
 
-"Wrong location" is added only when the platform is deployed, by comparing the management group decided by the definition (for decommissioned ones, the management group for decommissioned subscriptions)
+"Misplaced" is added only when the platform is deployed, by comparing the management group decided by the definition (for decommissioned ones, the management group for decommissioned subscriptions)
 with the management group in Azure. It appears before the vending pipeline has run, or when someone has moved the subscription in Azure.
 
-The screen (`/ledger`) has, from the top, counts per state, filters (text search, category, destination, state), the count and saving as CSV, and the table.
+The screen (`/ledger`) has, from the top, counts per state, filters (text search, category, placement, state), the count and saving as CSV, and the table.
 Opening a row of the table shows all items and links to the subscription screen, requests, and the Azure portal.
 Each item (display name, person responsible, budget, access, VNet, Defender plans, exemptions, reservations) has a link to the request form that changes it.
 The links are shown only to people who can submit requests (Owners and Contributors, platform administrators), and only while requests are being accepted. The ledger is never written directly.
@@ -833,11 +844,11 @@ and matches them with `private_dns_zones` in the landing zone definitions. The c
 | Category | How it is decided | Links to hubs |
 |:--|:--|:--|
 | Created by request | In the custom zone resource group of the connectivity subscription ([DES-005](DES-005-network.en.md) 6.2). The landing zone is the tag `landing_zone` | Checked (created by Terraform) |
-| Created by a service | In a vended subscription (AKS, PostgreSQL, and others create them themselves) | Checked (created by policy) |
-| Platform shared | In the shared zone resource group of the connectivity subscription | Not checked (linked to spokes) |
+| Created by services | In a vended subscription (AKS, PostgreSQL, and others create them themselves) | Checked (created by policy) |
+| Shared by the platform | In the shared zone resource group of the connectivity subscription | Not checked (linked to spokes) |
 | Other | None of the above (shown only to platform administrators) | Not checked |
 
-- The states are In use, Waiting for creation (in the definition but not in Azure), and Waiting for deletion (a zone created by request was removed from the definition).
+- The states are In use, To be created (in the definition but not in Azure), and To be removed (a zone created by request was removed from the definition).
 - Users are shown only the shared zones and the zones of landing zones they have a role on. If a link points to a VNet of another landing zone, its name is not shown, only the count.
 - The record count does not count the SOA. Hubs without a link are the hub regions where there is no link to that hub's VNet.
 - Opening a row shows a link to the Azure portal, and for people who can submit requests, "Add a zone to this landing zone" (the Private DNS zone creation in 10.1).
@@ -851,12 +862,13 @@ It lists the platform's common rules (`firewall_rules` in `config/settings.yaml`
 | State | How it is decided (in order from the top) |
 |:--|:--|
 | Not in effect | A configuration without a firewall (the part toggle `firewall` is off; free). The rules stay in the definition and take effect when a firewall is placed |
-| Waiting for deletion | The landing zone was cancelled (`removed`). They are removed by the next run of the vending pipeline |
-| Waiting to be applied | The firewall policy does not have the rule collection group (`rcg-<root_id>-common` for common rules, `rcg-lz-<name>` for a landing zone). If it exists in every region, the rules are in effect. `properties.ruleCollectionGroups` of the policy is read with Resource Graph. When it cannot be read, this state is not set |
+| To be removed | The landing zone was cancelled (`removed`). They are removed by the next run of the vending pipeline |
+| To be applied | The firewall policy does not have the rule collection group (`rcg-<root_id>-common` for common rules, `rcg-lz-<name>` for a landing zone). If it exists in every region, the rules are in effect. `properties.ruleCollectionGroups` of the policy is read with Resource Graph. When it cannot be read, this state is not set |
 | In effect | None of the above |
 
-- Anyone can see the common rules (they apply to every spoke). Only platform administrators can submit a request to change them (the firewall common rules in 10.1).
+- Anyone can see the common rules (they apply to every spoke). Only platform administrators can submit a request to change them (the common firewall rules in 10.1).
 - Landing zone rules are shown only for landing zones the person has a role on. The source (outbound) and destination (inbound) are shown with the IP address management assignment (the range of that landing zone's VNet; the content of the IP group). Common rules that do not specify a source are shown with the range of the vending pool.
+- The rules the platform adds for the VNet for AI workloads ([DES-006](DES-006-vending.en.md) 7.2) are shown too. They cannot be changed by request.
 - Rules can be written only for corp landing zones that have a VNet (`alzkit validate`). At the top of the screen, for each of those landing zones the person can request for, "Request rules for <display name>" is shown.
 - Platform administrators are also shown the number of landing zone rule collection groups that one policy can hold (89), and the number used in each region.
 - Rows of the subscription ledger also show, for corp landing zones, the names of the rules and an entry point to the request that changes them.
@@ -864,20 +876,21 @@ It lists the platform's common rules (`firewall_rules` in `config/settings.yaml`
 #### Exemption ledger
 
 The policy exemption ledger (FR-PRT-32; the screen is `/ledger/exemptions`, the API is `GET /api/ledger/exemptions`).
-It lists `exemptions` in the landing zone definitions (`main`) and the platform-wide MCSB exemptions (the same as on the administrator recommendations screen; 9.2).
+It lists `exemptions` in the landing zone definitions (`main`), those the platform adds for the sets of services (only while the set exists; they cannot be
+changed by request), and the platform-wide MCSB exemptions (the same as on the administrator recommendations screen; 9.2).
 Those of the canary hierarchy are not shown, because they have the same content as the production hierarchy.
 
 | State | How it is decided (in order from the top) |
 |:--|:--|
-| Paused because decommissioned | The landing zone is decommissioned (`decommissioned`). The original assignments do not apply to the management group for decommissioned subscriptions, so it is not created |
+| Stopped (decommissioned) | The landing zone is decommissioned (`decommissioned`). The original assignments do not apply to the management group for decommissioned subscriptions, so it is not created |
 | Expired | The expiry date has passed. It is removed by the next run of the vending pipeline |
-| Waiting for creation | It is not in Azure (Resource Graph finds no exemption with the same name in that subscription). When it cannot be read, this state is not set |
+| To be created | It is not in Azure (Resource Graph finds no exemption with the same name in that subscription). When it cannot be read, this state is not set |
 | Expiring soon | 30 days or less until the expiry date (the same number of days as the notice to platform administrators; `alzkit.exemptions.WARN_DAYS`) |
 | Active | None of the above. Platform-wide ones are always active |
 
 - Users are shown those of landing zones they have a role on, and platform-wide ones (which apply to every landing zone).
 - MCSB policies are shown by display name, not by the definition name (GUID).
-- Opening one of a landing zone shows, for people who can submit requests, "Change, remove, or extend" (the policy exemption in 10.1).
+- Opening one that is in a landing zone definition shows, for people who can submit requests, "Change, remove or extend" (the policy exemption in 10.1).
 
 #### Permission ledger
 
@@ -894,8 +907,8 @@ The portal keeps no ledger, and overlays Resource Graph (`authorizationresources
 
 | State | How it is decided |
 |:--|:--|
-| Waiting for creation | It is in the access entries of the definition, but there is no assignment in Azure (the team's group does not exist yet, and so on). When Resource Graph cannot be read, this state is not set. It is not set for zone record permissions, because those are seen in the zone ledger |
-| Principal missing | The principal type of the assignment is Unknown, or it is not in Entra ID (only when Graph could be read) |
+| To be created | It is in the access entries of the definition, but there is no assignment in Azure (the team's group does not exist yet, and so on). When Resource Graph cannot be read, this state is not set. It is not set for zone record permissions, because those are seen in the zone ledger |
+| Principal not found | The principal type of the assignment is Unknown, or it is not in Entra ID (only when Graph could be read) |
 | Active | None of the above |
 
 - Principal names are looked up with Microsoft Graph using `id in (...)`, 15 at a time (what the portal's identity can read with User.ReadBasic.All,
@@ -905,7 +918,7 @@ The portal keeps no ledger, and overlays Resource Graph (`authorizationresources
 - Built-in role names are at tenant scope, so they are read with Resource Graph without a scope, and kept for 1 hour.
 - Users are shown the subscriptions they have a role on (and what is under them), and those of the custom Private DNS zones of those landing zones.
   Assignments inherited from management groups (platform identities, policy identities) are shown only to platform administrators. Those of the canary hierarchy are not shown.
-- Opening one of a landing zone shows, for people who can submit requests, "Change access" (granting permissions in 10.1).
+- Opening one of a landing zone shows, for people who can submit requests, "Change the users" (the access grant in 10.1).
   For those outside IaC, if they are still needed, move them into the access entries of the definition; if not, remove them in Azure (the portal does not remove them).
 
 ### 9.7 Introduction page
@@ -970,7 +983,8 @@ sequenceDiagram
 - Approval is done in the portal by platform administrators. Approval = merging the PR. Who approved is kept in the portal's records.
 - If approvers are set on the GitHub environment, one more approval on GitHub is needed before apply.
 
-The code is `src/alzportal/forms.py` (forms, and reading and writing definitions) and `src/alzportal/requests.py` (records, PRs, progress, approval).
+The code is `src/alzportal/request_kinds.py` (the kinds of request), `src/alzportal/forms.py` (forms, and reading and writing definitions), `src/alzportal/requests.py` (records, PRs, approval),
+`src/alzportal/request_checks.py` (checks before sending) and `src/alzportal/request_progress.py` (progress).
 
 ### 10.1 Kinds
 
@@ -978,41 +992,47 @@ The kind of a request is decided by which items of a configuration file it chang
 
 | Kind | Items changed | Who can submit |
 |:--|:--|:--|
-| Subscription vending | A new definition (name, display name, person responsible, destination, budget, access, network) | Signed-in people |
+| Subscription vending | A new definition (name, display name, person responsible, destination, budget, access, network, sets of services) | Signed-in people |
 | VNet vending and expansion | `networks` | Owners and Contributors of that landing zone |
-| Granting permissions | `access` (teams and apps are chosen from those that have a definition) | Same as above |
-| Changing the budget | `budget` | Same as above |
-| Changing the display name and person responsible | `display_name`, `owner` | Same as above |
+| AI services | `networks`, and `ai` in `services` | Same as above |
+| Data services | `data` in `services` | Same as above |
+| Databricks service | `databricks` in `services` | Same as above |
+| Access grant | `access` (teams and apps are chosen from those that have a definition) | Same as above |
+| Budget change | `budget` | Same as above |
+| Display name and owner change | `display_name`, `owner` | Same as above |
 | Policy exemption | `exemptions` | Same as above |
-| Changing Defender for Cloud plans | `defender_plans` | Same as above |
-| Decommissioning a subscription | `decommissioned` | Same as above |
-| Purchasing reservations | `purchases` (add only) | Same as above |
-| Creating a Private DNS zone | `private_dns_zones` (add only; cannot be submitted for sandbox) | Same as above |
-| Opening the firewall | `firewall_rules` (only for corp landing zones that have a VNet) | Same as above |
-| Creating a team | A new team definition (name, display name, description, team administrators, app registrations) | Signed-in people |
-| Changing a team | `display_name`, `description`, `admins` of the team definition | Team administrators of that team and platform administrators |
-| Registering an app | `applications` of the team definition (add, change; cannot be removed) | Same as above |
-| Creating an account | (Not made into a PR. After approval, the portal creates it in Entra ID) | Same as above |
-| Reserving and releasing addresses | `reservations` in the platform settings | Signed-in people |
+| Defender for Cloud plan change | `defender_plans` | Same as above |
+| Subscription decommissioning | `decommissioned` | Same as above |
+| Reservation purchase | `purchases` (add only) | Same as above |
+| Private DNS zone creation | `private_dns_zones` (add only; cannot be submitted for sandbox) | Same as above |
+| Firewall rules | `firewall_rules` (only for corp landing zones that have a VNet) | Same as above |
+| Team creation | A new team definition (name, display name, description, team administrators, app registrations) | Signed-in people |
+| Team change | `display_name`, `description`, `admins` of the team definition | Team administrators of that team and platform administrators |
+| App registration | `applications` of the team definition (add, change; cannot be removed) | Same as above |
+| Use AI | `ai` of the team definition | Same as above |
+| Use data | `data` of the team definition | Same as above |
+| Use Databricks | `databricks` of the team definition | Same as above |
+| Account creation | (Not made into a PR. After approval, the portal creates it in Entra ID) | Same as above |
+| Address reservation and release | `reservations` in the platform settings | Signed-in people |
 | Platform settings | `regions`, `custom_dns_suffixes`, `budgets`, `contacts`, `notifications`, `agents`, `purchases`, `ai_models`, `tags` in the platform settings | Platform administrators |
 | Platform configuration | `profile`, `toggles` in the platform settings | Platform administrators |
 | Platform-wide exemptions | `benchmark_exemptions` in the platform settings | Platform administrators |
-| Firewall common rules | `firewall_rules`, `dns_forwarding_rules` in the platform settings | Platform administrators |
-| Questions | (Not made into a PR) | Signed-in people |
+| Common firewall rules | `firewall_rules`, `dns_forwarding_rules` in the platform settings | Platform administrators |
+| Question | (Not made into a PR) | Signed-in people |
 
-- The 3 team kinds change the team definition ([DES-008](DES-008-teams.en.md) 10.5). Creating an account does not change a definition.
-  After approval, the portal creates it when the requester receives it (`POST /api/requests/{number}/account`; [DES-008](DES-008-teams.en.md) 10.6). The 5 kinds from "Reserving and releasing addresses"
-  to "Firewall common rules" change the platform settings. The others change items of the landing zone definition.
+- The 6 team kinds (from "Team creation" to "Use Databricks") change the team definition ([DES-008](DES-008-teams.en.md) 10.5). Creating an account does not
+  change a definition.
+  After approval, the portal creates it when the requester receives it (`POST /api/requests/{number}/account`; [DES-008](DES-008-teams.en.md) 10.6). The 5 kinds from "Address reservation and release"
+  to "Common firewall rules" change the platform settings. The others change items of the landing zone definition.
 - Platform administrators can submit for every landing zone.
-- Who can submit is decided the same way as Home (chapter 4), by reading Azure roles. The portal has no ledger of permissions.
+- Who can submit is decided the same way as Home (chapter 4), by reading Azure roles. The portal keeps no permission records of its own.
 - One landing zone (team) can have only one request in progress. If two proceed at the same time, the one merged later stops on the overlapping PR.
   A landing zone and a team with the same name are counted as different targets.
   The platform settings are also one file, so only one request can be in progress (counting the 5 kinds that change the platform settings together).
   What is counted is requests waiting to be approved or rejected.
-- Of the kinds in the requirements (FR-PRT-02), the following cannot be submitted yet, because the landing zone definition has no place to write them.
-  In the meantime, ask through a question.
+- The following are not among the kinds of requests.
 
-| Kinds not available yet | Reason |
+| Not a kind of request | Reason |
 |:--|:--|
 | DNS records, registering resource providers | Users are Owners of their own subscriptions, so they can do these themselves ([ADR-0033](../adr/ADR-0033-users-own-their-subscription.en.md)). Records in Private DNS zones created by request are also registered by Owners and Contributors themselves. They will be added if something needed on the platform side comes up |
 | Cancelling a landing zone (`removed`) | It deletes VNets and other resources, so platform administrators do it with a PR ([OPS-004](../operations/OPS-004-vending.en.md)) |
@@ -1025,7 +1045,8 @@ The kind of a request is decided by which items of a configuration file it chang
 - The choices of selection fields are the values written in the schema, as they are (their meaning is written in the field description).
 - Items that you add with a name of your own (regions, common tags) are added with a name field and an "Add" button, and removed with "Remove".
   Fixed values (`deployed_by` of the common tags) are shown as fields that cannot be changed.
-- When granting permissions, the principal is written as an Entra ID object ID. There is no field to search by name and choose yet (chapter 13).
+- When granting permissions, teams and apps are chosen by display name from those that have a definition. People and other identities are written as an
+  Entra ID object ID.
 - At submission, the server side checks in the following order. What to fix is returned all together, field by field.
   1. Whether it matches the schema. Whether a reason is written.
   2. Whether anything changes compared with the current definition.
@@ -1036,6 +1057,8 @@ The kind of a request is decided by which items of a configuration file it chang
        Requests that make a VNet smaller, and requests that change whether it is for AI workloads (below).
      - Requests that change the size of a vended subnet. Subnets are left to the user after they are made, and changing the definition does not change Azure.
      - Requests that remove an app registration of a team ([DES-008](DES-008-teams.en.md)).
+     - Requests that remove a set of AI services, data services or Databricks, that switch one between shared and dedicated, and that take away a team's place
+       in data or Databricks, because the data inside would be deleted too.
   4. The same validation as CI (`alzkit validate`). Rules that cross files, such as overlaps with other landing zones, are also found here.
   5. Whether it matches the current state of Azure.
      - Whether a newly vended VNet, and what is added when growing one, fit in the current free space (9.3). If not, it tells the size that can be vended now.
@@ -1043,6 +1066,7 @@ The kind of a request is decided by which items of a configuration file it chang
        it tells their counts and refuses (Azure cannot remove a subnet in use, and the apply fails).
      - Whether the subnets to add fit in the free space of the VNet in Azure. Subnets that users made also use the free space.
        When the same request grows the VNet, the free space grows, so this is not checked (the validation in 4 checks it on the definition).
+     - Whether the VNet in Azure already has a subnet with the same name as one to add. If a user made one, the apply tries to overwrite it.
      - Whether it contends with requests in progress for other landing zones. In progress means waiting for approval, or approved and not yet applied
        (nothing has been made in Azure yet). A new landing zone that uses the same subscription, and a VNet that does not fit together with them, are refused.
      - Whether newly written principals of permissions are in Entra ID. For those written by object ID, whether the type (user, group,
@@ -1076,27 +1100,28 @@ The kind of a request is decided by which items of a configuration file it chang
 | State | How it is decided | Who acts next |
 |:--|:--|:--|
 | Checking | The PR checks have not finished | (Wait) |
-| Checks failed | At least one PR check failed | Platform administrators (reject, or rerun the checks) |
+| Check failed | At least one PR check failed | Platform administrators (reject, or rerun the checks) |
 | Waiting for approval | All PR checks passed | Platform administrators |
 | Applying | Approved and the PR merged. The vending pipeline has not finished | (Wait) |
 | Done | The vending pipeline succeeded | - |
 | Apply failed | The vending pipeline failed | Platform administrators (go on in the order shown on the screen; it also arrives as a GitHub issue) |
 | Rejected | A platform administrator rejected it with a reason. This also happens when the PR was closed on the GitHub side | The requester (fix it and submit again) |
 | Withdrawn | The requester withdrew it before approval | - |
-| Could not submit | After it was recorded, a PR could not be created on GitHub | The requester (submit again) |
-| Waiting for receipt | The account creation was approved. The requester has not received it yet | The requester (receive it) |
+| Not sent | After it was recorded, a PR could not be created on GitHub | The requester (submit again) |
+| Ready to receive | The account creation was approved. The requester has not received it yet | The requester (receive it) |
 
 - While a screen is open, the portal asks GitHub. The same request is asked at most once every 10 seconds, however many people are looking.
 - Only those "Waiting for approval" can be approved. The merge specifies the PR content (commit) at the time of approval, so
   a PR that was rewritten after it was looked at is not merged.
 - For a landing zone that creates a new subscription, the applying and done screens say that applying can take long (it waits until the
   permissions take effect; [DES-006](DES-006-vending.en.md)) and that the budget is added later.
-- For a landing zone that uses an existing subscription, approval checks that the platform administrator has prepared it
+- For a landing zone that uses an existing subscription, approval checks that the preparation is done
   (steps 1 and 2 of "Vend (use an existing subscription)" in [OPS-004](../operations/OPS-004-vending.en.md)):
   whether the subscription is under the top management group (Azure Resource Graph), and whether the vending identity is
   an owner of the subscription (role assignments; those at a resource group scope do not count). If not, it tells what is not done and
   does not merge. When these cannot be read, it does not merge either (wait a little and approve again).
-  - This is checked at approval, not at submission, because the platform administrator prepares it after the request and before the approval.
+  - This is checked at approval, not at submission, because the owner of that subscription (usually a platform administrator) prepares it after the request
+    and before the approval.
   - The plan of the vending pipeline does not read inside the subscription, so it passes even when the preparation is not done,
     and the apply after the merge fails for lack of permissions.
 - When a check fails, the request screen shows why on the row of that check, so that platform administrators and requesters can tell
@@ -1110,7 +1135,8 @@ The kind of a request is decided by which items of a configuration file it chang
   - "Process completed with exit code N", which GitHub always adds to a failed step, is not a reason, so it is not shown.
     For a check that writes no reasons, and when the annotations cannot be read, only the link to the check log is shown.
 - When the apply fails, the failed jobs and the reasons the pipeline wrote are shown under "What failed" on the request screen
-  (the same mechanism as the reasons of failed checks; the requester sees them too). Platform administrators are shown what to do next, in order.
+  (the same mechanism as the reasons of failed checks; the requester sees them too). The pipeline retries temporary failures automatically (7.2).
+  For when the retry does not start, and when it still does not pass, platform administrators are shown what to do next, in order.
   1. Press "Retry what failed". The portal asks GitHub to rerun the failed jobs of that run
      (`POST /actions/runs/<run>/rerun-failed-jobs`). The apply job starts again from the plan and runs with the latest definitions on `main`
      (`CHECKOUT_REF` in `.github/workflows/terraform.yaml`), so it does not roll back requests approved later
@@ -1123,6 +1149,7 @@ The kind of a request is decided by which items of a configuration file it chang
   - When GitHub does not accept the retry (already running, or the run is older than 30 days), the portal says so.
 - When a request stays in Checking or Applying, the portal does not keep people waiting. It shows why and what to do next.
   - The applying run is waiting for an approval of the GitHub environment (the state of the run is `waiting`): the portal tells platform administrators that approving on GitHub lets it continue
+  - The first Databricks service in the company is waiting for an administrator to set it up (up to 1 hour): the portal shows the setup steps and the screens to open
   - The checks have not started after 15 minutes (the PR has no checks; the same when the PR was never created): the portal says to withdraw the request and submit it again
   - There is no applying run 15 minutes after the approval (GitHub sometimes does not create the run): the portal tells platform administrators to deploy from "Administration".
     When a later run of the platform pipeline succeeds, the request becomes Done (for the same reason as above)
@@ -1164,12 +1191,15 @@ What we accept:
 - In the same way, it can change the settings changed in operations. What it can do is: change notification recipients (notifications stop arriving), change budget amounts,
   add secondary regions (if deployed, the hubs and other resources of that region are created) or remove them (only while the platform is not deployed), add or remove address reservations,
   add or remove common tags, change the platform configuration (profile and toggles), add platform-wide exemptions (recommendations stop appearing),
+  change the firewall common rules and the DNS forwarding rules, change the AI models, the agent limits and the suffixes for custom Private DNS zones,
   and raise the purchase limit.
   In the platform configuration, it can place costly parts (which cost money) or remove Defender plans and guardrails.
   The repository that the identities trust cannot be changed.
 - A hijacked portal can also start the retry of a failed vending apply. What gets applied is only the definitions on `main`.
-- Deploying and destroying the platform are features the portal is meant to have, so a hijacked portal can start them too. What destroy removes is
-  only what the platform created; the subscriptions themselves and the resources users created are not removed ([OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md)).
+- Deploying and destroying the platform are features the portal is meant to have, so a hijacked portal can start them too. The subscriptions
+  themselves are not removed. Of the users' resources, only those placed in the network resource groups of the vended subscriptions are removed with them.
+  When "Also delete what normally stays" is chosen, the log export destination, the team groups and the app registrations are removed too
+  ([OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md)).
 - The protection of `main` cannot be set from the code of this repository. If it is not set, `main` can be changed without passing the checks above.
 - The read-only identity (`plan`) can also be used from code placed on a branch. What it can read is the Azure configuration and the Terraform state.
 - A hijacked portal can create accounts in the tenant without approval (`User.Create` is a tenant-wide permission). The accounts it creates
@@ -1182,18 +1212,18 @@ The input for the whole platform is split into 2 files (FR-PRT-27).
 | File | Content | How to change it |
 |:--|:--|:--|
 | `config/platform.yaml` | What is decided at seeding. Top-level management group, tenant, platform subscriptions and the always-on part's subscription, repository, whether new subscriptions can be created | Change it with a PR and seed again ([OPS-001](../operations/OPS-001-initial-setup.en.md)). It cannot be changed from the portal |
-| `config/settings.yaml` | What is changed in operations. Regions and address spaces, address reservations, budgets, notification recipients, scheduled notifications, AI models, common tags, the platform configuration (the profile, and toggles changed from it), platform-wide exemptions, firewall common rules and DNS forwarding rules | Portal requests (the 5 kinds below). It can also be changed with a PR |
+| `config/settings.yaml` | What is changed in operations. Regions and address spaces, address reservations, budgets, notification recipients, scheduled notifications, AI models, agent limits, the suffixes for custom Private DNS zones, the reservation purchase limit, common tags, the platform configuration (the profile, and toggles changed from it), platform-wide exemptions, firewall common rules and DNS forwarding rules | Portal requests (the 5 kinds below). It can also be changed with a PR |
 
 They are split so that what the portal can change is decided per file (10.5). If it were decided per item, CI would have to
 read the content of a change to decide, and the protection would get complicated.
 
 | Kind | Who can submit | Items changed |
 |:--|:--|:--|
-| Reserving and releasing addresses | Signed-in people | `reservations` (ranges used outside Azure; name, range, use) |
+| Address reservation and release | Signed-in people | `reservations` (ranges used outside Azure; name, range, use) |
 | Platform settings | Platform administrators | `regions`, `custom_dns_suffixes`, `budgets`, `contacts`, `notifications`, `agents`, `purchases`, `ai_models`, `tags` |
 | Platform configuration | Platform administrators | `profile` (`free` / `production`) and `toggles` (toggles changed from the profile; [ADR-0035](../adr/ADR-0035-toggles-can-be-changed-one-by-one.en.md)) |
 | Platform-wide exemptions | Platform administrators | `benchmark_exemptions` (policies of Microsoft Cloud Security Benchmark excluded in all subscriptions of the platform; [DES-003](DES-003-governance.en.md) section 3.9) |
-| Firewall common rules | Platform administrators | `firewall_rules` (traffic allowed from every spoke) and `dns_forwarding_rules` (the forwarding rules of DNS Private Resolver). 10.9 |
+| Common firewall rules | Platform administrators | `firewall_rules` (traffic allowed from every spoke) and `dns_forwarding_rules` (the forwarding rules of DNS Private Resolver). 10.9 |
 
 - Forms, checks, approval, and progress are the same as other requests. The form is built from `schemas/settings.schema.json`.
   It is applied by the platform pipeline. Reservations become static allocations in IPAM ([DES-005](DES-005-network.en.md) chapter 2).
@@ -1242,7 +1272,7 @@ and the reasoning is in [ADR-0037](../adr/ADR-0037-reservation-purchases.en.md).
 - An add-only request (10.2). What has been bought can be neither changed nor removed.
 - The SKU field shows the selectable SKUs as suggestions (`GET /api/purchases/skus`). When the kind and region are chosen, they are read from the reservation catalog
   (`Microsoft.Capacity/catalogs`). They are kept for 1 hour per kind and region.
-- "Estimate" shows an estimate before submission (`POST /api/purchases/estimate`).
+- "Get an estimate" shows an estimate before submission (`POST /api/purchases/estimate`).
 - At submission, what is newly bought is estimated from retail prices (`alzkit.purchases.estimate`; the retail price of the catalog's meter,
   in the billing currency, × the quantity). The following are returned as things to fix.
   - Reservations whose amount cannot be calculated (SKUs not in the catalog, terms or payment options that cannot be chosen for that SKU). The position is the SKU field of that reservation.
@@ -1263,7 +1293,7 @@ A request that adds a custom Private DNS zone to `private_dns_zones` in the land
 
 - An add-only request (10.2). A created zone cannot be removed by a request (its records would be removed too, so ask a platform administrator). It cannot be submitted for sandbox.
 - The naming rules (under `custom_dns_suffixes` in the platform settings, not starting with `privatelink`, not overlapping with shared zones) are
-  checked by the same validation as CI (3 in 10.2). The field description comes with the suffixes that can be used.
+  checked by the same validation as CI (4 in 10.2). The field description comes with the suffixes that can be used.
 - The definitions in the release may be old, so overlaps with other landing zones (the same name, and names where one is under the other) are
   also checked against the definitions on `main` in GitHub. They must also not overlap with zones that other requests in progress are trying to add.
 - The last protection is the PR validation (`alzkit validate`) and Azure (two zones with the same name cannot be created in the same resource group).
@@ -1276,9 +1306,9 @@ A request that changes `firewall_rules` in the landing zone definition (FR-NET-1
 - This is not an add-only request. The existing rules are in the form, and they can be changed or removed (removing only stops traffic, so it can be undone).
 - Above the form, traffic already allowed by the common rules is shown (so that the same traffic does not need to be requested). The content can be checked in the ledger.
 - The combinations of kinds and items, how addresses and ports are written, overlapping names, being corp with a VNet, and the number that can be placed in the policy are
-  checked by the same validation as CI (3 in 10.2).
+  checked by the same validation as CI (4 in 10.2).
 - It can be submitted in free too (it stays in the definition and takes effect when Azure Firewall is placed). The form and the ledger show that it is not in effect.
-- Common rules are changed by platform administrators with the "Firewall common rules" request (it changes the platform settings; 10.6).
+- Common rules are changed by platform administrators with the "Common firewall rules" request (it changes the platform settings; 10.6).
   The forwarding rules of DNS Private Resolver (`dns_forwarding_rules`) are also changed with the same request.
 
 ## 11. Pipeline and tests
@@ -1291,10 +1321,13 @@ A third pipeline (`portal.yaml`) handles only the portal. It does not start the 
 | Browser tests (the same form as locally) | Start the portal with sample data and operate it in a browser | Same as above |
 | Building the release | Build the release with the screens that passed the tests. Pass it to the deploy job of the same run | Same as above |
 | Plan and checks | The `portal` stack | PR |
-| Identities and permissions | Apply of the `bootstrap` stack (the portal's identities, permissions, place for state) | Push to `main` |
+| Publishing the introduction page | Put the introduction page and the setup screens on GitHub Pages (only in the template repository) | Push to `main` |
+| Identities and permissions | Apply of the `bootstrap` stack (the CI identities, permissions, place for state) | Same as above |
+| Evaluating the agents | Evaluate them with `agents.yaml` before the release. If they fail, nothing is released | Same as above (when the instructions, tools, models or evaluation questions were changed) |
 | Apply | Put the release in storage, then apply the `portal` stack. A new revision is created | Same as above |
 | Live specs | Check the Container App and the sign-in settings by reading them directly from Azure (`tests/spec/test_portal.py`) | After apply |
 | Browser tests (live environment) | Actually sign in to the deployed portal and check it | Same as above |
+| Reporting the result | Open an issue on failure, and close it on success | After any of the above has finished |
 
 - Plan, checks, apply, and live specs use the same common workflow (`terraform.yaml`) as the platform stacks.
   The release is put in storage after the plan checks pass, right before apply.
@@ -1318,19 +1351,21 @@ There are 2 kinds of browser tests.
 | When | Every PR | Every deployment |
 
 Starting with sample data also works locally with the same command. Neither Azure nor GitHub is needed.
-The sample always runs with the `free` configuration, regardless of the profile chosen in the platform settings (`alzportal.demo.PROFILE`).
+The sample always runs with the `free` configuration, regardless of the profile chosen in the platform settings (`alzportal.demo_config.PROFILE`).
 Switching to `production` does not change the assumptions of the browser tests and unit tests. For the unit tests,
 CI also runs them with the settings switched to the profiles that are not chosen ([ADR-0007](../adr/ADR-0007-testing.en.md)).
 
 The sample does not use the files of the repository that portal requests rewrite (the platform settings, the
 landing zone definitions and the team definitions) either; it replaces them with those of the sample
-(`alzportal.demo.sample_repo`). Changing a budget or the frequency of notifications in operations does not
+(`alzportal.demo_config.sample_repo`). Changing a budget or the frequency of notifications in operations does not
 change the screens of the sample or the tests that check them. What is decided in the design (policies, the
 hierarchy, the contents of the profiles and so on) and what is decided at seeding are read from the repository.
 
 ## 12. Initial setup done by people
 
-The only things people do outside the portal are the following 2 (FR-PRT-26). The steps are written in [OPS-001](../operations/OPS-001-initial-setup.en.md).
+Until the portal is in use, the only things people do outside the portal are the following 2 (FR-PRT-26). Besides these, only when the company creates its first
+data services and its first Databricks service, each needs one setup on its own administration screens ([OPS-004](../operations/OPS-004-vending.en.md)).
+The steps are written in [OPS-001](../operations/OPS-001-initial-setup.en.md).
 
 | Work | Why a person is needed |
 |:--|:--|
@@ -1344,6 +1379,8 @@ Seeding creates the following for the portal.
 | Resource group, storage account, container for releases | The storage account is protected by a policy that denies deletion (because it holds the request records) |
 | Container Apps environment | The portal's host name is decided per environment |
 | Table for records (`records`) | Chapter 6 |
+| The portal's managed identity | Its Azure permissions are assigned by the `bootstrap` stack (chapter 4) |
+| Foundry resource and project of the agents | 9.5. The models are placed by the `portal` stack |
 | Key Vault | Holds the GitHub App key. Permissions are decided only by Azure roles. After deletion it can be restored for 7 days, and during that time it cannot be fully deleted |
 | Role `<root_id>-portal-signing` | Can only import the key, read its public part and tags, and sign. It can be assigned only on the portal's resource group. The assignment to the portal's identity is done by the `bootstrap` stack |
 | Role `<root_id>-portal-mail` | Can only send scheduled notification emails (read and write on the sending endpoint). Where it can be assigned and who assigns it are the same as above |
@@ -1352,23 +1389,9 @@ Seeding creates the following for the portal.
 | Assignment of the app role `admin` to the person who ran it | The first platform administrator |
 | Tenant-wide consent to the permissions needed for sign-in (`openid`, `profile`, `email`) | Users are not asked for consent at their first sign-in. Sign-in works even in tenants that forbid user consent |
 
-Seeding writes the app registration ID, the portal's host name, and the region where the always-on part is placed (the primary region) to `config/seed.yaml`.
+Seeding writes the app registration ID, the client ID of the read-only identity (`plan`), the portal's host name, and the region where the always-on part is
+placed (the primary region) and its short name to `config/seed.yaml`.
 They are not secrets. They are committed.
 
 Key Vault and the roles are created by seeding, not by Terraform, so that the CI identities are not given the right to create
 Key Vaults or role definitions. If a CI identity could recreate the place where the key is kept, there would be one more way to reach the key.
-
-## 13. Build order
-
-Each step is deployed to the live environment, and the next step starts only after the browser tests pass.
-
-| Order | Content | Status |
-|:--|:--|:--|
-| 1 | The base. Sign-in, permission checks, Home, documents, pipeline, 2 kinds of tests | Done (deployed to the live environment; the live specs and the browser tests of the deployed portal passed) |
-| 2 | GitHub App initial setup, deploying and destroying the platform, progress | Built. Passed up to the browser tests with sample data. In the live environment, the GitHub App was created and installed from the setup page, and the deploy button started the pipeline, which passed on the first attempt (2026-12-21). The destroy button has not been pressed live yet |
-| 3 | Requests (forms, PRs, approval, progress), questions | Built. Passed up to the browser tests with sample data. Reading and writing records was checked with the live table. The communication with GitHub was also checked in the live environment. A request (to vend and grow a VNet) submitted and approved in the portal made the GitHub App create and merge the PR, and the vending pipeline applied it (2026-12-21) |
-| 4 | Architecture diagram | Built. Passed up to the browser tests with sample data. Reads from Azure were checked in the live environment. Reading the run status (showing a deployment in progress) was also checked live (2026-12-21) |
-| 5 | Costs (including cost allocation), security, compliance, recommendations | Done (the browser tests with sample data and the browser tests of the deployed portal passed. The portal's identity could read the costs, scores, non-compliance, and recommendations of the live environment). The score trend was added in 7. The screen of platform-wide recommendations and exemptions (platform administrators) passed up to the browser tests with sample data. Reading management group exemptions will be checked in the live environment |
-| 6 | IP address management, platform settings | Built. The IP addresses screen passed the browser tests with sample data and the browser tests of the deployed portal (reading with the portal's identity). Platform settings and address reservation requests passed up to the browser tests with sample data. Reservations (static allocations in IPAM) will be checked with live specs by placing one sample in the live environment. The communication with GitHub will be checked after a platform administrator creates the GitHub App. The screen for choosing the platform configuration (profile and toggles) passed up to the browser tests with sample data. There is no field yet to search for the principal by name when granting permissions |
-| 7 | Scheduled notifications | Done (the browser tests with sample data passed. In the live environment, the scheduled notification job ran, and a test email sent from the job arrived. 2026-12-20) |
-| 8 | Agents (configuration advice, questions, investigation), usage limits, usage | Built. Passed up to the browser tests with sample data. The evaluations (`tests/agents/`) are run by the pipeline before release and once a week, and the last result is shown on the administration screen. They were run locally with the real models (gpt-6-luna for all 3, gpt-6.1-sol for grading), and all 7 questions passed (2026-12-20; one evaluation costs about JPY 13) |

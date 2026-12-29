@@ -2,8 +2,8 @@
 id: ADR-0015
 title: Allocate the platform cost in proportion to each user's cost
 status: approved
-updated: 2026-12-18
-source_hash: "585d26cbaf21"
+updated: 2026-12-29
+source_hash: "ce4c202c8092"
 ---
 
 # ADR-0015: Allocate the platform cost in proportion to each user's cost
@@ -27,11 +27,11 @@ If users look only at the cost of their own subscription, it looks lower than wh
   It is not divided separately by ingestion volume (to keep a single formula).
 - In a month where the total cost of all subscriptions is 0, P is divided equally by the number of vended
   subscriptions.
-  In a month with no vended subscriptions, nothing is allocated, and the screen shows "Not allocated".
+  In a month with no vended subscriptions, the screen shows "There are no vended subscriptions, so nothing is allocated."
 - A subscription with a negative cost (a month where refunds or credits exceed the cost) is counted as 0.
 - Amounts are rounded to the smallest unit of the currency. So that the rounded total equals P, one unit at a time
   is added in order of the largest remainder.
-- During the month, the same calculation is made with the actual cost so far, and shown as "Estimate". The previous
+- During the month, the same calculation is made with the actual cost so far, and shown as "an estimate". The previous
   month is calculated in the same way with the previous month's actual cost.
 - The results are not stored. They are calculated each time they are shown, from the copy of the costs read from
   Azure. The current month and the previous month can be viewed.
@@ -53,8 +53,8 @@ If users look only at the cost of their own subscription, it looks lower than wh
 
 - For a few days after the month changes, the amount for the previous month can move slightly as Azure's totals
   catch up.
-- Allocated amounts for months before the previous month cannot be viewed in the portal. Keeping the monthly amounts
-  will be considered once scheduled notifications can run.
+- Allocated amounts for months before the previous month cannot be viewed in the portal. The monthly amounts are not
+  kept.
 - The allocation is not reflected in invoices. Internal settlement is out of scope; the portal only goes as far as
   showing the allocated amounts.
 - While usage is low, the amount allocated to each subscription is larger than its own usage.

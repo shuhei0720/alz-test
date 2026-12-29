@@ -25,7 +25,7 @@ GitHub の非公開の報告を使う:
 - Terraform のスタックとモジュール（`stacks/`、`modules/`、`lib/`）と、それらが与える ID と権限
 - GitHub Actions のワークフロー（`.github/`）。フォークからの PR が触れられる範囲を含む
 - セルフサービスポータル（`src/alzportal/`、`portal/`）: サインイン、権限、申請の扱い、エージェント
-- `src/alzkit/` のツール
+- `src/alzkit/` のツールと、初期設定（`src/alzsetup/`、`portal/site/`）
 
 対象外:
 
@@ -41,5 +41,6 @@ GitHub の非公開の報告を使う:
   （[ADR-0010](docs/adr/ADR-0010-no-secrets.md)）。
 - Azure を変更できる ID は、`main` の内容で動くジョブだけを信頼する
   （[ADR-0034](docs/adr/ADR-0034-apply-identities-trust-only-main.md)）。
-- ポータルは Azure を直接変更しない。変更はすべて PR になる
-  （[ADR-0009](docs/adr/ADR-0009-portal-requests-become-pull-requests.md)）。
+- ポータルは、基盤や払い出しを直接変更しない。変更はすべて PR になる
+  （[ADR-0009](docs/adr/ADR-0009-portal-requests-become-pull-requests.md)）。直接行うのは、Entra ID の
+  チームのメンバーの足し引きと、承認されたアカウントの作成だけ。

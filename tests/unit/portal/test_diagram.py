@@ -15,8 +15,12 @@ from alzkit import config, naming
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo, i18n
-from alzportal.app import Services
+from alzportal import i18n
+from alzportal.api.common import Services
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DRIFTED_STACK, DemoGitHub
+from alzportal.demo_personas import BY_KEY
 from alzportal.diagram import (
     CONNECTED,
     MISSING,
@@ -43,11 +47,11 @@ from tests.unit.portal.conftest import sign_in
 
 pytestmark = pytest.mark.req("FR-PRT-20")
 
-TANAKA = demo.BY_KEY["tanaka"].principal
-SATO = demo.BY_KEY["sato"].principal
-YAMADA = demo.BY_KEY["yamada"].principal
+TANAKA = BY_KEY["tanaka"].principal
+SATO = BY_KEY["sato"].principal
+YAMADA = BY_KEY["yamada"].principal
 SALES, DATA, RECRUIT = (
-    demo.LANDING_ZONES[name] for name in ("sales-portal", "data-lab", "recruit-site")
+    LANDING_ZONES[name] for name in ("sales-portal", "data-lab", "recruit-site")
 )
 
 
@@ -142,7 +146,7 @@ def test_network_shows_which_spokes_reach_which_hub(diagram: Diagram, platform: 
 
 
 def test_spoke_that_is_not_connected_yet_is_drawn_as_waiting(
-    diagram: Diagram, azure: demo.DemoAzure, monkeypatch: pytest.MonkeyPatch
+    diagram: Diagram, azure: DemoAzure, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rows = [row | {"peerings": []} for row in azure.network()]
     monkeypatch.setattr(azure, "network", lambda: rows)
@@ -212,7 +216,10 @@ def test_admin_sees_everything_with_the_details(diagram: Diagram, platform: Plat
 
 
 def test_things_outside_the_configuration_are_shown_as_they_are(
-    diagram: Diagram, azure: demo.DemoAzure, platform: Platform, monkeypatch: pytest.MonkeyPatch
+    diagram: Diagram,
+    azure: DemoAzure,
+    platform: Platform,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     corp = naming.child_management_group_id(platform.root_id, "corp")
     groups = [*azure.management_groups(), {"name": "lab", "display_name": "Lab", "parent": corp}]
@@ -239,7 +246,7 @@ def test_things_outside_the_configuration_are_shown_as_they_are(
 
 @pytest.mark.req("FR-PRT-21")
 def test_nothing_is_deployed_when_the_platform_is_not_built(
-    diagram: Diagram, azure: demo.DemoAzure, platform: Platform
+    diagram: Diagram, azure: DemoAzure, platform: Platform
 ) -> None:
     azure.state = "none"
 
@@ -261,7 +268,7 @@ def test_nothing_is_deployed_when_the_platform_is_not_built(
 @pytest.mark.req("FR-PRT-21", "FR-PRT-23")
 def test_deploy_is_followed_stack_by_stack(
     diagram: Diagram,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     pipeline: Pipeline,
     repo: RepoPaths,
     later: Callable[[float], None],
@@ -320,14 +327,17 @@ def test_difference_found_by_the_daily_check_is_marked(diagram: Diagram) -> None
     shown = see(diagram)
 
     workspace = shown.one("運用ログの保存先")
-    assert (workspace["state"], shown.one(demo.DRIFTED_STACK)["state"]) == (DRIFTED, DRIFTED)
+    assert (workspace["state"], shown.one(DRIFTED_STACK)["state"]) == (DRIFTED, DRIFTED)
     assert workspace["reason"] == "設定と実環境に、まだ反映されていない差分があります。"
     assert shown.states("connectivity") == {OK}
 
 
 @pytest.mark.req("FR-PRT-21")
 def test_failure_is_marked_on_what_the_stack_builds(
-    diagram: Diagram, pipeline: Pipeline, azure: demo.DemoAzure, monkeypatch: pytest.MonkeyPatch
+    diagram: Diagram,
+    pipeline: Pipeline,
+    azure: DemoAzure,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run = pipeline.runs()[0]
     failed = {
@@ -358,7 +368,7 @@ def test_failure_is_marked_on_what_the_stack_builds(
 def test_what_azure_has_not_finished_is_not_shown_as_healthy(
     diagram: Diagram,
     pipeline: Pipeline,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     monkeypatch: pytest.MonkeyPatch,
     azure_state: str,
     state: str,
@@ -378,9 +388,7 @@ def test_what_azure_has_not_finished_is_not_shown_as_healthy(
     assert shown.one("vnet-alz-hub-jpe")["state"] == OK
 
 
-def test_diagram_is_drawn_without_github(
-    diagram: Diagram, hub: demo.DemoGitHub, github: Any
-) -> None:
+def test_diagram_is_drawn_without_github(diagram: Diagram, hub: DemoGitHub, github: Any) -> None:
     """GitHub App がまだなくても、Azure にあるものは見せる。状態は、Azure のものだけで決める。"""
     hub.installed = False
     github.forget()
@@ -431,7 +439,7 @@ def test_diagram_is_described_in_the_language_of_the_screen(client: TestClient) 
     assert stacks[:4] == ["1st", "2nd", "3rd", "4th"]
 
 
-def test_reasons_follow_the_language_of_the_screen(diagram: Diagram, azure: demo.DemoAzure) -> None:
+def test_reasons_follow_the_language_of_the_screen(diagram: Diagram, azure: DemoAzure) -> None:
     azure.state = "none"
 
     with i18n.using("en"):
@@ -455,11 +463,11 @@ def test_every_state_and_label_has_both_languages() -> None:
 def test_remembered_diagram_is_labelled_in_each_language(
     repo: RepoPaths,
     platform: Platform,
-    azure: demo.DemoAzure,
+    azure: DemoAzure,
     directory: Directory,
     pipeline: Pipeline,
     github: Any,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
 ) -> None:
     """Azure から読んだものを覚えている間も、呼び名は、見る人の言語で付ける。"""
     reads: list[str] = []
@@ -470,7 +478,7 @@ def test_remembered_diagram_is_labelled_in_each_language(
             reads.append(request.content.decode())
         return inner.handle_request(request)
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(handle))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(handle))
     remembered = Diagram(
         platform,
         config.load_hierarchy(repo.config),

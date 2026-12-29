@@ -15,9 +15,13 @@ from alzkit import amba, config, naming
 from alzkit.arm import ArmClient, ArmError
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo
-from alzportal.app import Services, create_app
+from alzportal.api.common import Services
+from alzportal.app import create_app
 from alzportal.auth import PRINCIPAL_HEADER, encode_principal
+from alzportal.demo_azure import DemoAzure, DemoCredential
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import PACE, DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
 from alzportal.directory import Directory
 from alzportal.github import GitHubError
 
@@ -95,7 +99,7 @@ def test_without_sign_in_nothing_is_answered(services: Services) -> None:
     for path in ("/api/session", "/api/subscriptions", "/api/docs", "/api/docs/DES-007"):
         assert client.get(path).status_code == 401
 
-    header = encode_principal(demo.BY_KEY["sato"].principal)
+    header = encode_principal(BY_KEY["sato"].principal)
     assert client.get("/api/session", headers={PRINCIPAL_HEADER: header}).status_code == 200
 
 
@@ -107,7 +111,7 @@ def test_identity_header_is_ignored_unless_it_came_through_sign_in(services: Ser
     ヘッダーを偽って別の人（基盤管理者を含む）になりすませないこと。
     """
     client = _deployed(services, through_sign_in=False)
-    header = encode_principal(demo.BY_KEY["tanaka"].principal)
+    header = encode_principal(BY_KEY["tanaka"].principal)
 
     for path in ("/api/session", "/api/subscriptions", "/api/docs"):
         assert client.get(path, headers={PRINCIPAL_HEADER: header}).status_code == 401
@@ -230,7 +234,7 @@ def test_azure_that_cannot_be_reached_is_reported_as_such(
         raise httpx.ConnectError("内部のホスト名", request=request)
 
     arm = ArmClient(
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(unreachable),
         sleep=lambda seconds: None,
     )
@@ -250,7 +254,7 @@ def test_azure_failure_does_not_leak_details(services: Services, platform: Platf
             403, json={"error": {"code": "AuthorizationFailed", "message": "内部の ID を含む文"}}
         )
 
-    arm = ArmClient(demo.DemoCredential(), transport=httpx.MockTransport(refuse))
+    arm = ArmClient(DemoCredential(), transport=httpx.MockTransport(refuse))
     broken = replace(services, directory=Directory(platform, arm, dict))
     client = TestClient(create_app(broken), raise_server_exceptions=False)
 
@@ -273,7 +277,7 @@ def test_only_administrators_reach_the_setup(client: TestClient) -> None:
 
 @pytest.mark.req("FR-PRT-26")
 def test_administrator_creates_and_installs_the_github_app(
-    client: TestClient, services: Services, hub: demo.DemoGitHub
+    client: TestClient, services: Services, hub: DemoGitHub
 ) -> None:
     services.demo.set_state("setup")
     sign_in(client, "tanaka")
@@ -313,7 +317,7 @@ def test_administrator_creates_and_installs_the_github_app(
 
 @pytest.mark.req("FR-PRT-26")
 def test_callback_that_did_not_start_here_changes_nothing(
-    client: TestClient, services: Services, vault: demo.DemoVault
+    client: TestClient, services: Services, vault: DemoVault
 ) -> None:
     """GitHub から戻ってきたリクエストは、この人がこの画面から始めたものだけを受け付ける。"""
     services.demo.set_state("setup")
@@ -338,7 +342,7 @@ def test_callback_that_did_not_start_here_changes_nothing(
 
 @pytest.mark.req("FR-PRT-26")
 def test_second_app_is_not_created_while_one_is_alive(
-    client: TestClient, services: Services, hub: demo.DemoGitHub
+    client: TestClient, services: Services, hub: DemoGitHub
 ) -> None:
     sign_in(client, "tanaka")
 
@@ -360,7 +364,7 @@ def test_forms_can_only_be_sent_to_the_portal_and_github(client: TestClient) -> 
 # --- 基盤のデプロイと削除 ---------------------------------------------------
 
 
-def _finish(hub: demo.DemoGitHub) -> None:
+def _finish(hub: DemoGitHub) -> None:
     """見本のパイプラインの時計を、動いている実行が終わるところまで進める。"""
     hub.clock = lambda: time.time() + 3600
 
@@ -376,7 +380,7 @@ def test_only_administrators_start_and_watch_the_pipeline(client: TestClient) ->
 
 @pytest.mark.req("FR-PRT-11", "FR-PRT-12", "FR-PRT-13")
 def test_administrator_deploys_and_follows_the_progress(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     sign_in(client, "tanaka")
     client.post("/api/demo/state", json={"state": "none"})
@@ -407,7 +411,7 @@ def test_administrator_deploys_and_follows_the_progress(
 
 @pytest.mark.req("FR-PRT-12")
 def test_destroy_needs_the_root_id_typed(
-    client: TestClient, hub: demo.DemoGitHub, platform: Platform
+    client: TestClient, hub: DemoGitHub, platform: Platform
 ) -> None:
     sign_in(client, "tanaka")
     before = len(hub.runs)
@@ -440,7 +444,7 @@ def test_destroy_needs_the_root_id_typed(
 )
 def test_deploy_tells_that_the_log_archive_will_be_locked(
     client: TestClient,
-    hub: demo.DemoGitHub,
+    hub: DemoGitHub,
     repo: RepoPaths,
     monkeypatch: pytest.MonkeyPatch,
     changes: dict[str, Any],
@@ -476,14 +480,14 @@ def test_deploy_check_says_when_the_settings_cannot_be_read(
 
 @pytest.mark.req("FR-PRT-12", "FR-CICD-09")
 def test_destroy_lists_what_users_placed_in_the_network_groups(
-    client: TestClient, azure: demo.DemoAzure, platform: Platform
+    client: TestClient, azure: DemoAzure, platform: Platform
 ) -> None:
     """基盤を消すと、払い出しのネットワークのリソースグループは、中のものごと消える。
 
     削除の確認の画面に、払い出しのスタックが作ったもの（VNet、NSG、経路表）と、AMBA のポリシーが
     作ったアラートのルールのほかを出す。
     """
-    definition = demo.LANDING_ZONES["sales-portal"]
+    definition = LANDING_ZONES["sales-portal"]
     found = naming.landing_zone(platform, "sales-portal", definition, definition["subscription_id"])
     group = next(iter(found["networks"].values()))["resource_group_id"]
     rule = f"{group}/providers/Microsoft.Insights/metricAlerts/vnet-ddos-attack"
@@ -539,7 +543,7 @@ def test_second_start_is_refused_while_one_is_running(client: TestClient) -> Non
 
 
 @pytest.mark.req("FR-PRT-12", "FR-PRT-26")
-def test_pipeline_waits_for_the_setup(client: TestClient, hub: demo.DemoGitHub) -> None:
+def test_pipeline_waits_for_the_setup(client: TestClient, hub: DemoGitHub) -> None:
     sign_in(client, "tanaka")
     client.post("/api/demo/state", json={"state": "setup"})
 
@@ -576,7 +580,7 @@ def test_github_failure_leaves_the_rest_of_the_portal_working(
 
 @pytest.mark.req("FR-PRT-11")
 def test_github_failure_that_waiting_does_not_fix_says_so(
-    client: TestClient, services: Services, hub: demo.DemoGitHub
+    client: TestClient, services: Services, hub: DemoGitHub
 ) -> None:
     """App の権限が変わった、App が外された。待っても直らないので、「少し待って」とは言わない。"""
     sign_in(client, "tanaka")
@@ -611,9 +615,9 @@ REASON = "月末のバッチ処理のために、サブネットを 1 つ足し�
 BUDGET = {"kind": "budget", "landing_zone": "sales-portal", "value": {"budget": 50000}}
 
 
-def _checked(hub: demo.DemoGitHub) -> None:
+def _checked(hub: DemoGitHub) -> None:
     """見本の GitHub の時計を進めて、検査や適用を終わらせる。"""
-    passed = hub.clock() + 5 * demo.PACE
+    passed = hub.clock() + 5 * PACE
     hub.clock = lambda: passed
 
 
@@ -674,7 +678,7 @@ def test_team_requests_are_for_the_admins_of_the_team(client: TestClient) -> Non
 
 @pytest.mark.req("FR-IAM-10", "FR-PRT-29")
 def test_new_team_gets_its_group_when_the_request_is_applied(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     sign_in(client, "yamada")
     value = {"name": "press", "display_name": "広報チーム", "admins": ["yamada@example.com"]}
@@ -698,10 +702,10 @@ def test_new_team_gets_its_group_when_the_request_is_applied(
 
 @pytest.mark.req("FR-PRT-04", "FR-PRT-05", "FR-PRT-06")
 def test_request_is_approved_by_an_administrator_and_applied(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     # 佐藤が、山田を、営業ポータルの閲覧者に足す。
-    yamada = demo.BY_KEY["yamada"].principal.object_id
+    yamada = BY_KEY["yamada"].principal.object_id
     sign_in(client, "sato")
     access = client.get("/api/requests/form?kind=access&landing_zone=sales-portal").json()["value"]
     access["access"].append({"principal_id": yamada, "principal_type": "User", "role": "reader"})
@@ -743,9 +747,7 @@ def test_request_is_approved_by_an_administrator_and_applied(
 
 
 @pytest.mark.req("FR-PRT-06")
-def test_failed_apply_is_retried_by_an_administrator(
-    client: TestClient, hub: demo.DemoGitHub
-) -> None:
+def test_failed_apply_is_retried_by_an_administrator(client: TestClient, hub: DemoGitHub) -> None:
     hub.apply_fails = True
     sign_in(client, "sato")
     sent = client.post("/api/requests", json={**BUDGET, "reason": REASON})
@@ -798,7 +800,7 @@ def test_problems_in_a_request_come_back_with_their_place(client: TestClient) ->
 
 
 def test_second_request_and_late_decisions_are_refused_with_the_reason(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     sign_in(client, "sato")
     number = client.post("/api/requests", json={**BUDGET, "reason": REASON}).json()["id"]
@@ -815,9 +817,7 @@ def test_second_request_and_late_decisions_are_refused_with_the_reason(
 
 
 @pytest.mark.req("FR-PRT-11")
-def test_requests_close_while_there_is_no_platform(
-    client: TestClient, hub: demo.DemoGitHub
-) -> None:
+def test_requests_close_while_there_is_no_platform(client: TestClient, hub: DemoGitHub) -> None:
     sign_in(client, "sato")
     number = client.post("/api/requests", json={**BUDGET, "reason": REASON}).json()["id"]
     _checked(hub)
@@ -886,7 +886,7 @@ def test_platform_settings_are_requested_by_administrators_and_reservations_by_a
 
 @pytest.mark.req("FR-PRT-11", "FR-PRT-27")
 def test_platform_settings_are_changed_before_the_platform_is_deployed(
-    client: TestClient, hub: demo.DemoGitHub
+    client: TestClient, hub: DemoGitHub
 ) -> None:
     sign_in(client, "tanaka")
     client.post("/api/demo/state", json={"state": "none"})

@@ -13,15 +13,20 @@ from fastapi.testclient import TestClient
 from alzkit import config
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo, i18n
 from alzportal import forms as forms_module
-from alzportal.forms import KINDS, Change, Forms, Invalid, localized, path
+from alzportal import i18n
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_teams import TEAMS
+from alzportal.forms import Change, Forms, Invalid, localized, path
+from alzportal.request_kinds import KINDS
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
 KIND = {kind.key: kind for kind in KINDS}
 NETWORK = KIND["network"]
-SALES = demo.LANDING_ZONES["sales-portal"]
+SALES = LANDING_ZONES["sales-portal"]
 
 
 def _refs(node: Any) -> list[str]:
@@ -227,7 +232,10 @@ def test_definition_passes_the_same_checks_as_ci(forms: Forms, repo: RepoPaths) 
     sandbox = {key: value for key, value in SALES.items() if key not in left_out}
     sandbox["management_group"] = "sandbox"
     existing = config.read_yaml(repo.config / "landing-zones" / "sales-portal.yaml")
-    taken = {**demo.LANDING_ZONES["data-lab"], "subscription_id": existing["subscription_id"]}
+    taken = {
+        **LANDING_ZONES["data-lab"],
+        "subscription_id": existing["subscription_id"],
+    }
 
     assert [
         problem["location"]
@@ -237,7 +245,7 @@ def test_definition_passes_the_same_checks_as_ci(forms: Forms, repo: RepoPaths) 
         {"location": "/networks", "message": "sandbox には VNet を払い出せません"}
     ]
     # ほかの払い出しとの重なりも、見つける（配布物に入っている定義と比べる）。
-    assert forms.problems(NETWORK, "data-lab", demo.LANDING_ZONES["data-lab"]) == []
+    assert forms.problems(NETWORK, "data-lab", LANDING_ZONES["data-lab"]) == []
     (overlap,) = forms.problems(NETWORK, "data-lab", taken)
     assert overlap["location"] == ""
     assert overlap["message"].startswith("config/landing-zones/sales-portal.yaml: ")
@@ -286,7 +294,7 @@ def test_changes_are_told_in_the_words_of_the_form(forms: Forms) -> None:
     ]
     assert forms.merged(KIND["details"], SALES, renamed)["budget"] == SALES["budget"]
     # 新しい払い出しでは、書いたものが、すべて「足す」になる。
-    new = forms.changes(KIND["subscription"], None, demo.LANDING_ZONES["recruit-site"])
+    new = forms.changes(KIND["subscription"], None, LANDING_ZONES["recruit-site"])
     assert Change("表示名", "", "採用サイト") in new
     assert all(change.before == "" for change in new)
 
@@ -511,7 +519,10 @@ def test_problems_of_the_checks_are_in_the_language_of_the_screen(
     sandbox = {key: value for key, value in SALES.items() if key not in left_out}
     sandbox["management_group"] = "sandbox"
     existing = config.read_yaml(repo.config / "landing-zones" / "sales-portal.yaml")
-    taken = {**demo.LANDING_ZONES["data-lab"], "subscription_id": existing["subscription_id"]}
+    taken = {
+        **LANDING_ZONES["data-lab"],
+        "subscription_id": existing["subscription_id"],
+    }
 
     with i18n.using("en"):
         english = forms.problems(NETWORK, "sales-portal", sandbox)
@@ -529,11 +540,11 @@ def test_problems_of_the_checks_are_in_the_language_of_the_screen(
 
 
 def test_api_returns_the_problems_of_the_checks_in_the_language_of_the_screen(
-    client: TestClient, hub: demo.DemoGitHub, vault: demo.DemoVault
+    client: TestClient, hub: DemoGitHub, vault: DemoVault
 ) -> None:
     """`Accept-Language: en` なら英語。なければ、これまでと同じ日本語（ADR-0048）。"""
     hub.exists = hub.installed = True
-    vault.key = {"key": demo.jwk(hub.key), "tags": {"app_id": str(hub.APP_ID), "slug": hub.SLUG}}
+    vault.key = {"key": jwk(hub.key), "tags": {"app_id": str(hub.APP_ID), "slug": hub.SLUG}}
     sign_in(client, "sato")
     # 宛先を、名前ではなくアドレスで書いた application のルール（形は、スキーマに合っている）。
     rule = {
@@ -679,7 +690,7 @@ def test_ai_service_is_asked_with_the_network_it_needs(forms: Forms) -> None:
     form = forms.schema(kind)
     ai = form["properties"]["services"]["properties"]["ai"]
     team = ai["properties"]["users"]["items"]["properties"]["team"]
-    assert team["enum"] == sorted(demo.TEAMS)
+    assert team["enum"] == sorted(TEAMS)
     assert "11 万円" in ai["properties"]["gateway"]["x-cost"]
     assert forms.initial(kind, SALES)["services"] == {"ai": {}}
 

@@ -2,14 +2,14 @@
 id: DES-001
 title: Architecture (overall design)
 status: approved
-updated: 2026-12-23
-source_hash: "ac6540188b0b"
+updated: 2026-12-29
+source_hash: "d1be0d3e95b8"
 ---
 
 # Architecture (overall design)
 
 This document sets the overall approach for meeting the [requirements](../requirements/REQ-001-requirements.en.md).
-Details per stack are added as detailed design documents in each phase. The reasons for decisions are in the [architecture decision records](../adr/).
+Details per stack are in the detailed design documents (DES-002 to DES-008). The reasons for decisions are in the [architecture decision records](../adr/).
 
 ## 1. Overview
 
@@ -61,27 +61,31 @@ The whole is divided into two parts ([ADR-0014](../adr/ADR-0014-control-plane-ou
 
 | Location | Content |
 |:--|:--|
-| `config/` | All input. `platform.yaml`, `settings.yaml`, `profiles/`, the list of stacks, the management group hierarchy, policy settings and the list of roles, landing zone definitions, team definitions |
+| `config/` | All input. `platform.yaml`, `settings.yaml`, `profiles/`, the list of stacks, the management group hierarchy, policy settings and the list of roles, log retention, the list of Private DNS zones, the models of the agents, the list of allowed deletions, landing zone definitions, team definitions |
 | `schemas/` | JSON Schemas for the input and for document front matter. The portal forms are also built from them |
 | `modules/config/` | Terraform module that reads the settings and builds resource names and IDs from the naming rules. Used by every stack |
 | `modules/management-groups/` | A management group hierarchy. The production and canary stacks use the same module |
 | `modules/policy/` | Policy definitions, assignments and role assignments. The production and canary stacks use the same module |
 | `modules/subscription-settings/` | Settings per subscription (Defender for Cloud, sending the activity log, Service Health notifications, the place for AMBA alerts). Platform subscriptions and vended subscriptions use the same module |
 | `modules/firewall-rules/` | Turns firewall rules into rule collection groups. The shared rules (connectivity stack) and the rules per vending (vending stack) use the same module |
+| `modules/ai-service/`, `modules/data-service/`, `modules/databricks-service/` | The AI services, data services (Fabric) and Databricks created in a vending |
+| `modules/encrypted-storage/`, `modules/private-endpoint/` | The storage encrypted with the organization's own key, and the private endpoints, that the services above use |
 | `stacks/` | Terraform stacks. The list is in `config/stacks.yaml` |
 | `lib/` | The library the `alz` provider reads. The ALZ library version, the hierarchy definition (generated from the settings), and policies specific to this platform |
 | `src/alzkit/` | Python tooling. Validation of settings and documents, seeding, plan checks, pipeline helpers, clients for the live specs |
 | `src/alzportal/` | The API of the self-service portal (Python). Uses `alzkit` |
+| `src/alzsetup/` | The content of the initial setup started from the introduction page, and of the full cleanup (Python). Run by `setup.yaml` |
 | `tests/unit/` | Unit tests that do not connect to Azure |
 | `tests/plan/` | Plan checks |
+| `tests/combinations/` | Tests that check combinations of landing zone definitions with Terraform plans |
 | `tests/spec/` | Live specs |
 | `tests/e2e/` | Browser end-to-end tests of the portal |
 | `tests/agents/` | Evaluations of the agents (questions, and the conditions an answer must meet) |
-| `portal/` | The screens of the self-service portal (TypeScript, React) |
+| `portal/` | The screens of the self-service portal (TypeScript, React). The introduction page and the setup screens (`portal/site/`) are also here |
 | `samples/` | Sample app used for the end-to-end check. Not part of the platform |
 | `docs/` | Documents |
-| `.github/workflows/` | Static check CI (`ci.yaml`), platform pipeline (`landing-zone.yaml`), vending pipeline (`vending.yaml`), portal pipeline (`portal.yaml`), the shared part that handles one stack (`terraform.yaml`), weekly checks (`updates.yaml`), retries of failed jobs (`retry.yaml`), agent evaluations (`agents.yaml`), the sample app (`samples.yaml`) |
-| `.github/actions/` | Steps shared by the workflows (setting up tools, turning results into issues) |
+| `.github/workflows/` | Static check CI (`ci.yaml`), platform pipeline (`landing-zone.yaml`), vending pipeline (`vending.yaml`), portal pipeline (`portal.yaml`; in the template repository, it also publishes the introduction page), the initial setup and the full cleanup (`setup.yaml`), the shared part that handles one stack (`terraform.yaml`), weekly checks (`updates.yaml`), retries of failed jobs (`retry.yaml`), agent evaluations (`agents.yaml`), the sample app (`samples.yaml`) |
+| `.github/actions/` | Steps shared by the workflows (setting up tools, live specs, turning results into issues) |
 
 ### Rules for keeping it simple
 
@@ -91,13 +95,14 @@ The repository and code are kept as simple as possible (NFR-MNT-04).
 - Do not build mechanisms that have no use yet.
 - Do not write the same thing in two places. The exception is the naming rules (in both Terraform and Python), whose agreement is checked by tests.
 - Remove what is no longer used in the same change. Remove migration code once the migration is done.
-- At the end of each phase, review whether anything can be removed.
+- After each large change, review whether anything can be removed.
 
 ## 3. Settings and profiles
 
-The only inputs are the platform-wide settings and the landing zone definitions. The platform-wide settings are split into two files:
+The only inputs are the platform-wide settings, and the landing zone and team definitions. The platform-wide settings are split into two files:
 what is decided at seeding (`config/platform.yaml`: tenant, subscriptions, repository, whether new subscriptions can be created), and
-what is changed in operation (`config/settings.yaml`: regions, address reservations, budgets, notification recipients, scheduled notifications, common tags, platform configuration).
+what is changed in operation (`config/settings.yaml`: regions, address reservations, budgets, notification recipients, scheduled notifications,
+common tags, platform configuration, common firewall rules, DNS forwarding rules, platform-wide exemptions, AI models, the limits of the agents and of reservation purchases, and so on).
 Only the latter can be changed through a portal request ([DES-007](DES-007-portal.en.md) 10.6).
 Costly parts and optional features are toggles, and sets of values are written in profiles (`config/profiles/<name>.yaml`).
 `profile` in `settings.yaml` selects the profile to use. Only the items changed from the profile are written in
@@ -143,16 +148,16 @@ State is separated per stack, so that a failure or mistaken operation in one sta
 
 | Stack | Part | Content | Apply identity |
 |:--|:--|:--|:--|
-| `bootstrap` | Always-on part | Where each stack's state is kept, CI identities and their federation, role assignments | bootstrap |
-| `portal` | Always-on part (portal) | The portal (the Container App and the sign-in settings). The question agent, scheduled jobs and email sending are added when they are built. Handled by the portal pipeline | portal |
+| `bootstrap` | Always-on part | Where each stack's state is kept, CI identities and their federation, custom roles, role assignments, the budget of the always-on part | bootstrap |
+| `portal` | Always-on part (portal) | The portal (the Container App and the sign-in settings), the job of the scheduled notifications, the email sending service, the models and content filters of the agents. Handled by the portal pipeline | portal |
 | `management-groups-canary` | Platform (canary) | The canary hierarchy. Same structure as production, with no subscriptions placed in it | bootstrap |
 | `policy-canary` | Platform (canary) | Applies the ALZ policies to the canary hierarchy | governance |
 | `management-groups` | Platform | The hierarchy below the top management group, and the placement of the platform subscriptions | bootstrap |
-| `log-archive` | Platform | The immutable destination (storage) for exporting audit logs. Exported logs cannot be deleted until their retention period has passed, so it is not destroyed when the platform is destroyed ([ADR-0042](../adr/ADR-0042-log-archive.en.md)) | management |
+| `log-archive` | Platform | The immutable destination (storage) for exporting audit logs. Audit logs cannot be created again later, so it normally stays when the platform is destroyed ([ADR-0042](../adr/ADR-0042-log-archive.en.md)) | management |
 | `management` | Platform | The operations log workspace, data collection rules, the identity for the Azure Monitor agent, notifications to platform administrators, budgets, diagnostic settings of the management groups, Defender for Cloud settings of the management and security subscriptions | management |
 | `connectivity` | Platform | AVNM (IPAM pools, connectivity and security admin configurations), hub VNets, Private DNS zones, Defender for Cloud settings of the connectivity subscription. In `production`, also Azure Firewall, the routing configuration, Bastion, gateways, DNS Private Resolver and the DDoS protection plan | connectivity |
 | `policy` | Platform | Applies the policies verified in the canary hierarchy to the production hierarchy. Role assignments for the remediation identities. Running remediation tasks | governance |
-| `entra` | Platform | Teams (Entra ID security groups) and app registrations. Destroying them would lose members and role assignments, so it is not destroyed when the platform is destroyed ([DES-008](DES-008-teams.en.md)) | directory |
+| `entra` | Platform | Teams (Entra ID security groups) and app registrations. Destroying them would lose members and role assignments, so it normally stays when the platform is destroyed ([DES-008](DES-008-teams.en.md)) | directory |
 | `landing-zones` | Platform | Vending. One state per vending. Also configures Defender for Cloud in the vended subscriptions | vending |
 | `purchases` | Platform | Reservation purchases. One state per vending that has purchases. Reservations cannot be cancelled, so it is not destroyed when the platform is destroyed | purchasing |
 
@@ -173,17 +178,17 @@ Within production, policies come after the platform resources. Policies refer to
 Values are passed between stacks in the following two ways. The state of other stacks is not read.
 
 - Resource IDs built from the naming rules
-- Reading the live environment (values decided at run time, such as the private IP of the firewall and the addresses IPAM allocated)
+- Reading the live environment (values decided at run time, such as the ranges of the hub VNets and the addresses IPAM allocated)
 
 ## 5. Identities and permissions
 
 | Identity | Where it is used | Summary of permissions |
 |:--|:--|:--|
-| plan | Plans of all stacks (pull requests), live specs | Reader on the top management group, and reading state. Does not take state locks |
+| plan | Plans of all stacks (pull requests), live specs | Reader on the tenant root management group and on the Entra ID diagnostic settings, and reading state. Does not take state locks |
 | bootstrap | Apply of `bootstrap`, `management-groups-canary` and `management-groups` | Creating identities and the places for state in the always-on part, creating role assignments, creating the management group hierarchy and placing subscriptions. Equivalent to Owner on the top management group of the platform |
-| portal | Apply of `portal` | Managing Container Apps in the portal resource group of the always-on part's subscription, and writing to the place for releases |
+| portal | Apply of `portal` | Managing Container Apps, jobs and the email sending service in the portal resource group of the always-on part's subscription, placing and evaluating the models of the agents, and writing to the place for releases |
 | governance | Apply of `policy-canary` and `policy` | Policy definitions and assignments, role assignments to policy managed identities (assignees and roles restricted by conditions). Cannot create management groups |
-| management | Apply of `management` | Owner of the management and security subscriptions, budgets of the platform subscriptions, diagnostic settings of the management groups |
+| management | Apply of `management` | Owner of the management and security subscriptions, budgets of the platform subscriptions, diagnostic settings of the management groups and Entra ID |
 | connectivity | Apply of `connectivity` | Owner of the connectivity subscription |
 | vending | Apply of `landing-zones` | Creating subscriptions and placing them in management groups, initial configuration of vended subscriptions (Owner inside them), connecting vended VNets to the shared network |
 | purchasing | Apply of `purchases` | Purchasing reservations. Only Reservation Purchaser on the subscriptions of vendings that have purchases (assigned by the vending stack) |
@@ -191,15 +196,17 @@ Values are passed between stacks in the following two ways. The state of other s
 
 - No identity holds a secret. They authenticate with GitHub Actions OIDC.
 - The identity the running portal uses to read Azure (`id-<root_id>-portal`) is kept separate from the CI identities.
-  It cannot be used from GitHub Actions. It is Reader on the top management group of the platform and cannot change anything
-  ([DES-007](DES-007-portal.en.md) chapter 3).
+  It cannot be used from GitHub Actions. It is Reader on the top management group of the platform and cannot change anything in the platform or the vendings.
+  In Entra ID, it can only create accounts, and add and remove members of the groups it owns (teams)
+  ([DES-007](DES-007-portal.en.md) chapter 3, [DES-008](DES-008-teams.en.md)).
 - The federation of each apply identity is tied to a GitHub environment dedicated to that identity. Apply runs only from `main`.
   If approvers are set on the environment, it stops for approval before apply ([OPS-001](../operations/OPS-001-initial-setup.en.md)).
 - The only thing people do is seeding (in the setup screens started from the public introduction page, or with a command; [ADR-0051](../adr/ADR-0051-setup-from-the-introduction-page.en.md)).
   It creates, once, the storage for state, the identities that need permissions only a tenant administrator can grant (plan, bootstrap, directory, management, vending)
   and their federation, the portal identity, role assignments, and Microsoft Graph permissions. After that, the pipeline applies the `bootstrap` stack.
 - The workflows read the client IDs of the identities other than plan from Azure on every run. They are not written in configuration files.
-- Identities that can create role assignments (bootstrap, governance) are a path for privilege escalation.
+- Identities that can create role assignments are a path for privilege escalation. Besides bootstrap and governance, management, connectivity and
+  vending can also create them, because they are Owner of the subscriptions they handle (only inside those subscriptions).
   For governance, assignees and roles are narrowed with conditions. Bootstrap needs unconditioned permissions to move subscriptions,
   so its scope is limited to the top management group of the platform, and the stacks it handles are kept small
   ([ADR-0021](../adr/ADR-0021-hierarchy-is-built-by-bootstrap.en.md), "Remaining risks" in [DES-002](DES-002-control-plane.en.md)).
@@ -209,19 +216,18 @@ Values are passed between stacks in the following two ways. The state of other s
 | Item | Approach |
 |:--|:--|
 | Topology | Hub and spoke, with a hub VNet per region. Azure Virtual WAN is not used |
-| Address management | AVNM IPAM. The pools are a hierarchy of root, region and purpose. Only the range per region is written in the settings; VNets are allocated automatically by size |
+| Address management | AVNM IPAM. The pools are a two-level hierarchy of region and purpose. Only the range per region is written in the settings; VNets are allocated automatically by size |
 | Hub-spoke connectivity | AVNM connectivity configuration. Vending puts spokes into network groups |
-| Routes | When there is a firewall, the AVNM routing configuration points the default route of the spokes to the firewall. The IP of the firewall is read at run time |
+| Routes | When there is a firewall, the AVNM routing configuration points the default route of the spokes to the firewall. The IP of the firewall is derived from the range of the hub with a fixed formula |
 | GatewaySubnet routes | `connectivity` attaches a route table to the GatewaySubnet, and vending adds routes with the exact prefix of each spoke, from the IPAM allocation results |
 | Organization-wide denies | AVNM security admin rules |
 | Firewall | Zone-redundant, management NIC, DNS proxy. The policy is per region, created from the same definition. Rules only allow. Common rules are written in the platform settings, and rules per vending in the landing zone definition (a request to open access) |
-| Name resolution | One set of zones for Private Link. If there is a firewall, the zones are linked to the hub, and the DNS of the spokes points to the DNS proxy of the firewall. If not, the zones are linked to the spokes. Fallback to the internet is enabled on the links |
+| Name resolution | One set of zones for Private Link. If there is a firewall, the zones are linked to the hub, and the DNS of the spokes points to the DNS proxy of the firewall. If not, the zones are linked to the spokes. VNets for AI workloads keep the Azure default DNS and have the zones linked to them, even if there is a firewall. Fallback to the internet is enabled on the links |
 | Spoke boundary | The platform owns the VNet itself, DNS, connectivity, routes and admin rules. Whether subnets are managed by the platform or by the user is chosen per vending |
 | Flow logs | VNet flow logs are collected for every VNet (regardless of profile). They are written to storage per region, in the operations log resource group. In `production` they are analyzed with Traffic Analytics ([ADR-0041](../adr/ADR-0041-flow-logs.en.md)) |
 
-New deployments of Azure Firewall are stopped in Japan East. `free` does not deploy a firewall, so it is not affected.
-When using `production`, add a per-region setting, or make a region where it can be created the primary one
-([ADR-0004](../adr/ADR-0004-yaml-and-profiles.en.md)). In configurations without a firewall, `corp` spokes are a closed network
+In Japan East, new deployments of Azure Firewall that name zones are refused. This platform does not write zones and lets Azure choose them, so the firewall can be created
+([DES-005](DES-005-network.en.md) 8.2). In configurations without a firewall, `corp` spokes are a closed network
 with no exit to the internet. Details are in [DES-005](DES-005-network.en.md).
 
 ## 7. Management, monitoring and security
@@ -236,7 +242,7 @@ with no exit to the internet. Details are in [DES-005](DES-005-network.en.md).
 | Logs of management groups and Entra ID | The records of operations on management groups are sent to the operations log workspace with diagnostic settings. Entra ID audit logs and sign-in logs are sent with the tenant-wide diagnostic setting and kept for 365 days. The `management` stack places that setting; seeding grants the permission for it ([DES-004](DES-004-management.en.md)) |
 | Defender for Cloud | The free foundational features (assessment against the benchmark, recommendations, secure score) are used in every subscription. The paid plans and notification recipients are set by Terraform, not by policy. The plans enabled by default are a toggle (`free` has only what is needed, `production` has all). Changes per vending and exemptions are managed with requests and pull requests ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)) |
 | Budgets | Budgets are set on the platform subscriptions and the always-on part's subscription, with notifications of expected overruns ([DES-004](DES-004-management.en.md)) |
-| Platform PaaS | Public access is closed |
+| Platform PaaS | Storage has public access closed. The log workspaces receive on public endpoints and are protected with Entra ID authentication and permissions ([DES-004](DES-004-management.en.md)) |
 | Always-on part PaaS | Not connected to the platform network, so used with public endpoints. Shared keys are disabled, and only Entra ID authentication and managed identities are allowed |
 
 ## 8. Governance
@@ -248,7 +254,8 @@ with no exit to the internet. Details are in [DES-005](DES-005-network.en.md).
 - Resources in the platform subscriptions without the common tag `deployed_by` are detected.
 - Details are in [DES-003](DES-003-governance.en.md).
 - An expiry date on an exemption is optional. For those with one, CI warns 30 days before the expiry and removes them after it.
-- AI workloads are placed in the existing hierarchy. Guardrails for AI services are enabled, and the allowed models and regions are decided in the settings.
+- AI workloads are placed in the existing hierarchy. Guardrails for AI services are enabled, and the allowed models are decided in the settings.
+  The location of resources is not restricted.
 
 ## 9. Vending
 
@@ -264,7 +271,8 @@ After creation, the user may change what is inside the VNet.
 - Reservation (reserved instance) purchases are also written in the definition. The `purchases` stack buys them after approval. What was bought cannot be changed,
   and the total of new purchases has a limit ([ADR-0037](../adr/ADR-0037-reservation-purchases.en.md)).
 - Firewall rules (IP groups and the rule collection per vending), VNets for AI workloads, and projects for agents
-  (an identity with only Reader on the subscription) are also created from the same definition ([DES-006](DES-006-vending.en.md) 7.1, 7.2, chapter 5).
+  (an identity with only Reader on the subscription), the AI services, data services and Databricks, custom Private DNS zones, and policy exemptions
+  are also created from the same definition (chapters 5 and 7 of [DES-006](DES-006-vending.en.md)).
 - The people who use it are written as teams or Entra ID object IDs. Teams are created as security groups by the `entra` stack from the definitions in `config/teams/`,
   and their members are changed by the team administrators. Team app registrations are also created from the same definitions
   ([ADR-0038](../adr/ADR-0038-teams-in-entra.en.md), [DES-008](DES-008-teams.en.md)).
@@ -295,10 +303,11 @@ sequenceDiagram
   P->>U: Shows progress (decided from the state in GitHub)
 ```
 
-- The portal has no permission to change Azure. A request always becomes a pull request and goes through the path of checks, approval and apply
-  ([ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md)).
-- The portal (a GitHub App) both creates the pull requests and merges approved ones. Pull requests from the portal can change only `config/`,
-  and CI checks this.
+- The portal has no permission to change the Azure resources of the platform and the vendings. Requests that change them always become a pull request and go through
+  the path of checks, approval and apply ([ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md)). Only requests to create an account
+  are not made into a pull request, so that names do not appear in the repository; the portal creates the account after approval ([DES-008](DES-008-teams.en.md)).
+- The portal (a GitHub App) both creates the pull requests and merges approved ones. Pull requests from the portal can change only `config/landing-zones/`,
+  `config/teams/` and `config/settings.yaml`, and CI checks this.
 - The requester's name, the reason, and the text of questions are kept in the portal database. A pull request shows only the request number and the technical difference.
 
 ### 10.2 Authentication
@@ -308,7 +317,7 @@ sequenceDiagram
 | User → portal | Entra ID sign-in. One app registration, no secret |
 | Portal → reading Azure, database, Foundry | The portal's managed identity |
 | Agent → ARM MCP server | The managed identity of the Foundry project |
-| GitHub Actions → Azure | OIDC |
+| GitHub Actions → Azure | OIDC (only `setup.yaml`, for the initial setup and the cleanup, uses the sign-in of the person who runs it) |
 | Portal → GitHub | GitHub App. The key is kept in Key Vault, and the portal asks for signatures with its managed identity |
 
 Whether someone is a platform administrator is decided by an app role of the app registration. Which subscriptions they can see and submit requests for is decided by
@@ -320,19 +329,21 @@ Azure role assignments ([ADR-0031](../adr/ADR-0031-portal-on-container-apps.en.m
 |:--|:--|:--|:--|
 | Documents of this repository | Can read | Can read | Tools that the portal runs |
 | Platform configuration | Can read | Can read | Tools that the portal runs (built from the settings; only what everyone may read) |
-| Contents of the platform logs, the security subscription | Cannot read | Can read | Roles given to the managed identity of the Foundry project (not given to identities for users) |
+| Contents of the platform logs | Cannot read | Can read | Tools that the portal runs (given only to platform administrators) |
+| Resources in the platform subscriptions (including the security subscription) | Cannot read | Can read | Roles given to the managed identity of the Foundry project (not given to identities for users) |
 | Resources in vended subscriptions | Only the ones the user has permissions on | All | Same as above (a separate project per subscription) |
 | History of requests and questions | Only the user's own | All | The portal filters with the user's permissions before returning |
-| Information on the portal screens (state, cost, landing zone definitions, notices, IP address allocations) | Only for the subscriptions the user has permissions on | All (also the platform settings and platform-wide recommendations) | Same as above (the code that builds the screens is used as it is) |
+| Information on the portal screens (state, cost, landing zone definitions, ledgers, notices, IP address allocations) | Only for the subscriptions the user has permissions on | All (also the platform settings and platform-wide recommendations) | Same as above (the code that builds the screens is used as it is) |
 
 The ARM MCP server can authenticate only with the managed identity of a Foundry project,
 so the only way to change what can be read per user is to separate identities.
 Each vending creates a Foundry project for its subscription,
-and its managed identity is given only read access to that subscription and to the platform configuration.
+and its managed identity is given only Reader on that subscription. The platform configuration is given by the portal's tools.
 The portal connects only to the projects of subscriptions the user has permissions on.
 
-The built-in Reader role can also search the logs of workspaces.
-Identities for users are given a read role that excludes searching logs.
+The built-in Reader role can also search the logs of workspaces. The logs inside a subscription belong to its team, so they may be read.
+So that the platform logs cannot be read, identities for users are given no role on the platform subscriptions
+([ADR-0011](../adr/ADR-0011-agent-read-scope.en.md)).
 
 ### 10.4 Administrator screens
 
@@ -349,21 +360,23 @@ sequenceDiagram
   P->>G: Starts the workflow
   G->>G: Plan per stack
   G-->>P: Progress (the portal goes to read it)
-  A->>G: Environment approval
+  A->>G: Environment approval (when approvers are set)
   G->>Z: Apply in dependency order (reverse order for destroy)
   G->>Z: Live specs
   G-->>P: Result
 ```
 
 - The portal only starts workflows and reads their run status. GitHub Actions changes Azure.
-- Apply and destroy stop for approval in the GitHub environment. Even if the portal is taken over, nothing changes without approval.
-- While there is no platform, the portal shows "No platform" and stops accepting requests. Reading documents and past records still works (10.8).
+- If approvers are set on the GitHub environment, apply and destroy stop for their approval (this setting is optional; [OPS-001](../operations/OPS-001-initial-setup.en.md)).
+  What can be done if the portal is taken over is collected in 10.5 of [DES-007](DES-007-portal.en.md).
+- While there is no platform, the portal shows "Not deployed" and stops accepting requests. Reading documents and past records still works (10.8).
 - Destroying does not delete vended subscriptions, or the resources that users created in other resource groups. It removes only what the platform created.
   The network resource groups of the vended subscriptions are created by the platform, so they are deleted with what users placed in them (the destroy confirmation lists those).
-- The platform settings (subscriptions, regions, billing type, which parts are present and their SKUs, notification recipients, budgets) are also chosen on these screens.
-  The forms are generated from `schemas/`, and the choices become a pull request as a change to `config/` (the same path as requests).
-- Platform administrators complete their operations on these screens (FR-PRT-26). Only the very first initial setup remains outside the portal
-  ([ADR-0025](../adr/ADR-0025-one-repository-per-platform.en.md)).
+- The platform settings (what is in `config/settings.yaml`: regions, which parts are present and their SKUs, notification recipients,
+  budgets and so on) are also chosen on these screens.
+  The forms are generated from `schemas/`, and the choices become a pull request as a change to `config/settings.yaml` (the same path as requests).
+- Platform administrators complete their everyday operations on these screens (FR-PRT-26). Only the very first initial setup
+  ([ADR-0025](../adr/ADR-0025-one-repository-per-platform.en.md)) and what is written in [OPS-003](../operations/OPS-003-operations.en.md) remain outside the portal.
 
 ### 10.5 Cost and compliance dashboards
 
@@ -382,7 +395,7 @@ Users can see the following about their own subscriptions in one place
 - Costs are read in the background and reused for 6 hours. Recommendations and non-compliance are kept for 10 minutes. How they are read is in [DES-007](DES-007-portal.en.md) 9.2.
 - The score trend is drawn from the scores written by the scheduled notification runs (Azure does not return past scores).
 - Users are shown only the subscriptions they have a role on. Platform administrators can see everything.
-- From a compliance item, the user can go on to an exemption request. Asking an agent is added when the agents are built.
+- From a compliance item, the user can go on to an exemption request. Agents are asked on the advice screen ([DES-007](DES-007-portal.en.md) 9.5).
 
 Platform costs are allocated in proportion to the users' costs ([ADR-0015](../adr/ADR-0015-platform-cost-allocation.en.md)).
 
@@ -451,7 +464,8 @@ The portal is in the always-on part and works even when the platform is not depl
 | Requests | Stops accepting them and shows that there is no platform. Questions and requests that change the platform settings (including address reservations) can still be submitted (decide first, then deploy) |
 | Cost and compliance views, IP address management, scheduled notifications, questions to agents | Shows that there is no platform. The agents still answer questions about documents |
 
-Whether the platform exists is decided from the last run result of the pipeline and from reading Azure (whether the management group hierarchy exists).
+Whether the platform exists is decided by reading Azure (whether there is a hierarchy below the top management group). Whether it is being deployed or destroyed is read
+from the pipeline runs.
 The portal depends neither on the platform network nor on platform resources (such as the log destination).
 
 The portal does not use parts with fixed costs (NFR-CST-05, [ADR-0018](../adr/ADR-0018-cost-efficiency.en.md)).
@@ -462,7 +476,7 @@ The parts used and the cost while there is no use are in [DES-007](DES-007-porta
 
 The only address ledger is AVNM IPAM. The portal has no ledger of its own, and reads IPAM every time it shows addresses (FR-PRT-28).
 
-- What is shown: the pool hierarchy (root, region, purpose), the usage and free space per pool,
+- What is shown: the pool hierarchy (region, purpose), the usage and free space per pool,
   allocated VNets (subscription, address range), and reserved ranges.
 - The request forms for vending a VNet and enlarging it show, for the target pool, the size that can be vended now (the largest free block).
   Sizes that do not fit are refused at submission. Users do not choose the address range itself. IPAM allocates it at apply.
@@ -479,7 +493,7 @@ Pipelines are split into two by whose change it is ([ADR-0028](../adr/ADR-0028-p
 | | Platform pipeline (`landing-zone.yaml`) | Vending pipeline (`vending.yaml`) |
 |:--|:--|:--|
 | Whose change | Platform administrators | User requests |
-| What starts it | Changes other than landing zone and team definitions, daily, manual (deploy, destroy) | Changes to landing zone definitions (`config/landing-zones/`) and team definitions (`config/teams/`) |
+| What starts it | Changes to the code and settings of the platform (except landing zone and team definitions, the portal, and documents), daily, manual (deploy, destroy) | Changes to landing zone definitions (`config/landing-zones/`) and team definitions (`config/teams/`) |
 | What it runs | Always-on part → canary hierarchy → production platform → all vendings → reservation purchases | Only the vendings whose definitions changed (preceded by the team stack if team definitions changed, and followed by reservation purchases, if any) |
 | State | Per stack | Per vending |
 
@@ -495,21 +509,22 @@ A request does not start the platform pipeline. The vending pipeline waits for n
 | Live specs | `tests/spec` (pytest). Reads Azure Resource Manager directly | After apply, daily |
 | Drift detection | Creates a plan per stack. If there is drift, puts it back to the settings with apply and reports it in an issue | Daily |
 | Remediation | Fixes non-compliance of auto-remediating policies with remediation tasks | After the apply of `policy`, daily |
-| Update check | Compares the versions of tools, libraries and Azure APIs with the latest. If they differ, reports it in a pull request (Dependabot) or an issue | Weekly |
+| Update check | Compares the versions of tools, libraries and Azure APIs with the latest. Also looks at the planned retirement of the agents' models and at English documents that are out of date. If there is a difference, reports it in a pull request (Dependabot) or an issue | Weekly |
 | Deploying the whole platform | Plan, apply and live specs in the order: always-on part, canary hierarchy, production, all vendings | Manual (GitHub, the administrator screens of the portal) |
 | Destroying the whole platform | Destroys all vendings and then the platform stacks (the reverse of the deployment order), and checks that nothing remains. Requires typing a confirmation. The always-on part is kept | Manual (same as above) |
 
-Each phase is complete when its live specs have been written first, it has been implemented, and the tests have been confirmed to pass in the live environment.
+A change to the platform is complete when its live specs have been written first, it has been implemented, and the tests have been confirmed to pass in the live environment.
 What runs regularly, and the work left to people, is collected in [OPS-003](../operations/OPS-003-operations.en.md).
 
 Pull request plans are created with the plan identity. The apply job recreates the plan with the apply identity,
-puts it through the same checks, and then applies that plan. Changes that have not passed the checks are not applied.
+puts it through the same checks, and then applies that plan. Changes that have not passed the checks are not applied (only the creation of a new subscription
+and the preparation of Databricks are applied first; chapter 6 of [DES-002](DES-002-control-plane.en.md)).
 Plan files are not saved as artifacts (in a public repository, anyone could download them).
 
 ## 12. Documents
 
 The kinds of documents, where they are kept, and the rules for managing them are in [docs/README.en.md](../README.en.md).
 
-## 13. Phases
+## 13. Current state
 
-How the work proceeds, and the current state, are in "Status" in the [README](../../README.md).
+What was verified in the live environment is in "Status" in the [README](../../README.md).

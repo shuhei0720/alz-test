@@ -35,7 +35,6 @@ from alzportal.auth import Principal
 from alzportal.costs import Costs
 from alzportal.directory import Directory, Subscription
 from alzportal.documents import Library
-from alzportal.forms import KINDS
 from alzportal.github import INSTALLED, GitHubApp, GitHubError
 from alzportal.ledger import Ledger
 from alzportal.notices import Notices
@@ -43,6 +42,7 @@ from alzportal.pipeline import Pipeline
 from alzportal.posture import Posture
 from alzportal.prices import Prices, Unsupported
 from alzportal.records import Records
+from alzportal.request_kinds import KINDS
 from alzportal.requests import Requests
 
 LIMIT = 40_000
@@ -399,7 +399,7 @@ class Tools:
                 for name, description in MANAGEMENT_GROUPS.items()
             ],
             "network": {
-                "vnet_prefix_lengths": "20〜28（払い出した後は変えられない）",
+                "vnet_prefix_lengths": "20〜28（払い出した後は、申請で広げられるが、狭められない）",
                 "subnet_prefix_lengths": "21〜29",
                 "addresses": (
                     "基盤のアドレスのプール（AVNM の IPAM）から、空いている範囲を割り当てる"

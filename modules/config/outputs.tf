@@ -50,7 +50,7 @@ output "portal" {
     environment_id          = "${local.portal_resource_group_id}/providers/Microsoft.App/managedEnvironments/${local.portal_environment}"
     app_name                = local.portal_app
     app_id                  = "${local.portal_resource_group_id}/providers/Microsoft.App/containerApps/${local.portal_app}"
-    # ポータルが Azure を読むのに使う ID。CI 用の ID と同じ場所に、bootstrap が作る。
+    # ポータルが Azure を読むのに使う ID。CI 用の ID と同じ場所に、種まきが作る。
     identity_name = local.portal_identity
     identity_id = join("/", [
       local.control_plane_resource_group_id,

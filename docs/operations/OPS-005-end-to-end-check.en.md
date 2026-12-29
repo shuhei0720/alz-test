@@ -2,8 +2,8 @@
 id: OPS-005
 title: End-to-end check (mock users and a sample app)
 status: approved
-updated: 2026-12-20
-source_hash: "9a49bc52830e"
+updated: 2026-12-29
+source_hash: "b17df954aa24"
 ---
 
 # End-to-end check (mock users and a sample app)
@@ -18,13 +18,13 @@ The decisions are in [ADR-0019](../adr/ADR-0019-mock-users-and-sample-apps.en.md
 | User (the development team of the sales portal) | The app `web` of the team `sales-portal` (`config/teams/sales-portal.yaml`) | Only the roles given with `access` in the landing zone definition |
 | The user's pipeline | The workflow "Samples" (`.github/workflows/samples.yaml`). It runs in the GitHub environment `sample-sales-portal` and signs in with the federated credential of the app `web` | Same as above |
 | The user's workload | `samples/sales-portal/main.bicep` (one virtual machine, and storage used only through a private endpoint) | The managed identity of the virtual machine can read and write the data of that storage |
-| Platform administrator | Approval in the portal, and the platform pipeline | |
+| Platform administrator | Approval in the portal, and the vending pipeline | |
 
 ## 2. Scenario
 
 | Step | Operation | What to check |
 |:--|:--|:--|
-| 1. Request | Put the team's app and the `access` of the vending (`application: sales-portal/web`) in a pull request | The platform pipeline creates the app and the permissions |
+| 1. Request | Put the team's app and the `access` of the vending (`application: sales-portal/web`) in a pull request. If the app was created again, write its application ID in `samples/sales-portal/app.yaml` ([about the sample app](../../samples/README.en.md)) | The vending pipeline creates the app and the permissions |
 | 2. Deploy | Start "Samples" with `deploy` | It can be deployed with only the user's permissions, without being denied by the guardrails |
 | 3. Use | The check in the same workflow (runs `check.sh` inside the virtual machine with Run Command) | The table below |
 | 4. Cost and compliance | The portal dashboards and recommendations | The cost, recommendations and non-compliance of the sample resources are visible |

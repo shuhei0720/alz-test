@@ -42,7 +42,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from alzkit import leftovers, naming, seed
+from alzkit import leftovers, naming, seed, seed_resources
 from alzkit.api_versions import (
     IDENTITY_API,
     MANAGEMENT_GROUP_API,
@@ -90,7 +90,8 @@ def installed(arm: ArmClient) -> list[str]:
     """
     rows = arm.graph(
         "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups'"
-        f" | where tags.deployed_by =~ '{seed.DEPLOYED_BY}' | project name | order by name asc"
+        f" | where tags.deployed_by =~ '{seed_resources.DEPLOYED_BY}'"
+        " | project name | order by name asc"
     )
     return [match["root"] for row in rows if (match := CONTROL_GROUP.fullmatch(row["name"]))]
 
@@ -204,7 +205,7 @@ class Remover:
         self._delete(
             "ポリシー定義: 指定したストレージアカウントを削除させない",
             naming.state_protection_definition_id(self._platform),
-            seed.POLICY_DEFINITION_API,
+            seed_resources.POLICY_DEFINITION_API,
         )
 
     def _principals(self) -> dict[str, str]:
@@ -218,7 +219,7 @@ class Remover:
             )
             for group in (self._control.resource_group_id, self._portal.resource_group_id)
         ]
-        foundry = seed.COGNITIVE_SERVICES_API
+        foundry = seed_resources.COGNITIVE_SERVICES_API
         listings.append((self._portal.foundry_id, foundry, "projects", foundry))
         found: dict[str, str] = {}
         for parent, parent_api, children, api_version in listings:
@@ -241,8 +242,8 @@ class Remover:
             if item["type"].lower().endswith("/subscriptions")
         }
         scopes = [
-            seed.ENTRA_DIAGNOSTICS_SCOPE,
-            seed.tenant_root_id(self._platform),
+            seed_resources.ENTRA_DIAGNOSTICS_SCOPE,
+            seed_resources.tenant_root_id(self._platform),
             *(
                 group
                 for group in self._groups
@@ -301,7 +302,7 @@ class Remover:
         found = {
             item["id"]
             for item in self._graph.list(
-                seed.DELETED_APPLICATIONS,
+                seed_resources.DELETED_APPLICATIONS,
                 **{"$filter": f"uniqueName eq '{name}'", "$select": "id,uniqueName"},
             )
         }
@@ -364,7 +365,7 @@ class Remover:
         exists = self._arm.get_or_none(top, MANAGEMENT_GROUP_API) is not None
         for path in self._custom_roles():
             if exists or not path.startswith(f"{top}/"):
-                self._delete("独自のロールの定義", path, seed.ROLE_DEFINITION_API)
+                self._delete("独自のロールの定義", path, seed_resources.ROLE_DEFINITION_API)
 
     def budget(self) -> None:
         path = (
@@ -379,8 +380,8 @@ class Remover:
         # エージェントの置き場所は、消した後も「削除済み」として残り、名前とモデルの枠を押さえる。
         self._delete(
             "削除済みのエージェントの置き場所",
-            seed.deleted_foundry_path(self._platform),
-            seed.COGNITIVE_SERVICES_API,
+            seed_resources.deleted_foundry_path(self._platform),
+            seed_resources.COGNITIVE_SERVICES_API,
         )
         self._agent_identities()
         title = "常設部分のリソースグループ（state、CI 用の ID）"
@@ -456,7 +457,7 @@ class Remover:
 
     def hierarchy(self) -> None:
         """サブスクリプションをテナントの直下へ移してから、最上位の管理グループを消す。"""
-        tenant = seed.tenant_root_id(self._platform)
+        tenant = seed_resources.tenant_root_id(self._platform)
         # 新しいサブスクリプションの置き場所が、消す管理グループを指している。先に外す。
         # ほかの管理グループを指していれば、別の基盤か、人が決めた設定なので、触らない。
         path = f"{tenant}/settings/default"

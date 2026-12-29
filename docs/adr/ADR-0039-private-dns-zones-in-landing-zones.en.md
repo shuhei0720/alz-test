@@ -2,8 +2,8 @@
 id: ADR-0039
 title: Users' subscriptions hold only the Private DNS zones that services create; the platform creates other zones in the connectivity subscription
 status: approved
-updated: 2026-12-23
-source_hash: "162756148bc7"
+updated: 2026-12-29
+source_hash: "2fa40f1b5a53"
 ---
 
 # ADR-0039: Users' subscriptions hold only the Private DNS zones that services create; the platform creates other zones in the connectivity subscription
@@ -67,7 +67,8 @@ There are constraints.
 
 - Users cannot create zones in their own subscription that disturb name resolution in the hub. Custom zones go through a request and
   approval by a platform administrator, and are checked for overlapping names.
-- The cost of custom zones (about USD 0.50 per zone per month) falls on the connectivity subscription. It is allocated as a platform cost
+- The cost of custom zones (USD 0.10 to 0.50 per zone per month, depending on the number of zones in the connectivity subscription)
+  falls on the connectivity subscription. It is allocated as a platform cost
   ([ADR-0015](ADR-0015-platform-cost-allocation.en.md)).
 - Users can change the records themselves at any time with the Azure portal or the CLI (no request is needed).
 - The connectivity identity can pass the right to assign roles to vending. The condition on the passed right (which roles can be assigned) is

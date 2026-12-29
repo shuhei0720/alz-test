@@ -2,8 +2,8 @@
 id: ADR-0033
 title: Users are given Owner of the subscription, and what users create is not put in the state
 status: approved
-updated: 2026-12-18
-source_hash: "ba7e1021aa7d"
+updated: 2026-12-29
+source_hash: "a0d46b659606"
 ---
 
 # ADR-0033: Users are given Owner of the subscription, and what users create is not put in the state
@@ -28,8 +28,8 @@ and protect what the platform created with a policy that denies deletion.
 
 | Category | Target | When a user changes it |
 |:--|:--|:--|
-| Kept managed by the platform | Placement in the management group, the role assignments written in the definition, budgets, Defender for Cloud, sending the activity log, service health notifications, membership in network groups, Private DNS zone links | The daily run puts it back as defined. To change it, make a request |
-| Created only at first and handed over | VNet, subnets, NSG | Not put back. Users add subnets and NSG rules |
+| Kept managed by the platform | Placement in the management group, the role assignments written in the definition, budgets, Defender for Cloud, sending the activity log, service health notifications, membership in network groups, Private DNS zone links, the size, DNS servers and tags of the VNet, the route table attached to the platform's subnets | The daily run puts it back as defined. To change it, make a request |
+| Created only at first and handed over | VNet, subnets, NSG (except what is in the row above) | Not put back. Users add subnets and NSG rules |
 | The user's | Resources that users create, role assignments that users added | The platform does not touch them. Not put in the state |
 
 - The boundaries that users cannot cross are decided by policies assigned to management groups. They are not narrowed by permissions.

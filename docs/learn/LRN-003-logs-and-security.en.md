@@ -2,10 +2,10 @@
 id: LRN-003
 title: Logs and security
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: How logs are collected, per-subscription settings, Defender, Sentinel, AMBA, immutable export, budgets, and notices
 minutes: 35
-source_hash: "02725ea39d13"
+source_hash: "294fc818be17"
 ---
 
 # Logs and security
@@ -132,8 +132,6 @@ The live specs ([tests/spec/test_management.py](../../tests/spec/test_management
 | Entra ID audit logs and sign-in logs | A tenant-wide diagnostic setting | [stacks/management/entra-logs.tf](../../stacks/management/entra-logs.tf) | Depends on the amount (about 6 MB a day in the test tenant) |
 
 Management group records do not appear in subscription activity logs. Policy cannot configure them, so the `management` stack places them.
-Note that the comment at the top of [stacks/management/diagnostics.tf](../../stacks/management/diagnostics.tf) says "the subscription activity log and resource diagnostic logs are sent by policy",
-but the activity log is now sent by Terraform (section 4).
 
 A data collection rule (an Azure Monitor setting that decides what to collect from virtual machines) collects nothing just by being placed.
 
@@ -268,7 +266,7 @@ Like the activity log, this is placed by overwriting; to place it again, increas
 ### 5.3 Viewing recommendations
 
 The portal reads recommendations and scores from Azure Resource Graph.
-Users see them under "Security" of their own subscription, and platform administrators see those of all subscriptions together through "View recommendations" in "Administration".
+Users see them under "Security" of their own subscription, and platform administrators see those of all subscriptions together through "See recommendations" in "Administration".
 Things to accept are requested as exemptions (sections 7 and 8 of LRN-002). The portal screens are covered in detail in LRN-009 (Using the portal).
 
 ![Viewing a subscription's costs, security, and compliance](../../portal/public/media/dashboard.en.gif)
@@ -386,7 +384,7 @@ A budget is a notification that tells you costs have gone up. It does not stop b
 | The subscription of the always-on part | `budgets.control_plane` in `config/settings.yaml` | `bootstrap` stack (kept even when the platform is destroyed) | Same as above |
 | Vended subscriptions | `budget` in the landing zone definition | [stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf) | `owner` of the definition |
 
-All of them use the same 3 notification levels (`budget_notifications` in [modules/config/outputs.tf](../../modules/config/outputs.tf) for the platform and always-on part, and a local value with the same name in `stacks/landing-zones/main.tf` for vended ones): when the month-end forecast is about to exceed 100% (`forecast-100`), and when the actual cost exceeds 80% and 100% (`actual-80`, `actual-100`).
+All of them use the same 3 notification levels (`budget_notifications` in [modules/config/outputs.tf](../../modules/config/outputs.tf)): when the month-end forecast is about to exceed 100% (`forecast-100`), and when the actual cost exceeds 80% and 100% (`actual-80`, `actual-100`).
 Since the workspace has no ingestion cap (2.1), these budget notifications are the brake on costs.
 
 ### 10.2 Cost allocation
@@ -419,7 +417,7 @@ It avoids adding a dedicated analytics platform or parts that run all the time.
 
 Scheduled notifications are run by a scheduled job in the same environment as the portal (`python -m alzportal notify`), at the configured frequency (weekly or daily; weekly by default) ([src/alzportal/notices.py](../../src/alzportal/notices.py)).
 
-- There are 3 kinds of items: Defender for Cloud recommendations with "High" severity, noncompliance with policies marked "important" in the settings, and exemptions within 30 days of their expiry or past it (vended subscriptions only).
+- There are 4 kinds of items: Defender for Cloud recommendations with "High" severity, noncompliance with policies marked "important" in the settings, exemptions within 30 days of their expiry or past it (vended subscriptions only), and what the pipelines cannot clean up after parts are switched (backups that remain after automatic VM backup is disabled).
 - For each subscription, only the latest run is kept as notices, and items added since the previous run are marked. Each run records the secure score (because Azure does not return past scores).
 - When turned on in the settings, the same contents are also sent by email (Azure Communication Services). The recipient is `owner` of the definition for vended subscriptions, and `contacts.security` for the others.
 - The notices are the source of truth; email is an extra. Even if an email does not arrive, opening the portal tells you.
@@ -434,7 +432,7 @@ The toggles for logs and security are as follows. The values are in [config/prof
 
 | Toggle | `free` | `production` | What changes | Code |
 |:--|:--|:--|:--|:--|
-| `sentinel` | Disabled | Enabled | The Sentinel workspace and the settings that send to it | `stacks/management/sentinel.tf`, `modules/subscription-settings/sentinel.tf`, seeding |
+| `sentinel` | Disabled | Enabled | The Sentinel workspace and the settings that send to it | `stacks/management/sentinel.tf`, `stacks/management/entra-logs.tf`, `modules/subscription-settings/sentinel.tf` |
 | `amba` | Disabled | Enabled | AMBA assignments, placement and notifications, identity | `config/policy.yaml`, `modules/subscription-settings/amba.tf`, `stacks/management/amba.tf` |
 | `log_immutable_export` | Disabled | Enabled | The export rule, and the lock of the retention setting | `stacks/management/log-export.tf`, `stacks/log-archive/main.tf` |
 | `resource_logs_all` | Disabled | Enabled | Diagnostic logs go from audit categories only to all categories | `config/policy.yaml` |
@@ -448,7 +446,7 @@ What is placed in both profiles: the operations log workspace, long-term retenti
 The rule that `free` and `production` may differ only in items that cost money is covered in LRN-001 (Overview and philosophy).
 
 After choosing a profile, you can change values item by item. Only the changed items are written in `toggles` in `config/settings.yaml` (this was decided in [ADR-0035](../adr/ADR-0035-toggles-can-be-changed-one-by-one.en.md)).
-In the portal, you change them as a request from "Change the platform configuration" in "Administration". Items that cost money show what costs money.
+In the portal, you change them as a request from "Change platform configuration" in "Administration". Items that cost money show what costs money.
 If both `log_replication` and `vm_insights` are enabled, `uv run alzkit validate` fails ([src/alzkit/validate.py](../../src/alzkit/validate.py)).
 When a part that was enabled is disabled, a step that makes the users of it let go first (detach) runs inside the pipeline ([ADR-0047](../adr/ADR-0047-detach-before-removal.en.md); section 8 of LRN-004).
 

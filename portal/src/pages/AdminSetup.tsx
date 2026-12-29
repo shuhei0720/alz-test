@@ -73,7 +73,7 @@ const TEXT = defineText(
     afterStep2: "2 つ目の手順が済むと、進められます。",
     protected: "main に入れるには、PR と、検査（Static checks）の合格が要ります。",
     step3Body:
-      "ポータルが関わった変更は、払い出しの定義のほかを変えていると、検査（Static checks）が失敗します。この守りは、main に入れる前に、PR と、この検査の合格を必須にして、はじめて効きます。",
+      "ポータルが関わった変更は、払い出しとチームの定義と、基盤の設定のほかを変えていると、検査（Static checks）が失敗します。この守りは、main に入れる前に、PR と、この検査の合格を必須にして、はじめて効きます。",
     step3Admins:
       "下のボタンから開く画面で、GitHub のボタンを 2 回押すと、設定できます。リポジトリの管理者が行ってください。ポータルには、設定を変える権限を与えていません（乗っ取られたポータルに、外させないため）。",
     protect: "main を保護する",
@@ -157,7 +157,7 @@ const TEXT = defineText(
     afterStep2: "Available once the second step is done.",
     protected: "Changes to main need a PR and passing checks (Static checks).",
     step3Body:
-      "If a change made through the portal changes anything other than landing zone definitions, the checks (Static checks) fail. This protection takes effect only when a PR and passing these checks are required before anything goes into main.",
+      "If a change made through the portal changes anything other than landing zone and team definitions and the platform settings, the checks (Static checks) fail. This protection takes effect only when a PR and passing these checks are required before anything goes into main.",
     step3Admins:
       "The button below opens a page where two buttons on GitHub set this up. A repository administrator has to do it. The portal has no permission to change the setting (so that a compromised portal cannot remove it).",
     protect: "Protect main",

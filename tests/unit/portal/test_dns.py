@@ -9,14 +9,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alzkit import config
-from alzportal import demo
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
 from alzportal.forms import Invalid
 from alzportal.requests import Requests
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
-SATO = demo.BY_KEY["sato"].principal
-SUZUKI = demo.BY_KEY["suzuki"].principal
+SATO = BY_KEY["sato"].principal
+SUZUKI = BY_KEY["suzuki"].principal
 
 LEDGER = "/api/ledger/dns"
 REASON = "注文の API を、社内の名前で呼べるようにしたい。"
@@ -27,11 +31,11 @@ AKS = "3f9a1c2e.privatelink.japaneast.azmk8s.io"
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _zones(client: TestClient, persona: str) -> dict[str, dict[str, Any]]:
@@ -39,7 +43,7 @@ def _zones(client: TestClient, persona: str) -> dict[str, dict[str, Any]]:
     return {zone["name"]: zone for zone in found["zones"]}
 
 
-def _put(hub: demo.DemoGitHub, name: str, definition: dict[str, Any]) -> None:
+def _put(hub: DemoGitHub, name: str, definition: dict[str, Any]) -> None:
     hub.files[f"config/landing-zones/{name}.yaml"] = json.dumps(definition)
 
 
@@ -108,9 +112,9 @@ def test_people_see_the_shared_zones_and_those_of_their_landing_zones(
 
 
 @pytest.mark.req("FR-PRT-31")
-def test_zones_waiting_and_going_away_are_marked(client: TestClient, hub: demo.DemoGitHub) -> None:
+def test_zones_waiting_and_going_away_are_marked(client: TestClient, hub: DemoGitHub) -> None:
     # 定義にゾーンを足した（まだ作っていない）、定義から外した（まだ消していない）。
-    sales = {**demo.LANDING_ZONES["sales-portal"], "private_dns_zones": ["orders.internal"]}
+    sales = {**LANDING_ZONES["sales-portal"], "private_dns_zones": ["orders.internal"]}
     _put(hub, "sales-portal", sales)
 
     zones = _zones(client, "sato")
@@ -122,9 +126,7 @@ def test_zones_waiting_and_going_away_are_marked(client: TestClient, hub: demo.D
 
 
 @pytest.mark.req("FR-PRT-31")
-def test_dns_ledger_works_before_the_platform_exists(
-    client: TestClient, azure: demo.DemoAzure
-) -> None:
+def test_dns_ledger_works_before_the_platform_exists(client: TestClient, azure: DemoAzure) -> None:
     azure.state = "absent"
 
     found = sign_in(client, "tanaka").get(LEDGER).json()
@@ -157,9 +159,7 @@ def test_dns_form_adds_and_shows_the_zones_there_are(requests: Requests) -> None
 
 
 @pytest.mark.req("FR-NET-17", "FR-PRT-02")
-def test_dns_zone_is_added_after_the_zones_there_are(
-    requests: Requests, hub: demo.DemoGitHub
-) -> None:
+def test_dns_zone_is_added_after_the_zones_there_are(requests: Requests, hub: DemoGitHub) -> None:
     found = requests.submit(
         SATO, "dns", "sales-portal", {"private_dns_zones": ["orders.internal"]}, REASON
     )

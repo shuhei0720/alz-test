@@ -18,7 +18,7 @@ from conftest import PATHS
 from alzkit import config, naming
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
-from alzkit.seed import (
+from alzkit.seed_resources import (
     COGNITIVE_SERVICES_API,
     KEY_VAULT_API,
     MAIL_ACTIONS,

@@ -2,7 +2,7 @@
 id: LRN-005
 title: 払い出しとチーム
 status: approved
-updated: 2026-12-27
+updated: 2026-12-29
 summary: 払い出しの定義とチームの定義から、サブスクリプション、VNet、権限ができるまで
 minutes: 40
 ---
@@ -44,6 +44,7 @@ flowchart LR
   S --> N["VNet とサブネット"]
   S --> E["ポリシーの適用除外"]
   S --> G["エージェントのプロジェクト"]
+  S --> K["申請したときだけ<br/>AI、データ、Databricks の一式"]
 ```
 
 | ファイル | 作るもの |
@@ -55,6 +56,7 @@ flowchart LR
 | [dns.tf](../../stacks/landing-zones/dns.tf) | カスタムの Private DNS ゾーン |
 | [flow-logs.tf](../../stacks/landing-zones/flow-logs.tf) | VNet フローログ |
 | [agents.tf](../../stacks/landing-zones/agents.tf) | エージェントのプロジェクト |
+| [services.tf](../../stacks/landing-zones/services.tf)、[data-service.tf](../../stacks/landing-zones/data-service.tf)、[databricks.tf](../../stacks/landing-zones/databricks.tf) | AI、データ、Databricks の一式（4.8） |
 | [purchases.tf](../../stacks/landing-zones/purchases.tf) | 予約を買う ID へのロール |
 
 ## 2. 払い出しの定義
@@ -64,8 +66,6 @@ flowchart LR
 払い出しの定義は、`config/landing-zones/` の下の YAML のファイルです。1 ファイルが 1 件で、ファイル名（拡張子を除く）が
 払い出しの名前になります。名前は、Azure のサブスクリプションの名前、予算の名前、state のファイル名などに入ります。
 名前の決まりは、スタックの変数の検証にあります。
-
-[stacks/landing-zones/variables.tf](../../stacks/landing-zones/variables.tf) から。
 
 ```hcl
 variable "name" {
@@ -78,6 +78,8 @@ variable "name" {
   }
 }
 ```
+
+（[stacks/landing-zones/variables.tf](../../stacks/landing-zones/variables.tf) の 1〜9 行目）
 
 ### 2.2 項目
 
@@ -99,6 +101,7 @@ variable "name" {
 | `private_dns_zones` | 任意 | カスタムの Private DNS ゾーン | 接続用サブスクリプションのゾーン |
 | `firewall_rules` | 任意 | Azure Firewall で通す通信 | 払い出しごとのルール（`production` の corp で効く） |
 | `exemptions` | 任意 | 掛けないポリシー | ポリシーの適用除外 |
+| `services` | 任意 | 基盤が中に作る一式（`ai`、`data`、`databricks`） | AI、データ、Databricks の一式（4.8） |
 | `purchases` | 任意 | 予約の購入 | 予約（8 章） |
 | `decommissioned` | 任意 | 使い終えた | 廃止用の管理グループへ移す（9 章） |
 | `removed` | 任意 | 取り消す | 作ったものを消す（9 章） |
@@ -110,18 +113,19 @@ VNet の書き方は、模擬の払い出しの定義が見本になります。
 ```yaml
 networks:
   japaneast:
-    size: 23
-    # 基盤が作るサブネット（省略できる）。範囲は、Azure が VNet の中の空きから選ぶ。
-    # 追加や変更は、利用者が自分で行える。
+    size: 22
     subnets:
-      - name: snet-app
-        size: 26
-      - name: snet-data
-        size: 27
-      - name: snet-batch
-        size: 24
+    - name: snet-app
+      size: 26
+    - name: snet-data
+      size: 27
+    - name: snet-batch
+      size: 24
+    - name: snet-test
+      size: 24
 ```
 
+`subnets` は、基盤が作るサブネットです（省略できます）。範囲は、Azure が VNet の中の空きから選びます。追加や変更は、利用者が自分で行えます。
 `size` は、アドレスの範囲の大きさ（プレフィックス長）です。アドレスそのものは書きません。基盤が、IPAM（IP アドレス管理）の
 プールから、空いている範囲を割り当てます。範囲を人が選ばないので、払い出しどうしでアドレスが重なりません。
 
@@ -213,8 +217,6 @@ flowchart TD
 
 定義に `subscription_id` がなければ、サブスクリプションの別名（alias）を作って、新しいサブスクリプションを作ります。
 
-[stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf) から。
-
 ```hcl
 resource "azapi_resource_action" "subscription" {
   count = local.create ? 1 : 0
@@ -234,6 +236,8 @@ resource "azapi_resource_action" "subscription" {
     properties = { billingScope = sensitive(data.azapi_resource.billing[0].output.scope) }
   }
 ```
+
+（[stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf) の 147〜163 行目）
 
 - 作る操作だけを行い、削除はしません。基盤を作り直しても、同じ名前で、同じサブスクリプションを使い続けます。
 - 請求先（`billingScope`）の ID は公開しないので、設定のファイルにはありません。初期設定で選んだものを、種まきが
@@ -268,7 +272,8 @@ resource "azapi_resource_action" "subscription" {
 ### 4.4 予算と共通の設定
 
 予算 `budget-<名前>` を作ります。月末の見込みが 100% を超えたとき、実際の費用が 80% と 100% を超えたときに、責任者（`owner`）に
-メールで知らせます。課金は止めません。
+メールで知らせます。課金は止めません。新しく作ったサブスクリプションには、Azure が 48 時間は予算を作れないので、
+48 時間たった後の最初の適用（毎日の定期実行など）で付きます。
 
 どのサブスクリプションにも置く共通の設定（Defender for Cloud のプランと通知先、アクティビティログの送信、サービス正常性の通知）は、
 モジュール [modules/subscription-settings](../../modules/subscription-settings/main.tf) が置きます。基盤用のサブスクリプションと同じ部品です
@@ -287,7 +292,7 @@ resource "azapi_resource_action" "subscription" {
   プライベートエンドポイント用（`snet-pe`、/26）、AI の入口用（`snet-gateway`、/27）のサブネットを、基盤が作ります
   （[ADR-0012](../adr/ADR-0012-ai-workloads.md)、[ADR-0045](../adr/ADR-0045-ai-workload-network.md)）。
 - VNet の中（サブネットや NSG のルールの追加）は、利用者が変えてよい部分です。作った後の VNet 本体は差分の対象にしません。
-  大きさと DNS サーバーだけは、基盤が持ち続けます（`azapi_update_resource.network`）。
+  大きさ、DNS サーバー、基盤のサブネットに付ける経路表、タグだけは、基盤が持ち続けます（network.tf の `azapi_update_resource`）。
 
 ### 4.6 ポリシーの適用除外
 
@@ -369,7 +374,7 @@ state に入れるものも、3 つに分けています。
 | 区分 | 対象 | 利用者が変えたとき |
 |:--|:--|:--|
 | 基盤が管理し続ける | 配置、定義に書いたロールの割り当て、予算、Defender for Cloud、アクティビティログ、サービス正常性の通知、ネットワークグループへの所属、Private DNS ゾーンのリンク | 毎日の実行で、定義どおりに戻す |
-| 最初だけ作って渡す | VNet、サブネット、NSG | 戻さない |
+| 最初だけ作って渡す | VNet、サブネット、NSG | 戻さない（VNet の大きさと DNS サーバー、付ける経路表、タグは戻す） |
 | 利用者のもの | 利用者が作るリソースと、足したロールの割り当て | 触らない。state に入れない |
 
 利用者のリソースを state に入れると、利用者が変えるたびに、基盤との差分になります。基盤は、自分が作ったものだけを見ます。
@@ -387,6 +392,7 @@ state に入れるものも、3 つに分けています。
 | `display_name`、`description` | 表示名と説明 |
 | `admins` | チームの管理者（テナントにいる人の UPN か、オブジェクト ID）。ポータルで、メンバーを申請なしで足し引きできる |
 | `applications` | アプリの登録。`web_redirect_uris` などの戻り先と、`federated_credentials`（GitHub Actions の環境か、マネージド ID） |
+| `ai`、`data`、`databricks` | 会社で共有する一式を、このチームで使う（4.8）。`ai` には、月の費用の上限と、使うアプリも書ける |
 
 ### 6.2 entra スタックが作るもの
 
@@ -434,9 +440,10 @@ state でつながないので、片方を作り直しても、もう片方が�
 
 ### 7.1 道筋
 
-ポータルは、Azure を変える権限を持ちません。申請は、設定ファイルの変更として PR になり、手で作った PR と同じ検査、plan、承認、
+ポータルは、基盤や払い出しを変える権限を持ちません。申請は、設定ファイルの変更として PR になり、手で作った PR と同じ検査、plan、承認、
 apply を通ります。[ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.md) で決めました。変更の道筋を 1 本にすると、
-どの変更にも同じ検査と記録が掛かり、ポータルが乗っ取られたときに変えられる範囲も、設定ファイルの範囲に限られます。
+どの変更にも同じ検査と記録が掛かり、ポータルが乗っ取られたときに PR で変えられる範囲も、設定ファイルの範囲に限られます。
+PR のほかにできるのは、チームのメンバーの足し引き、アカウントの作成と、`main` の内容でのデプロイ、削除、やり直しの起動です。
 
 ```mermaid
 sequenceDiagram
@@ -454,7 +461,7 @@ sequenceDiagram
   P-->>U: 進み具合
 ```
 
-- PR の題は「申請 <番号>: <種類>」です。本文には、番号、種類、対象のファイル、（予約の購入なら）概算と、ポータルの申請の画面へのリンクだけを書きます。申請者の名前と理由は、
+- PR の題は「申請 <番号>: <種類>（<対象の名前>）」です。本文には、番号、種類、対象のファイル、（予約の購入なら）概算と、ポータルの申請の画面へのリンクだけを書きます。申請者の名前と理由は、
   ポータルの記録にだけ置き、リポジトリには出しません（`src/alzportal/requests.py` の `_send`）。
 - 承認できるのは「承認待ち」（検査がすべて通ったもの）だけです。ポータルは、承認の時点の PR の先頭のコミットを指定して、
   squash でマージします。だれが承認したかは、マージの前にポータルの記録に書きます。
@@ -465,12 +472,13 @@ sequenceDiagram
 
 ### 7.2 申請の種類
 
-申請の種類は [src/alzportal/forms.py](../../src/alzportal/forms.py) の `KINDS` にあります。種類は、どのファイルのどの項目を変えるかで決まります。
+申請の種類は [src/alzportal/request_kinds.py](../../src/alzportal/request_kinds.py) の `KINDS` にあります。種類は、どのファイルのどの項目を変えるかで決まります。
+問い合わせだけは `KINDS` になく、`src/alzportal/requests.py` の `ask` が扱います。
 
 | 変えるファイル | 種類 |
 |:--|:--|
-| 払い出しの定義 | サブスクリプションの払い出し、VNet の払い出しと拡張、権限の付与、予算の変更、表示名と責任者の変更、ポリシーの適用除外、Defender for Cloud のプランの変更、予約の購入、Private DNS ゾーンの作成、ファイアウォールの穴あけ、サブスクリプションの廃止 |
-| チームの定義 | チームの作成、チームの変更、アプリの登録 |
+| 払い出しの定義 | サブスクリプションの払い出し、VNet の払い出しと拡張、権限の付与、予算の変更、表示名と責任者の変更、ポリシーの適用除外、Defender for Cloud のプランの変更、予約の購入、Private DNS ゾーンの作成、ファイアウォールの穴あけ、AI の一式、データの一式、Databricks の一式、サブスクリプションの廃止 |
+| チームの定義 | チームの作成、チームの変更、アプリの登録、AI を使う、データを使う、Databricks を使う |
 | （PR にしない） | アカウントの作成、問い合わせ |
 | 基盤の設定（`config/settings.yaml`） | アドレスの予約と解放、基盤の設定、基盤全体の適用除外、ファイアウォールの共通ルール、基盤の構成 |
 
@@ -482,13 +490,13 @@ VNet などを消すので、基盤管理者が PR で行います。
 ポータルの GitHub App が関わった PR は、`config/landing-zones/`、`config/teams/`、`config/settings.yaml` のほかを変えていると、
 CI の最初の手順で失敗します。この検査はワークフローのファイルに直接書いてあり、App にはワークフローのファイルを変える権限がありません。
 
-[.github/workflows/ci.yaml](../../.github/workflows/ci.yaml) の「Limit what the portal may change」から。
-
 ```bash
           changed="$(git diff --name-only --no-renames origin/main...HEAD)"
           outside="$(grep -v -e '^config/landing-zones/' -e '^config/teams/' -e '^config/settings\.yaml$' <<< "$changed" || true)"
           if [ -n "$outside" ]; then
 ```
+
+（[.github/workflows/ci.yaml](../../.github/workflows/ci.yaml) の 55〜57 行目）
 
 この検査が効くのは、`main` を保護して、PR と検査 `Static checks` の合格を必須にしてあるときです。保護の設定は、初期設定の手順に入っています
 （LRN-008（運用））。
@@ -514,8 +522,8 @@ CI の最初の手順で失敗します。この検査はワークフローの�
 |:--|:--|:--|
 | 申請 | 「サブスクリプションの廃止」 | なし（基盤管理者が PR を出す） |
 | サブスクリプション | 廃止用の管理グループへ移る | 最上位の管理グループの直下へ戻る |
-| 利用者のリソース | 消えない。新しいリソースは作れなくなる | 消さない。VNet に残っていると、VNet の削除が失敗する |
-| 基盤が作ったもの | 残る（エージェントのプロジェクトと適用除外は消える） | ロール割り当て、予算、VNet などを消す |
+| 利用者のリソース | 消えない。新しいリソースは作れなくなる | ほかのリソースグループのものは消さない。ネットワークのリソースグループに置いたものは、一緒に消える。VNet を使っているものが残っていると、VNet の削除が失敗する |
+| 基盤が作ったもの | 残る（エージェントのプロジェクトと適用除外は消える） | ロール割り当て、予算、VNet、AI・データ・Databricks の一式（中のデータも）などを消す |
 
 廃止を戻すときは、`decommissioned: true` の行を消します。
 

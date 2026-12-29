@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from alzkit import config, leftovers, naming, seed, unseed
+from alzkit import config, leftovers, naming, seed, seed_resources, unseed
 from alzkit.arm import ArmWriter
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths
@@ -55,7 +55,7 @@ def test_nothing_of_the_seed_is_left(
     """種まきが作ったものが、サブスクリプションの置き場所を除いて、全部なくなること。"""
     unseed.run(platform, arm_writer, graph, apply=True, sleep=_no_wait)
 
-    tenant = f"{seed.tenant_root_id(platform)}/subscriptions/".lower()
+    tenant = f"{seed_resources.tenant_root_id(platform)}/subscriptions/".lower()
     assert all(key.startswith(tenant) for key in seeded.resources), sorted(seeded.resources)
     moved = {key.removeprefix(tenant) for key in seeded.resources}
     assert moved == {item.lower() for item in platform.subscriptions.values()}
@@ -257,7 +257,7 @@ def test_management_group_settings_of_someone_else_stay(
     platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, seeded
 ) -> None:
     """新しいサブスクリプションの置き場所が、ほかの基盤を指していれば、触らないこと。"""
-    path = f"{seed.tenant_root_id(platform)}/settings/default".lower()
+    path = f"{seed_resources.tenant_root_id(platform)}/settings/default".lower()
     seeded.resources[path]["properties"]["defaultManagementGroup"] = "other"
 
     unseed.run(platform, arm_writer, graph, apply=True, sleep=_no_wait)

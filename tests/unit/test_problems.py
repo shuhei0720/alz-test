@@ -18,7 +18,13 @@ from alzkit.problems import Problem
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "alzkit"
 JAPANESE = re.compile(r"[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]")
 
-ON_THE_SCREEN = ("validate.py", "schema.py", "firewall.py", "purchases.py")
+ON_THE_SCREEN = (
+    "validate.py",
+    "validate_landing_zones.py",
+    "schema.py",
+    "firewall.py",
+    "purchases.py",
+)
 """問題の文がポータルの画面に出るファイル。
 
 `validate_config` が使う検証のうち、`library.py`（lib/ の生成物）の問題は、ポータルが出さない

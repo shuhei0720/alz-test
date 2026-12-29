@@ -575,3 +575,20 @@ def resolve_hierarchy(data: Mapping[str, Any]) -> Hierarchy:
 def load_hierarchy(config_dir: Path) -> Hierarchy:
     """管理グループの階層。検証は `alzkit.validate` が行う。"""
     return resolve_hierarchy(read_yaml(config_dir / "management-groups.yaml"))
+
+
+def group_parents(config_dir: Path) -> dict[str, str | None]:
+    """管理グループの名前から、親の名前。ほかの規則が、置き場所を確かめるのに使う。
+
+    階層の定義（config/management-groups.yaml）を確かめるのは `alzkit.validate`。
+    ここは、定義がなくても、スキーマに合っていなくても、読めた分だけを返す
+    （階層の誤りで、ほかの規則まで落ちないようにする）。
+    """
+    path = config_dir / "management-groups.yaml"
+    data = read_yaml(path) if path.is_file() else None
+    groups = data.get("management_groups") if isinstance(data, Mapping) else None
+    return {
+        group["name"]: group.get("parent")
+        for group in (groups if isinstance(groups, list) else [])
+        if isinstance(group, Mapping) and isinstance(group.get("name"), str)
+    }

@@ -2,7 +2,7 @@
 id: DES-002
 title: 詳細設計書（常設部分の土台）
 status: approved
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # 詳細設計書（常設部分の土台）
@@ -46,11 +46,11 @@ flowchart TB
 
 | 主体 | 作るもの | 実行する人 |
 |:--|:--|:--|
-| 種まき（[初期設定の画面](../adr/ADR-0051-setup-from-the-introduction-page.md)か、`uv run alzkit seed apply`） | リソースグループ、state 用ストレージと、それを削除させないポリシー、`bootstrap` の state コンテナー、ID `plan`・`bootstrap`・`directory`・`management`・`vending` と GitHub への信頼、ポータルの ID、最上位の管理グループ、管理グループの設定、最上位の管理グループへのリソースプロバイダー（`Microsoft.Network`）の登録、基盤用サブスクリプションの最上位の管理グループへの移動、`plan` と `bootstrap` へのロール割り当て、`management` への Entra ID の診断設定を変える権限、`vending` への請求のロール（サブスクリプションを新しく作るとき）、ポータルの置き場所とサインイン用のアプリ登録、ポータルの記録を置くテーブル、GitHub App の鍵を置くキーコンテナーと、その鍵の取り込みと署名だけができるロール、定期通知のメールを送ることだけができるロール（[DES-007](DES-007-portal.md) の 12 章）、エージェントの置き場所（Foundry のリソース）と、共通と基盤管理者用のプロジェクト、その ID の権限、ARM MCP サーバーのサービスプリンシパル、払い出しのスタックとポータルのスタックがエージェントの部品を作るためのロール 2 つ（[ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.md)） | 人（テナントルートの所有者で、グローバル管理者）。最初の 1 回と、種まきの内容を変えたとき |
-| `bootstrap` スタック | 残りのスタックの state コンテナー、残りの ID と GitHub への信頼、ポータルが Azure を読むのに使う ID、それらの ID へのロール割り当て | パイプライン |
+| 種まき（[初期設定の画面](../adr/ADR-0051-setup-from-the-introduction-page.md)か、`uv run alzkit seed apply`） | リソースグループ、state 用ストレージと、それを削除させないポリシー、`bootstrap` の state コンテナー、ID `plan`・`bootstrap`・`directory`・`management`・`vending` と GitHub への信頼、ポータルの ID、最上位の管理グループ、管理グループの設定、最上位の管理グループへのリソースプロバイダー（`Microsoft.Network`）の登録、基盤用サブスクリプションの最上位の管理グループへの移動、`plan` と `bootstrap` へのロール割り当て、`management` への Entra ID の診断設定を変える権限、`vending` への請求のロールと、請求先の控え（サブスクリプションを新しく作るとき。リソースグループのタグ）、テナントの既定の利用者の権限（グループやアプリの登録などを、利用者に作らせない）、自動で付いた Microsoft クラウド セキュリティ ベンチマークの割り当ての削除、前の基盤が残した削除済みのアプリの登録の完全な削除、ポータルの置き場所とサインイン用のアプリ登録、ポータルの記録を置くテーブルと、そのストレージを削除させないポリシー、GitHub App の鍵を置くキーコンテナーと、その鍵の取り込みと署名だけができるロール、定期通知のメールを送ることだけができるロール（[DES-007](DES-007-portal.md) の 12 章）、エージェントの置き場所（Foundry のリソース）と、共通と基盤管理者用のプロジェクト、その ID の権限、ARM MCP サーバーのサービスプリンシパル、払い出しのスタックとポータルのスタックがエージェントの部品を作るためのロール 2 つ（[ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.md)） | 人（テナントルートの所有者で、グローバル管理者）。最初の 1 回と、種まきの内容を変えたとき |
+| `bootstrap` スタック | 残りのスタックの state コンテナー、残りの ID と GitHub への信頼、専用のロール、それらの ID とポータルの ID へのロール割り当て、常設部分のサブスクリプションの予算 | パイプライン |
 
 種まきは Terraform を使わない。Terraform の state を置く場所そのものを作るため。
-あるべき姿と実際の値を比べ、違うところだけを作成・更新する。何度実行しても結果は同じになる。
+あるべき姿と実際の値を比べ、違うところだけを作成・更新・削除する。何度実行しても結果は同じになる。
 
 ## 2. 名前
 
@@ -150,7 +150,7 @@ job_workflow_ref: <所有者>/<リポジトリ>/.github/workflows/terraform.yaml
 | connectivity | 所有者 | 接続用のサブスクリプション | なし。理由は management と同じ。カスタムの Private DNS ゾーンの置き場所で、vending に権限を渡すのにも使う（[ADR-0039](../adr/ADR-0039-private-dns-zones-in-landing-zones.md)） |
 | connectivity | 閲覧者 | vending の ID（`id-alz-cicd-vending`） | 上の割り当てのため、オブジェクト ID を読む |
 | connectivity | `alz-network-manager-scope`（このスタックが作るロール） | `alz` | 操作は「仮想ネットワークへの書き込み」だけ。下の説明 |
-| connectivity | `alz-log-destination`（このスタックが作るロール） | 管理用のサブスクリプション | 操作は 2 個。アクティビティログの送り先に、運用ログのワークスペースを指定する。ログは読めない |
+| connectivity | `alz-log-destination`（このスタックが作るロール） | 管理用とセキュリティ用のサブスクリプション | 操作は 2 個。アクティビティログの送り先に、運用ログと Sentinel のワークスペースを指定する。ログは読めない |
 | connectivity | `alz-flow-log-destination`（このスタックが作るロール） | 管理用のサブスクリプション | 操作は 4 個（Traffic Analytics が有効なときは 10 個）。VNet のフローログの書き込み先に、運用ログのリソースグループのストレージを指定する。ストレージは共有キーを禁止しているので、データには触れない。Traffic Analytics が有効なときは、Azure がワークスペースのリソースグループに作るデータ収集ルールとエンドポイントの作成・削除もできる（[ADR-0041](../adr/ADR-0041-flow-logs.md)） |
 | connectivity | ストレージ BLOB データ共同作成者 | `tfstate-connectivity` | |
 | vending | 管理グループ共同作成者 | `alz` | サブスクリプションを、管理グループの間で動かすため |
@@ -158,12 +158,12 @@ job_workflow_ref: <所有者>/<リポジトリ>/.github/workflows/terraform.yaml
 | vending | `alz-vending-network`（このスタックが作るロール） | 接続用のサブスクリプション | 操作は 32 個。プールからの割り当て、ネットワークグループの所属、DNS のリンク（Private DNS ゾーンと転送ルールセット）、プライベートエンドポイントの名前の登録、ハブの VNet をリンクの相手にする、ハブ側のピアリングの同期、ファイアウォールの経路とルール、DDoS 保護プランへの参加（[DES-006](DES-006-vending.md) の 10 章） |
 | vending | `alz-vending-dns`（このスタックが作るロール） | カスタムの Private DNS ゾーンの置き場所（`rg-alz-dns-custom-jpe`） | 操作は 9 個。ゾーンとリンクの作成・変更・削除。connectivity が与える（[DES-005](DES-005-network.md) の 6.2） |
 | vending | ロールベースのアクセス制御の管理者 | 同上 | 割り当てられるのは `alz-dns-records` と閲覧者だけ（条件）。使う人に、自分のゾーンのレコードを登録させるため。connectivity が与える |
-| vending | `alz-log-destination`（このスタックが作るロール） | 管理用のサブスクリプション | 同上 |
+| vending | `alz-log-destination`（このスタックが作るロール） | 管理用とセキュリティ用のサブスクリプション | 同上 |
 | vending | `alz-flow-log-destination`（このスタックが作るロール） | 管理用のサブスクリプション | 同上 |
 | vending | `alz-agent-projects`（種まきが作るロール） | エージェントの置き場所（Foundry のリソース） | 操作は 7 個。払い出しごとのエージェントのプロジェクトと、ARM MCP サーバーへの接続を作る・消す。モデルを呼ぶ操作も、ロールを割り当てる操作もない。プロジェクトの ID に、払い出したサブスクリプションの閲覧者を付けるのは、所有者の権限で行う（[ADR-0036](../adr/ADR-0036-agents-on-foundry-projects.md)） |
 | vending | ストレージ BLOB データ共同作成者 | `tfstate-landing-zones` | |
 | vending | 所有者 | 払い出したサブスクリプション | このスタックは与えない。新しく作ったものは作成者として得る。既存のものは、人が割り当てる |
-| vending | 閲覧者 | 購入用の ID（`id-alz-cicd-purchasing`） | 購入のあるサブスクリプションに、この ID のロールを付けるため、オブジェクト ID を読む |
+| vending | 閲覧者 | 常設部分のリソースグループ | 購入のあるサブスクリプションに購入用の ID（`id-alz-cicd-purchasing`）のロールを付けるため、オブジェクト ID を読む。新しいサブスクリプションの請求先も、ここのタグから読む（種まきが控える） |
 | purchasing | 予約の購入者 | 購入のある払い出しのサブスクリプション | このスタックは与えない。払い出しのスタックが、購入のあるサブスクリプションにだけ直接付ける（上の階層から受け継いだロールでは、Azure が買わせない。[ADR-0037](../adr/ADR-0037-reservation-purchases.md)） |
 | purchasing | ストレージ BLOB データ共同作成者 | `tfstate-purchases` | |
 | directory | 閲覧者 | 自分（`id-alz-cicd-directory`）と、ポータルの ID（`id-alz-portal`） | チームのグループの所有者にするため、2 つの ID のオブジェクト ID を読む。directory は種まきが作る |
@@ -240,8 +240,8 @@ governance がロールを割り当て・削除できるのは、次をすべて
   作るロールは、操作を 1 つずつ列挙する。ワイルドカードと権限の管理（`Microsoft.Authorization`）を
   含むロールは、plan の検査が止める。
 - 払い出し用の ID（vending）は、基盤のほかの ID と分ける。払い出したサブスクリプションでは所有者になるが、
-  基盤用と常設部分のサブスクリプションでは、接続用の `alz-vending-network` と、管理用の `alz-log-destination` と `alz-flow-log-destination`、
-  カスタムの Private DNS ゾーンの置き場所の 2 つのほかに権限を持たない
+  基盤用と常設部分のサブスクリプションでは、上の表にあるもの（ネットワークに結び付ける、ログの送り先に指定する、
+  エージェントのプロジェクトを作る、読むなど）のほかに権限を持たない
   （[ADR-0026](../adr/ADR-0026-one-run-per-landing-zone.md)、[ADR-0039](../adr/ADR-0039-private-dns-zones-in-landing-zones.md)）。
 - スタックが使うリソースプロバイダーは、スタックが自分で登録する。登録してよいものは
   `config/stacks.yaml` の `resource_providers` に書く
@@ -266,12 +266,12 @@ governance がロールを割り当て・削除できるのは、次をすべて
   監視エージェントの配布のポリシーが使う）。所有者は、入れていない（使う割り当てを、この基盤は外している）。
   governance は、ポリシーの定義と割り当てを書き換えられるので、
   ポリシーのマネージド ID を通じて、`alz` の下でできることが広い。ALZ の方式に伴う性質で、なくせない。
-- directory の `Group.Create` と、ポータルの ID の `User.Create` は、テナントの範囲の権限。
+- directory とポータルの ID の `Group.Create` と、ポータルの ID の `User.Create` は、テナントの範囲の権限。
   グループとアカウントを、いくつでも作れる。directory は `main` の apply のジョブでしか使えず、作るものは定義で決まる。
   ポータルの ID は、承認された申請の後にだけ、アカウントを作る（[DES-008](DES-008-teams.md)）。
-- GitHub の環境に承認者を設定していない間は、リポジトリに書き込める人が、ブランチのワークフローから
-  環境を名乗って ID を使える。承認者と、環境を使えるブランチの制限を設定することを勧める
-  （[OPS-001](../operations/OPS-001-initial-setup.md)）。
+- 読み取りだけの `plan` は、リポジトリに書き込める人が、ブランチのワークフローからも使える。読めるのは、Azure の構成と state
+  （シークレットは置いていない）。変更用の ID は、`main` の内容でしか使えない。`main` に入れる前に人の目を通すには、
+  `main` の保護と、環境の承認者を設定する（[OPS-001](../operations/OPS-001-initial-setup.md)）。
 
 ## 5. テナント全体の管理グループの設定
 
@@ -296,6 +296,7 @@ governance がロールを割り当て・削除できるのは、次をすべて
 | `updates.yaml` | 週次の確認（版、エージェントのモデル、英語版の文書）。差があれば Issue |
 | `agents.yaml` | エージェントの評価。週次と、エージェントを変えたマージ（配る前）に動く |
 | `retry.yaml` | 上のパイプライン（`landing-zone.yaml`、`vending.yaml`、`portal.yaml`）が `main` で失敗したら、失敗したジョブだけを動かし直す（2 回まで） |
+| `setup.yaml` | 紹介ページから始める初期設定（種まきと、最初の設定）と、全部の片付け。実行する人が、画面に出る番号で Azure にサインインして動く |
 | `samples.yaml` | 見本のアプリを、利用者（チーム）の立場でデプロイして確かめる。手で起動する |
 
 1 つのスタックの流れ。
@@ -316,6 +317,8 @@ flowchart LR
 - サブスクリプションを新しく作る払い出しでは、apply のジョブが、plan を作り直す前に、作るところだけを先に適用して、
   作った ID の権限が効くのを待つ（[DES-006](DES-006-vending.md) の 4 章）。この適用だけは、plan の検査を通らない
   （対象は、エイリアスを作る操作と、作った時刻の控えの 2 つだけ。消すことも、変えることもない）。
+  Databricks の一式を初めて作るときも、ワークスペースと、通信の決まりの割り当てだけを、先に適用する
+  （[DES-006](DES-006-vending.md) の 7.5）。これも、plan の検査を通らない。
 - apply が失敗したら、デプロイでも削除でも、apply のジョブが、続きから（plan、検査、apply を）自動でやり直す
   （`uv run alzkit ci reapply`）。人が「失敗したジョブをやり直す」を押すのと同じことを、ジョブの中でする。
   - どの失敗でも、2 分と 5 分おいて、2 回までやり直す（始めてから 1 時間半まで）。Azure には「ほかの変更の途中」「反映待ち」の
@@ -351,10 +354,15 @@ flowchart LR
 | 宣言した種類（`config/stacks.yaml` の `resource_types`）のリソースだけを扱う | すべて |
 | 宣言したもの（同 `resource_providers`）のほかに、リソースプロバイダーを登録しない。登録のほかの操作を呼ばない | すべて |
 | CI 用の ID を所有者にするのは、決めた 3 つの基盤用サブスクリプションだけ。ユーザー アクセス管理者は与えない | `bootstrap`、`connectivity` |
-| ロールを割り当てる権限は、必ず条件つきで与える | `bootstrap` |
+| ロールを割り当てる権限は、必ず条件つきで与える | `bootstrap`、`connectivity` |
 | 作るロールは、操作を 1 つずつ列挙する（ワイルドカードと権限の管理を含まない。権限の管理で入れてよいのは、ポリシーの割り当ての読み取りと、適用除外の対象への指定だけ） | `bootstrap` |
 | 作るロールの操作と、ID ごとのロール割り当てが、実環境テストと同じ設計（`tests/spec/role_designs.py`）どおり | `bootstrap` |
-| 作るポリシーの適用除外に、期限がある | すべて |
+| ハブのサブネットの適用除外が、接続用サブスクリプションの全体に 1 つだけで、外すのは経路表のポリシー 1 つだけ | `policy-canary`、`policy` |
+| 接続のスタックが vending に渡すロールが、カスタムの Private DNS ゾーンの 2 つだけで、ロールを割り当てるほうには条件がある | `connectivity` |
+| カスタムの Private DNS ゾーンで使う人に渡すロールが、レコードの登録と閲覧者だけ | `landing-zones` |
+| リージョンを外して、AVNM の接続の構成を消すのは、基盤の削除のときだけ | `connectivity` |
+| 買った予約を、変えない、消さない。新しく買う分の合計が、上限に収まる | `purchases` |
+| AMBA のアラートの説明が、通知の条件に合う | `policy-canary`、`policy` |
 | ポリシーのマネージド ID に割り当てるロールが、`config/policy-roles.yaml` にある | `policy-canary`、`policy` |
 | ポリシーのマネージド ID が、割り当ての値で指す基盤のリソースの、どれにもロールを持つ | `policy` |
 | ロール割り当てに、割り当て先の種類を書いている | `policy-canary`、`policy` |

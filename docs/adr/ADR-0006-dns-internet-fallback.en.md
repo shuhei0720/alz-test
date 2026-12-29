@@ -2,8 +2,8 @@
 id: ADR-0006
 title: Enable fallback to the internet for Private DNS
 status: approved
-updated: 2026-12-18
-source_hash: "4ccc42ffd800"
+updated: 2026-12-29
+source_hash: "db60919539f3"
 ---
 
 # ADR-0006: Enable fallback to the internet for Private DNS
@@ -19,7 +19,8 @@ When fallback is enabled on the VNet link and the zone has no record, the name i
 ## Decision
 
 Enable fallback on every VNet that the zones are linked to. The zones are linked to the hub if there is a firewall,
-and to the spoke if not ([DES-005](../design/DES-005-network.en.md) chapter 6).
+and to the spoke if not ([DES-005](../design/DES-005-network.en.md) chapter 6). VNets for AI workloads are linked directly,
+even if there is a firewall ([ADR-0045](ADR-0045-ai-workload-network.en.md)).
 
 ## Reasons
 

@@ -15,7 +15,7 @@
 | エージェントのモデル（新しい版、後継、廃止、単価） | `agent-models` の Issue（週 1 回、`alzkit models check`） | `config/agents.yaml` を直す。ポータルのパイプラインが、配る前に評価する |
 | 英語版がない文書、日本語版に遅れた英語版 | `translations` の Issue（週 1 回、`alzkit docs translations`） | `.en.md` を直して `uv run alzkit docs translated <ファイル>` を実行する（[ADR-0048](docs/adr/ADR-0048-bilingual-documents-and-portal.md)） |
 | 設定と Azure の差分 | `landing-zone-drift` の Issue（毎日） | 実行の記録の plan を読む。変更は PR で行うよう伝える |
-| apply、修復、実環境テストの失敗 | `landing-zone-failure` / `vending-failure` の Issue | 実行の記録を読む。一時的な失敗ならやり直し、設定の誤りなら PR で直す |
+| apply、修復、実環境テストの失敗（自動のやり直しの後も残ったもの） | `landing-zone-failure` / `vending-failure` / `portal-failure` の Issue | 実行の記録を読む。一時的な失敗ならやり直し、設定の誤りなら PR で直す |
 
 GitHub は、60 日間リポジトリに動きがないと、定期実行を止める。止まったら、Actions の画面で有効に戻す。
 

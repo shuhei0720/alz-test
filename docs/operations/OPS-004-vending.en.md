@@ -2,8 +2,8 @@
 id: OPS-004
 title: Vending procedures
 status: approved
-updated: 2026-12-24
-source_hash: "727ceb4dd2ec"
+updated: 2026-12-29
+source_hash: "ff2a8beae831"
 ---
 
 # Vending procedures
@@ -16,21 +16,21 @@ Normally, users request in the portal and platform administrators approve in the
 
 ## Approve a request
 
-1. The portal home shows "You have n requests waiting for your action". Open "Requests".
-2. Open the request and check "What changes" (current state and the requested content), the reason for the request, and the check results.
+1. The portal home shows "n requests are waiting for you". Open "Requests".
+2. Open the request and check "Changes" (current state and the requested content), the reason for the request, and the check results.
 3. Press "Approve". The PR is merged, and the workflow "Vending" applies only that vending.
-   The request screen changes from "Applying" to "Completed".
+   The request screen changes from "Applying" to "Done".
 4. If it cannot be accepted, press "Reject" and write the reason. The requester can see the reason. The PR is closed.
 
 | What happens | What to do |
 |:--|:--|
-| It stays at "Checks failed" | Read "Why it failed" under the failed check in the list of checks (if nothing is shown, open that check in GitHub and look at the log). If the content of the request is the cause, reject it with the reason. If it is a temporary failure (such as a 503 from Azure), rerun the check in GitHub |
+| It stays at "Check failed" | Read "Why … failed" under the failed check in the list of checks (if nothing is shown, open that check in GitHub and look at the log). If the content of the request is the cause, reject it with the reason. If it is a temporary failure (such as a 503 from Azure), rerun the check in GitHub |
 | It became "Apply failed" | The request screen shows what failed, why, and what to do next (it also arrives as a GitHub Issue). If the failure was temporary, the pipeline retries by itself after a few minutes (up to twice). If that does not start, press "Retry what failed". If the failure was temporary, it goes on from where it stopped and becomes "Done". If it fails at the same place again, read the reason, and if the content of the request is the cause, submit a corrected request for the same target and approve it. Even without a retry, when the daily scheduled run (03:37) succeeds, it is applied and becomes "Done" |
-| Approval shows "Could not merge the PR" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
+| Approval shows "Could not merge the pull request" | After the request, the same file was changed by another PR. Reject it and ask the requester to submit again |
 | A vending request that uses an existing subscription | Before approval, run the two commands shown under "Prepare the subscription before you approve" on the request page in Azure Cloud Shell (the values are filled in; they are the same as steps 1 and 2 of "Vend (use an existing subscription)" below). If they are not done, the portal refuses the approval and tells what is not done (the management group, or the owner assignment). Do them, then press "Approve" again |
 | The first request for "Data services" in the company | Before approval, do what "Set up Microsoft Fabric once before you approve" on the request page says. A Global Administrator or a Fabric Administrator with a work account opens Fabric once, and runs the command shown there in Azure Cloud Shell. A personal Microsoft account cannot do it. If you approve before this is done, applying stops when it creates the workspaces. Do the setup, then press "Retry what failed" |
 | The first request for "Databricks service" in the company | Approve when a Global Administrator of Entra ID can work on it right away with a work account (a personal Microsoft account cannot open the Databricks account console). About 10 minutes after the approval, the request page shows "Do the first setup of Databricks now" and the steps with the values filled in. It takes about 5 minutes, and applying goes on by itself afterwards. If step 1 says "Unable to view page" (no permission), just go on to step 2. After an hour, applying stops for now. Do the setup, then press "Retry what failed" |
-| A request for the AI services shared by the company | It can be created only in a configuration with a firewall. The fixed cost is about 160,000 yen a month (113,000 for the AI gateway, 9,000 for the registry, 37,000 for the core), so check with the requester whether some parts can be left out. It takes one to two hours until it can be used |
+| A request for the AI services shared by the company | It can be created only in a configuration with a firewall. The fixed cost is about 160,000 yen a month (113,000 for the AI gateway, 9,000 for the registry, 37,000 for the core), so check with the requester whether some parts can be left out. It takes about 1 hour (up to about 2 hours) until it can be used |
 
 Do not merge or close request PRs directly in GitHub. If you merge one, the portal's records do not show who approved it.
 If you close one, the portal treats it as rejected.
@@ -150,7 +150,7 @@ the explanation for users is in [GUIDE-002](../guide/GUIDE-002-guardrails.en.md)
 
 ## Buy reservations
 
-Users submit the portal request "Purchase a reservation" ([DES-007](../design/DES-007-portal.en.md) 10.7). To submit by hand,
+Users submit the portal request "Reservation purchase" ([DES-007](../design/DES-007-portal.en.md) 10.7). To submit by hand,
 add an item to `purchases` in the definition file. How to write it and the kinds handled are in chapter 9 of [DES-006](../design/DES-006-vending.en.md), and
 the approach is in [ADR-0037](../adr/ADR-0037-reservation-purchases.en.md). Reservations cannot be canceled, so always check the following before approving.
 
@@ -219,28 +219,31 @@ To undo it, delete that line.
 
 ## Cancel
 
-Delete what was created for the vending (role assignments, budgets, VNets, memberships, links). The subscription itself is not deleted;
-it goes back directly under the top-level management group.
+Delete what was created for the vending (role assignments, budgets, VNets, memberships, links, and the sets of AI services, data services and
+Databricks with the data in them). The subscription itself is not deleted; it goes back directly under the top-level management group.
 
-1. Check that no user resources remain in the VNet (if any remain, deleting the VNet fails).
+1. Check that no user resources remain in the VNet (if any remain, deleting the VNet fails). If there is a set of AI services,
+   data services or Databricks, also check that it holds no data you want to keep (it is deleted with the whole set).
 2. Submit a PR that adds `removed: true` to the definition file. Do not delete the file.
 3. Merge. The workflow "Vending" deletes what belongs to that vending and checks that nothing remains.
 4. The Owner assignment of the vending identity remains. If the subscription will be used for something else, delete it.
 5. The definition file can be deleted at any time after the deletion has finished.
 
-If the file is deleted without writing `removed: true`, the plan check fails for a vending that has a VNet (to prevent deleting it by mistake).
+If the file is deleted without writing `removed: true`, the plan check fails for a vending that has a VNet, a set of services or a newly created subscription
+(to prevent deleting it by mistake).
 Restore the file and do it again with the steps above.
 
 ## Verify
 
-The "Ledger" of the portal lists all vendings. Find drift with the status and the "Wrong location" mark.
+The "Ledger" of the portal lists all vendings. Find drift with the status and the "Misplaced" mark.
 
 | Shown in the ledger | Meaning and what to do |
 |:--|:--|
-| Waiting for creation | There is a definition, but no subscription in Azure (or it cannot be found). If it is being created new, look at the result of the workflow "Vending". If `subscription_id` is written, check that the ID is correct |
-| Wrong location | The subscription is not in the management group that the definition decides. Running the vending pipeline moves it back. If someone moved it in Azure, check that too |
+| To be created | There is a definition, but no subscription in Azure (or it cannot be found). If it is being created new, look at the result of the workflow "Vending". If `subscription_id` is written, check that the ID is correct |
+| Misplaced | The subscription is not in the management group that the definition decides. Running the vending pipeline moves it back. If someone moved it in Azure, check that too |
 | Disabled | The subscription is disabled in Azure (expired, payment problems, and so on). Check the Azure billing |
-| Cancelling, Decommissioned | The definition has `removed: true` or `decommissioned: true`. When it is finished, the definition file may be deleted |
+| Cancelling | The definition has `removed: true`. When it is finished, the definition file may be deleted |
+| Decommissioned | The definition has `decommissioned: true`. Keep the definition file. To delete it, do "Cancel" first |
 
 Saving as CSV keeps the filtered rows locally, with all fields.
 

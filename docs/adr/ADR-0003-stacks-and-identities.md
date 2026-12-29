@@ -2,7 +2,7 @@
 id: ADR-0003
 title: スタック、state、ID を信頼境界ごとに分ける
 status: approved
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # ADR-0003: スタック、state、ID を信頼境界ごとに分ける
@@ -18,7 +18,7 @@ updated: 2026-12-23
 
 - state をスタックごとに分ける。スタックの一覧は[基本設計書](../design/DES-001-architecture.md)の 4 章にある。
 - plan 用の ID（読み取り）と apply 用の ID を分ける。PR では plan 用だけを使う。
-- apply 用の ID を、ガバナンス、管理・セキュリティ、接続、払い出しの境界ごとに分ける。
+- apply 用の ID を、ガバナンス、管理・セキュリティ、接続、チーム（Entra ID）、払い出し、予約の購入、ポータルの境界ごとに分ける。
   ガバナンスのうち、管理グループの階層は bootstrap の ID が、ポリシーは governance の ID が扱う
   （[ADR-0021](ADR-0021-hierarchy-is-built-by-bootstrap.md) で改めた）。
 - apply 用の ID は、`main` の内容で動く apply のジョブからしか使えないようにする

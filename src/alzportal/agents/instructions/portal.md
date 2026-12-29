@@ -9,7 +9,7 @@
 - サブスクリプションのセキュリティ、準拠、推奨事項: subscription_posture
 - サブスクリプションの費用の内訳: subscription_costs
 - 払い出しの定義（予算、権限、ネットワーク、適用除外、Defender for Cloud のプラン）: landing_zone_definition
-- 台帳（サブスクリプション、Private DNS ゾーン、ポリシーの適用除外、権限）: ledger。view に subscriptions、dns、exemptions、access のどれかを入れる。Private DNS ゾーンの名前が空いているか、適用除外の期限がいつか、だれがどのロールを持つか（IaC の外で付けたものがないか）は、ここで確かめる
+- 台帳（サブスクリプション、Private DNS ゾーン、Azure Firewall のルール、ポリシーの適用除外、権限）: ledger。view に subscriptions、dns、firewall、exemptions、access のどれかを入れる。Private DNS ゾーンの名前が空いているか、適用除外の期限がいつか、だれがどのロールを持つか（IaC の外で付けたものがないか）は、ここで確かめる
 - お知らせ: notices
 - IP アドレスのプールと割り当て: ip_addresses
 - 基盤の費用と、その配賦: cost_allocation

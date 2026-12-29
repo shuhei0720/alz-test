@@ -2,7 +2,7 @@
 
 Microsoft Graph の代わりに、グループ、人、アプリの登録に答える。
 
-人は、見本の役（demo.PERSONAS）に、チームのメンバー役の何人かを足したもの。申請で作った
+人は、見本の役（demo_personas.PERSONAS）に、チームのメンバー役の何人かを足したもの。申請で作った
 アカウントも足す。
 グループとアプリの登録は、見本の GitHub の `main` にあるチームの定義から、あるものとして答える
 （本物では、`entra` スタックが作る）。
@@ -21,6 +21,7 @@ import httpx
 from alzkit import naming
 from alzkit.config import Platform
 from alzportal import demo_access
+from alzportal.demo_http import json_response
 
 
 def _teams() -> dict[str, dict[str, Any]]:
@@ -192,23 +193,25 @@ class DemoGraph:
         if found := _APP_ID.fullmatch(path):
             for _, _, unique in self._applications():
                 if object_id("application", unique) == found[1]:
-                    return _json({"id": object_id("servicePrincipal", unique)})
+                    return json_response({"id": object_id("servicePrincipal", unique)})
             return _missing()
         named = _EQUALS.fullmatch(request.url.params.get("$filter", ""))
         if path == "servicePrincipals" and named and named[1] == "displayName":
             wanted = named[2].replace("''", "'")
-            return _json(
+            return json_response(
                 {"value": [item for item in self._all(path) if item["displayName"] == wanted]}
             )
         found = _IDS.fullmatch(request.url.params.get("$filter", ""))
         if found and path in ("users", "groups", "servicePrincipals"):
             wanted = set(re.findall(r"'([0-9a-f-]+)'", found[1]))
-            return _json({"value": [item for item in self._all(path) if item["id"] in wanted]})
+            return json_response(
+                {"value": [item for item in self._all(path) if item["id"] in wanted]}
+            )
         if path == "users":
-            return _json({"value": self._search(request.url.params)})
+            return json_response({"value": self._search(request.url.params)})
         if path.startswith("users/"):
             person = self._person(path.removeprefix("users/"))
-            return _json(person) if person else _missing()
+            return json_response(person) if person else _missing()
         return _missing()
 
     def _all(self, collection: str) -> list[dict[str, Any]]:
@@ -241,13 +244,13 @@ class DemoGraph:
         if collection == "groups":
             for group_id, team in self._groups().items():
                 if naming.team_group_name(self._platform, team) == unique:
-                    return _json({"id": group_id})
+                    return json_response({"id": group_id})
             return _missing()
         for team, definition in self._teams().items():
             for application in definition.get("applications", []):
                 name = naming.application_unique_name(self._platform, team, application["name"])
                 if name == unique and name in self.registered:
-                    return _json({"appId": object_id("application", name)})
+                    return json_response({"appId": object_id("application", name)})
         return _missing()
 
     def _member(
@@ -265,7 +268,7 @@ class DemoGraph:
             )
         if request.method == "GET" and person_id is None:
             people = [self._person(item) for item in members]
-            return _json({"value": [person for person in people if person]})
+            return json_response({"value": [person for person in people if person]})
         if request.method == "POST" and person_id is None and ref:
             added = json.loads(request.content)["@odata.id"].rsplit("/", 1)[1]
             if self.lag:
@@ -330,10 +333,6 @@ def _user(person_id: str, name: str, upn: str) -> dict[str, Any]:
         "userPrincipalName": upn,
         "mail": upn,
     }
-
-
-def _json(body: Any) -> httpx.Response:
-    return httpx.Response(200, json=body)
 
 
 def _error(status: int, code: str, message: str) -> httpx.Response:

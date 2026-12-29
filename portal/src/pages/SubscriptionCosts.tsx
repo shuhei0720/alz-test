@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type CostRow, type CostView, type Subscription, useCosts } from "../api";
 import { Callout } from "../components/Callout";
-import { type Bar, BudgetMeter, Columns, Ranked, Tile } from "../components/Charts";
+import { type Bar, BudgetMeter, DailyFigure, Ranked, Tile } from "../components/Charts";
 import { ErrorState, Loading } from "../components/States";
 import { change, dayName, money, monthName, percent, resourceName } from "../format";
 import { defineText, useText } from "../i18n";
@@ -50,7 +50,6 @@ const TEXT = defineText(
     share: (total: string, share: string) => `基盤の費用 ${total} の ${share}。`,
     allocationLink: "内訳と計算の式",
     daily: (currency: string) => `日ごとの費用（${currency}）`,
-    showTable: "表で見る",
     date: "日付",
     cost: "費用",
     today: "最後の日（今日）の分は、まだ途中の額です。",
@@ -100,7 +99,6 @@ const TEXT = defineText(
     share: (total: string, share: string) => `${share} of the platform costs (${total}). `,
     allocationLink: "Breakdown and formula",
     daily: (currency: string) => `Daily costs (${currency})`,
-    showTable: "Show as a table",
     date: "Date",
     cost: "Cost",
     today: "The last day (today) is not complete yet.",
@@ -296,52 +294,19 @@ function Figures({ view, current }: { view: Ready; current: boolean }) {
 
 function Daily({ view, current }: { view: Ready; current: boolean }) {
   const text = useText(TEXT);
-  const [table, setTable] = useState(false);
-  const title = text.daily(view.currency);
   return (
-    <figure className="figure">
-      <figcaption className="figure__head">
-        <span className="figure__title">{title}</span>
-        <button
-          type="button"
-          className="button button--ghost"
-          aria-pressed={table}
-          onClick={() => setTable(!table)}
-        >
-          {text.showTable}
-        </button>
-      </figcaption>
-      {table ? (
-        <table className="plain figure__table">
-          <thead>
-            <tr>
-              <th scope="col">{text.date}</th>
-              <th scope="col">{text.cost}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.days.map((day) => (
-              <tr key={day.date}>
-                <th scope="row">{dayName(day.date)}</th>
-                <td>{money(day.cost, view.currency)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <Columns
-          title={title}
-          columns={view.days.map((day) => ({
-            key: day.date,
-            label: dayName(day.date),
-            value: day.cost,
-          }))}
-          format={(value) => money(value, view.currency)}
-          axis={(_, index) => (index === 0 || (index + 1) % 5 === 0 ? `${index + 1}` : "")}
-        />
-      )}
-      {current && <p className="figure__note">{text.today}</p>}
-    </figure>
+    <DailyFigure
+      title={text.daily(view.currency)}
+      head={[text.date, text.cost]}
+      columns={view.days.map((day) => ({
+        key: day.date,
+        label: dayName(day.date),
+        value: day.cost,
+      }))}
+      format={(value) => money(value, view.currency)}
+      axis={(_, index) => (index === 0 || (index + 1) % 5 === 0 ? `${index + 1}` : "")}
+      note={current ? text.today : undefined}
+    />
   );
 }
 

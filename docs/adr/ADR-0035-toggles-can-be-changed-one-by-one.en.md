@@ -2,7 +2,7 @@
 id: ADR-0035
 title: Let toggles be changed one by one in the portal
 status: approved
-updated: 2026-12-19
+updated: 2026-12-29
 source_hash: "41dde3c239ac"
 ---
 
@@ -26,7 +26,7 @@ source_hash: "41dde3c239ac"
 - Add `toggles` to `config/settings.yaml`. Of the profile's values, only the toggles written here change.
   The validation rules (for example, log replication and VM Insights cannot be chosen together) are applied to the
   values after the change.
-- Add a "platform configuration" request to the portal (platform administrators only). It shows every toggle filled
+- Add a "Platform configuration" request to the portal (platform administrators only). It shows every toggle filled
   in with its current value,
   and writes only the toggles that differ from the chosen profile's values. When approved, it becomes a pull request,
   like other requests.

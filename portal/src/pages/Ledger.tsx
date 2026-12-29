@@ -2,8 +2,7 @@
 // 適用除外（FR-PRT-32。ExemptionLedger.tsx）、権限（FR-PRT-33。AccessLedger.tsx）。
 // Azure にあるものと、払い出しの定義を、1 行にまとめて見せる。
 // ポータルは、台帳を別に持たない。Azure と定義が正で、ここではそれを並べるだけ。費用は、ホームと同じ要約を重ねる。
-import { ArrowUpRight, ChevronDown, ChevronRight, Download, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
 import {
   type Insight,
@@ -14,7 +13,7 @@ import {
   useLedger,
 } from "../api";
 import { Badge } from "../components/Badge";
-import { Tile } from "../components/Charts";
+import { LedgerList, optionsOf } from "../components/LedgerList";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { count, dateName, money, percent, saveCsv } from "../format";
 import { defineText, textOf, useText } from "../i18n";
@@ -34,9 +33,7 @@ const STATUSES: Record<LedgerStatus, { tone: Tone }> = {
   disabled: { tone: "danger" },
 };
 
-type Filter = { text: string; kind: string; placement: string; status: string };
-
-export type LedgerView = "subscriptions" | "dns" | "firewall" | "exemptions" | "access";
+type LedgerView = "subscriptions" | "dns" | "firewall" | "exemptions" | "access";
 
 const VIEWS: { key: LedgerView; to: string }[] = [
   { key: "subscriptions", to: "/ledger" },
@@ -119,18 +116,11 @@ const TEXT = defineText(
     none: "見られるサブスクリプションがありません",
     noneNote: "サブスクリプションの Azure のロールを持つと、ここに出ます。",
     heading: "サブスクリプション",
-    shown: (shown: number, all: number) =>
-      `${count(shown)} 件を表示しています（全部で ${count(all)} 件）。`,
-    save: "CSV で保存",
     noMatch: "当てはまるサブスクリプションがありません",
-    noMatchNote: "絞り込みを変えてください。",
     counts: "状態ごとの数",
-    all: "全部",
-    number: (value: number) => `${count(value)} 件`,
     search: "台帳の中を探す",
     searchPlaceholder: "名前、ID、責任者、チームで探す",
     kind: "区分",
-    everything: "すべて",
     placement: "払い出し先",
     status: "状態",
     caption: "サブスクリプションの台帳",
@@ -289,17 +279,11 @@ const TEXT = defineText(
     none: "No subscriptions to show",
     noneNote: "Subscriptions appear here when you have an Azure role on them.",
     heading: "Subscriptions",
-    shown: (shown: number, all: number) => `Showing ${count(shown)} of ${count(all)}.`,
-    save: "Save as CSV",
     noMatch: "No matching subscriptions",
-    noMatchNote: "Change the filters.",
     counts: "Count by state",
-    all: "All",
-    number: (value: number) => count(value),
     search: "Search the ledger",
     searchPlaceholder: "Search by name, ID, owner or team",
     kind: "Category",
-    everything: "All",
     placement: "Placement",
     status: "State",
     caption: "Subscription ledger",
@@ -441,14 +425,6 @@ function Subscriptions({ session }: { session: Session }) {
   const text = useText(TEXT);
   const ledger = useLedger();
   const insights = useInsights();
-  const [filter, setFilter] = useState<Filter>({
-    text: "",
-    kind: "",
-    placement: "",
-    status: "",
-  });
-  const rows = useMemo(() => (ledger.data ?? []).filter(matches(filter)), [ledger.data, filter]);
-
   return (
     <>
       {ledger.isPending ? (
@@ -464,204 +440,96 @@ function Subscriptions({ session }: { session: Session }) {
           <h2 className="entry__title" id="ledger-title">
             {text.heading}
           </h2>
-          <Counts rows={ledger.data} />
-          <Filters rows={ledger.data} filter={filter} change={setFilter} />
-          <div className="ledger__tools">
-            <p className="entry__note" aria-live="polite">
-              {text.shown(rows.length, ledger.data.length)}
-            </p>
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={rows.length === 0}
-              onClick={() => save(rows, insights.data ?? {})}
-            >
-              <Download size={15} aria-hidden="true" /> {text.save}
-            </button>
-          </div>
-          {rows.length === 0 ? (
-            <Empty title={text.noMatch}>
-              <p>{text.noMatchNote}</p>
-            </Empty>
-          ) : (
-            <Table rows={rows} insights={insights.data ?? {}} session={session} />
-          )}
+          <LedgerList
+            name="ledger"
+            text={text}
+            rows={ledger.data}
+            counts={(Object.keys(STATUSES) as LedgerStatus[])
+              .map((status) => ({
+                label: text.statuses[status],
+                value: ledger.data.filter((row) => row.status === status).length,
+              }))
+              .filter((item) => item.value > 0)}
+            choices={[
+              {
+                key: "kind",
+                label: text.kind,
+                of: (row) => row.kind,
+                options: optionsOf(
+                  ledger.data.map((row) => row.kind),
+                  text.kinds,
+                ),
+              },
+              {
+                key: "placement",
+                label: text.placement,
+                of: (row) => row.placement,
+                options: optionsOf(
+                  ledger.data.map((row) => row.placement).filter(Boolean),
+                  (placement) => nameIn(text.placements, placement),
+                ),
+              },
+              {
+                key: "status",
+                label: text.status,
+                of: (row) => row.status,
+                options: optionsOf(
+                  ledger.data.map((row) => row.status),
+                  text.statuses,
+                ),
+              },
+            ]}
+            words={(row) => [
+              row.display_name,
+              row.landing_zone,
+              row.id,
+              row.name,
+              row.owner,
+              ...row.access.map((item) => item.team ?? item.application ?? item.principal_id),
+              ...row.vnets.flatMap((vnet) => [vnet.name, ...vnet.prefixes]),
+              ...row.private_dns_zones,
+            ]}
+            first={{
+              title: text.subscription,
+              name: (row) => row.display_name,
+              note: (row) => <span className="ledger__sub mono">{row.landing_zone || row.id}</span>,
+            }}
+            columns={[
+              {
+                title: text.placement,
+                cell: (row) => (
+                  <>
+                    {row.placement ? nameIn(text.placements, row.placement) : text.kinds[row.kind]}
+                    {row.misplaced && (
+                      <>
+                        {" "}
+                        <Badge tone="warn">{text.misplacedBadge}</Badge>
+                      </>
+                    )}
+                  </>
+                ),
+              },
+              {
+                title: text.status,
+                cell: (row) => (
+                  <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
+                ),
+              },
+              { title: text.owner, cell: (row) => row.owner },
+              {
+                title: text.money,
+                cell: (row) => <Money row={row} insight={insights.data?.[row.id]} />,
+              },
+            ]}
+            keyOf={keyOf}
+            details={(row) => (
+              <Details row={row} insight={insights.data?.[row.id]} session={session} />
+            )}
+            save={(rows) => save(rows, insights.data ?? {})}
+          />
         </section>
       )}
     </>
-  );
-}
-
-/** 状態ごとの数。 */
-function Counts({ rows }: { rows: LedgerRow[] }) {
-  const text = useText(TEXT);
-  const shown = (Object.keys(STATUSES) as LedgerStatus[])
-    .map((status) => ({ status, number: rows.filter((row) => row.status === status).length }))
-    .filter((item) => item.number > 0);
-  return (
-    <ul className="tiles" aria-label={text.counts}>
-      <li>
-        <Tile label={text.all} value={text.number(rows.length)} />
-      </li>
-      {shown.map(({ status, number }) => (
-        <li key={status}>
-          <Tile label={text.statuses[status]} value={text.number(number)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Filters({
-  rows,
-  filter,
-  change,
-}: {
-  rows: LedgerRow[];
-  filter: Filter;
-  change: (next: Filter) => void;
-}) {
-  const text = useText(TEXT);
-  const kinds = unique(rows.map((row) => row.kind));
-  const placements = unique(rows.map((row) => row.placement).filter(Boolean));
-  const statuses = unique(rows.map((row) => row.status));
-  return (
-    <div className="ledger__filters">
-      <label className="field ledger__search">
-        <Search className="field__icon" size={15} aria-hidden="true" />
-        <span className="visually-hidden">{text.search}</span>
-        <input
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={filter.text}
-          onChange={(event) => change({ ...filter, text: event.target.value })}
-        />
-      </label>
-      <label className="ledger__choice">
-        {text.kind}
-        <select
-          value={filter.kind}
-          onChange={(event) => change({ ...filter, kind: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {kinds.map((kind) => (
-            <option key={kind} value={kind}>
-              {text.kinds[kind]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="ledger__choice">
-        {text.placement}
-        <select
-          value={filter.placement}
-          onChange={(event) => change({ ...filter, placement: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {placements.map((placement) => (
-            <option key={placement} value={placement}>
-              {nameIn(text.placements, placement)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="ledger__choice">
-        {text.status}
-        <select
-          value={filter.status}
-          onChange={(event) => change({ ...filter, status: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {text.statuses[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function Table({
-  rows,
-  insights,
-  session,
-}: {
-  rows: LedgerRow[];
-  insights: Record<string, Insight>;
-  session: Session;
-}) {
-  const text = useText(TEXT);
-  const [open, setOpen] = useState<string[]>([]);
-  const toggle = (key: string) =>
-    setOpen(open.includes(key) ? open.filter((item) => item !== key) : [...open, key]);
-  return (
-    <table className="plain stack ledger">
-      <caption className="visually-hidden">{text.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{text.subscription}</th>
-          <th scope="col">{text.placement}</th>
-          <th scope="col">{text.status}</th>
-          <th scope="col">{text.owner}</th>
-          <th scope="col">{text.money}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const key = keyOf(row);
-          const expanded = open.includes(key);
-          const more = `ledger-more-${key}`;
-          return (
-            <Fragment key={key}>
-              <tr data-open={expanded}>
-                <th scope="row" className="plain__wrap">
-                  <button
-                    type="button"
-                    className="ledger__toggle"
-                    aria-expanded={expanded}
-                    aria-controls={more}
-                    onClick={() => toggle(key)}
-                  >
-                    {expanded ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                    {row.display_name}
-                  </button>
-                  <span className="ledger__sub mono">{row.landing_zone || row.id}</span>
-                </th>
-                <td data-label={text.placement}>
-                  {row.placement ? nameIn(text.placements, row.placement) : text.kinds[row.kind]}
-                  {row.misplaced && (
-                    <>
-                      {" "}
-                      <Badge tone="warn">{text.misplacedBadge}</Badge>
-                    </>
-                  )}
-                </td>
-                <td data-label={text.status}>
-                  <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
-                </td>
-                <td data-label={text.owner}>{row.owner}</td>
-                <td data-label={text.money}>
-                  <Money row={row} insight={insights[row.id]} />
-                </td>
-              </tr>
-              {expanded && (
-                <tr className="ledger__more" id={more}>
-                  <td colSpan={5}>
-                    <Details row={row} insight={insights[row.id]} session={session} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
 
@@ -964,32 +832,6 @@ function plans(found: string[] | null) {
 
 function keyOf(row: LedgerRow) {
   return row.landing_zone || row.id;
-}
-
-function unique<T>(values: T[]) {
-  return [...new Set(values)];
-}
-
-function matches(filter: Filter) {
-  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (row: LedgerRow) => {
-    if (filter.kind && row.kind !== filter.kind) return false;
-    if (filter.placement && row.placement !== filter.placement) return false;
-    if (filter.status && row.status !== filter.status) return false;
-    const haystack = [
-      row.display_name,
-      row.landing_zone,
-      row.id,
-      row.name,
-      row.owner,
-      ...row.access.map((item) => item.team ?? item.application ?? item.principal_id ?? ""),
-      ...row.vnets.flatMap((vnet) => [vnet.name, ...vnet.prefixes]),
-      ...row.private_dns_zones,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
 }
 
 /** 表示している行を、CSV で保存する。表計算ソフトが日本語を読めるよう、先頭に BOM を付ける。 */

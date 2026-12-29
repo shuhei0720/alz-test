@@ -2,7 +2,7 @@
 id: ADR-0051
 title: 初期設定は、公開の紹介ページから始め、利用者のリポジトリの GitHub Actions で行う
 status: approved
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 # ADR-0051: 初期設定は、公開の紹介ページから始め、利用者のリポジトリの GitHub Actions で行う

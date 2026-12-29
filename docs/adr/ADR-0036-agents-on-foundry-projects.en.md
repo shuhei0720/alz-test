@@ -2,8 +2,8 @@
 id: ADR-0036
 title: Agents use Foundry projects as the unit of read scope, and their definitions and models are decided in the repository
 status: approved
-updated: 2026-12-21
-source_hash: "27306c21f086"
+updated: 2026-12-29
+source_hash: "53fa11615f4e"
 ---
 
 # ADR-0036: Agents use Foundry projects as the unit of read scope, and their definitions and models are decided in the repository
@@ -51,7 +51,7 @@ What was checked (2026-12-19, in the verification tenant):
   given as a tool. It contains only what everyone may read.
 - Information shown on the portal screens is given with portal tools (the table below). It is read with the portal identity, using the same functions
   that build the screens, and narrowed, as on the screens, to what the person who asked can see. This is separate from the scope for reading Azure resources (the project identity),
-  so even advice with no subscription selected can answer about the state of the subscriptions the person can see.
+  so even a question with no subscription selected can get an answer about the state of the subscriptions the person can see.
 - The portal connects only to the projects of subscriptions the user has permissions on ([ADR-0011](ADR-0011-agent-read-scope.en.md)).
 
 ### Where things are, and who creates them
@@ -75,6 +75,8 @@ Foundry is placed in the same always-on part as the portal (the portal's resourc
 | List subscriptions | The subscriptions the user can see, with permissions, cost, score and counts | Only those the user has permissions on |
 | Subscription state, cost | Score and its trend, recommendations, non-compliance and exemptions, Advisor, cost breakdown (the same as the portal screens) | Only those the user has permissions on |
 | Landing zone definition | The landing zone definition in `main` (budget, permissions, network, exemptions, Defender for Cloud plans) | People who can submit requests for that vending (Owner and Contributor), and platform administrators |
+| Ledgers | Subscriptions, Private DNS zones, firewall rules, exemptions, permissions (the same as the ledger screens) | Same as the ledger screens |
+| Retail prices | Azure list prices | None (public information) |
 | Notices, IP addresses, platform cost allocation | The same as the Home, IP addresses and Costs screens | Only for the subscriptions the user has permissions on (only counts for the others) |
 | Propose a recommended configuration | The result of configuration advice and questions (JSON in a fixed shape). The portal saves it and shows it on the screen | Only within the person's own advice |
 | Platform settings, platform-wide recommendations | The platform settings in `main` (including the profile and the toggles of parts), platform-wide recommendations and exemptions | Platform administrators only |
@@ -160,7 +162,7 @@ For users who are not platform administrators, the amount used is limited, in th
 | Amount usable in the weekly window (per person) | JPY 500 | Same as above |
 | Tool calls per answer (proposing a recommended configuration is not counted) | 10 | `config/agents.yaml` |
 | Portal functions run per response (the excess is refused and not counted in the number above; a second call with the same arguments returns the previous result and is not counted) | 4 | `PER_ROUND` in `src/alzportal/agents/foundry.py` |
-| Output per answer | 8,000 tokens | Same as above |
+| Output per answer | 8,000 tokens | `config/agents.yaml` |
 | Model throughput | 150,000 tokens per minute (per model used by agents; 100,000 for grading) | Same as above |
 
 - Measured in the evaluation, one answer costs JPY 0.3–2 with gpt-6-luna (JPY 1–2 for configuration advice, JPY 0.3–0.6 for questions and investigation).

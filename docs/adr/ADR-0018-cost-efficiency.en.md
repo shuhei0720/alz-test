@@ -2,8 +2,8 @@
 id: ADR-0018
 title: Choose the cheaper method when it meets the same requirements
 status: approved
-updated: 2026-12-19
-source_hash: "3eaa0741b640"
+updated: 2026-12-29
+source_hash: "b280eded80f0"
 ---
 
 # ADR-0018: Choose the cheaper method when it meets the same requirements
@@ -20,7 +20,8 @@ Rules for choosing a method:
 - When more than one method meets the same requirements, choose the cheaper one.
 - Prefer methods whose billing stops while they are not used (pay-as-you-go, scaling to 0, free tiers).
 - Make parts with fixed costs into toggles, and turn them off in `free`.
-- `production` has every part, with higher SKUs. Whether a part exists and its SKU are toggles, so
+- `production` has every part, with higher SKUs (except log replication to another region and automatic backup of virtual machines,
+  which cannot be used together with other features). Whether a part exists and its SKU are toggles, so
   to lower the cost, choose again item by item.
 
 Following these rules, we decide as follows.
@@ -44,6 +45,6 @@ Following these rules, we decide as follows.
 
 ## Consequences
 
-- A portal scaled to 0 takes a few seconds to start on the first access.
+- A portal scaled to 0 takes 10 to 20 seconds to start on the first access.
 - With only the audit categories, the detailed logs needed to investigate a failure may not be kept. Add them one by one to the resources that need them.
 - `free` has no traffic inspection, no jump host, and no on-premises connection. It cannot replace production.

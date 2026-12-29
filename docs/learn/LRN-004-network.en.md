@@ -2,10 +2,10 @@
 id: LRN-004
 title: Network
 status: approved
-updated: 2026-12-27
+updated: 2026-12-29
 summary: AVNM and IPAM, hub and spoke, DNS, production parts, VNet growth, and detaching before removing parts
 minutes: 40
-source_hash: "39acfb863b7e"
+source_hash: "cf8752ca6da0"
 ---
 
 # Network
@@ -152,7 +152,7 @@ Reservations are written in `reservations` of `config/settings.yaml` (name, rang
 The pool they go into is decided by the range (the narrowest pool that contains it; `reservation_pool_ids` in `modules/config`).
 This environment has a sample reservation `onprem-sample` (`10.10.252.0/22`), which goes into the vending pool.
 
-Both adding and removing a reservation are done with the portal request "Reserve and release addresses". Anyone can submit it.
+Both adding and removing a reservation are done with the portal request "Address reservation and release". Anyone can submit it.
 
 ### 3.3 Denying addresses outside the pools
 
@@ -307,7 +307,7 @@ Name resolution from a spoke depends on whether there is a firewall and whether 
 | With a firewall (`production`), ordinary `corp` | The DNS proxy of the firewall in that region | The hub (`hub-<short name>`) |
 | Without a firewall (`free`), `corp` | Azure default | The spoke (`<vending>-<short name>`) |
 | VNet for AI workloads (`corp`) | Azure default (even with a firewall) | The spoke |
-| `online` | Not set by the platform | Not linked |
+| `online` | Azure default (the platform keeps writing it) | Not linked |
 
 On the vending side, the condition is the following line.
 
@@ -327,7 +327,7 @@ On the vending side, the condition is the following line.
 
 (Lines 49 to 59 of [stacks/landing-zones/network.tf](../../stacks/landing-zones/network.tf))
 
-`azapi_update_resource.network` writes the DNS servers of `corp` on every run. If a user changes them, the next run puts them back.
+`azapi_update_resource.network` writes the DNS servers on every run, for both `corp` and `online`. If a user changes them, the next run puts them back.
 The IP of the firewall is derived from the hub range with the same formula, without reading the firewall (7.2).
 
 ### 6.3 Fallback to the internet
@@ -474,13 +474,13 @@ firewall_rules:
 - A policy can hold up to 90 rule collection groups. The common rules use one, so up to 89 vendings with rules can exist per region (`RULE_COLLECTION_GROUP_LIMIT` in [src/alzkit/firewall.py](../../src/alzkit/firewall.py)).
 - `alzkit validate` checks the combinations of types and fields, how addresses and ports are written, and overlapping names. The request forms in the portal use the same rules.
 
-The list of rules and their status are shown in "Ledgers" → "Firewall" in the portal. The status is decided by whether the rule collection group is in the firewall policy (Resource Graph).
+The list of rules and their status are shown in "Ledger" → "Firewall" in the portal. The status is decided by whether the rule collection group is in the firewall policy (Resource Graph).
 
 | Status | Meaning |
 |:--|:--|
 | In effect | It is in the firewall policy |
-| Waiting to be applied | It is in the definition, but the firewall policy does not have the rule collection group yet |
-| Waiting for deletion | The vending was cancelled (`removed`). The rules are removed by the next run of the vending pipeline |
+| To be applied | It is in the definition, but the firewall policy does not have the rule collection group yet |
+| To be removed | The vending was cancelled (`removed`). The rules are removed by the next run of the vending pipeline |
 | Not in effect | A setup without a firewall (`free`). It stays in the definition and takes effect when a firewall is placed |
 
 ![Viewing firewall rules and exemptions in the ledgers](../../portal/public/media/ledger.en.gif)
@@ -510,9 +510,9 @@ Gateway connections (ExpressRoute circuits, on-premises devices) need informatio
 
 ### 7.6 How to change them
 
-Parts are requested by profile or by item from "Change the platform configuration" in "Administration" in the portal (chapter 12 of LRN-003).
-They are not created in Azure right away; the pipeline creates them after approval. Because they are not always kept in the live environment, section 8.9 of DES-005 describes how their shape is checked with a local plan and a policy pre-check.
-Also, according to section 8.9 of DES-005, new Azure Firewall deployments are blocked in Japan East as of December 2026. Before you use `production` in Japan East, first check that they are no longer blocked (OPS-003).
+Parts are requested by profile or by item from "Change platform configuration" in "Administration" in the portal (chapter 12 of LRN-003).
+They are not created in Azure right away; the pipeline creates them after approval. Because they cost a lot, they are not always kept in the live environment. Their shape is checked with a local plan and a policy pre-check, and the `production` configuration was also placed in the live environment for just a few hours and checked (section 8.9 of DES-005).
+In Japan East, new Azure Firewall deployments that specify zones are refused. This platform does not write zones, so it can create one. Before you switch to `production`, check that the regions you use have no restriction on new deployments (OPS-003).
 
 ## 8. Letting go before removing parts (detach)
 
@@ -546,6 +546,8 @@ The platform PaaS resources (workspaces, storage) are not enclosed in a Network 
 In enforced mode, Entra ID logs, diagnostic settings of all resources, Traffic Analytics, flow logs, and the export stop. In transition mode, nothing is denied, and only the cost and the effort of watching it increase.
 Storage has public access disabled and shared keys forbidden, and workspaces are protected with Entra ID authentication and RBAC (chapters 2 and 8 of LRN-003).
 Users are not prevented from using it for PaaS in their own vended subscriptions.
+The exception is the storage of the AI services and the Databricks service that the platform creates in a landing zone. Some services use its public endpoint, so it is enclosed in a perimeter that lets only the chosen parties through
+([modules/encrypted-storage/perimeter.tf](../../modules/encrypted-storage/perimeter.tf)).
 
 ## 10. Quick reference for changes
 
@@ -554,12 +556,12 @@ Users are not prevented from using it for PaaS in their own vended subscriptions
 | Add an organization-wide deny rule | `denied_from_internet` in `stacks/connectivity/network-manager.tf` | The plan of the PR |
 | Common firewall rules | `firewall_rules` in `config/settings.yaml` (request "Common firewall rules") | `uv run alzkit validate` |
 | Firewall rules of a vending | `firewall_rules` in the landing zone definition (firewall opening request) | Same as above, and "Firewall" in the ledgers |
-| Address reservations | `reservations` in `config/settings.yaml` (request "Reserve and release addresses") | Same as above, and "IP addresses" in the portal |
+| Address reservations | `reservations` in `config/settings.yaml` (request "Address reservation and release") | Same as above, and "IP addresses" in the portal |
 | VNet size and subnets | `networks` in the landing zone definition (request "VNet vending and expansion") | Same as above |
 | Custom DNS zones | `private_dns_zones` in the landing zone definition | Same as above, and "DNS zones" in the ledgers |
 | DNS forwarding rules | `dns_forwarding_rules` in `config/settings.yaml` | Same as above |
 | The list of zones for Private Link | `config/private-dns-zones.yaml` | `uv run alzkit validate --strict`, live spec |
-| `production` parts | Toggles ("Change the platform configuration" in the portal) | The plan of the PR, and the list of what will be let go |
+| `production` parts | Toggles ("Change platform configuration" in the portal) | The plan of the PR, and the list of what will be let go |
 
 The live specs are [tests/spec/test_connectivity.py](../../tests/spec/test_connectivity.py) and [tests/spec/test_landing_zones.py](../../tests/spec/test_landing_zones.py).
 

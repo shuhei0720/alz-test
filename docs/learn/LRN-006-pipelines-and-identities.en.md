@@ -2,10 +2,10 @@
 id: LRN-006
 title: Pipelines and identities
 status: approved
-updated: 2026-12-24
+updated: 2026-12-29
 summary: How a change reaches Azure. Workflows, plan and apply, CI identities, and seeding
 minutes: 40
-source_hash: "1c500f6af3d4"
+source_hash: "76cc28881f15"
 ---
 
 # Pipelines and identities
@@ -37,7 +37,8 @@ The workflows are in `.github/workflows/`.
 | [terraform.yaml](../../.github/workflows/terraform.yaml) | Terraform | Called from the other workflows | Plan, apply, and live specs of one stack |
 | [updates.yaml](../../.github/workflows/updates.yaml) | Updates | Mondays 09:17 (Japan time), by hand | Checks how old the versions, models, and translations are, and reports in Issues |
 | [agents.yaml](../../.github/workflows/agents.yaml) | Agents | From the portal's pipeline, Mondays 10:41 (Japan time), by hand | Evaluates the agents with the real models |
-| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | When the platform, vending or portal pipeline fails on `main` | Runs only the failed jobs again, up to twice |
+| [retry.yaml](../../.github/workflows/retry.yaml) | Retry | When the platform, vending or portal pipeline fails on `main` | Runs only the failed jobs again, up to twice (a failed Terraform apply is retried inside the apply job, so it is not run again here) |
+| [setup.yaml](../../.github/workflows/setup.yaml) | Setup | The setup screens of the introduction page, by hand | Seeding and the deployment of the portal (initial setup). When it is started with the top management group ID filled in, it deletes the portal and the always-on part completely |
 | [samples.yaml](../../.github/workflows/samples.yaml) | Samples | By hand | Deploys, checks, and deletes the sample app with the permissions of a team's app (not a platform pipeline) |
 
 ### Split by who makes the change
@@ -104,8 +105,8 @@ The decision is made by `landing_zone_mode` in [src/alzkit/ci.py](../../src/alzk
 | Manual destroy | destroy | Does not run |
 | Manual plan | plan | plan |
 
-- "Deployed" means that the state of the first platform stack (`management-groups-canary`) has resources.
-  After a destroy, an empty state remains.
+- "Deployed" means that the state of the stack deployed just before the landing zones (`policy`) has resources.
+  A platform whose deploy or destroy stopped partway is not seen as deployed. After a destroy, an empty state remains.
 - Apply and destroy can run only from `main`. Destroy runs only when `confirm` holds the top management group ID (`root_id` in `config/platform.yaml`).
 - The always-on part is applied on merges and in the daily run even when the platform is not deployed (`control_plane_mode`).
   This prepares in advance the identities and state locations that later stacks use. It is never destroyed.
@@ -197,15 +198,17 @@ It runs with the read-only identity (`plan`; the GitHub environment is also `pla
 
 ### Apply
 
-It runs when `mode` is not plan and there are differences (it also runs in the daily run when remediation is needed, and when AMBA cleanup is needed).
+It runs when `mode` is not plan and there are differences (even without differences, it runs when the daily run needs remediation, when AMBA or VM monitoring cleanup is needed,
+when a destroy left something behind, and when the plan cannot read the differences from the live environment, as for a landing zone with data services or the Databricks service).
 The GitHub environment is the name of `identity` (for example, `governance`).
 
 1. It makes the plan again with the stack's identity (`-lock-timeout=30m`).
 2. It passes the same plan checks once more.
 3. It runs `terraform apply` on that plan.
-4. Only for a failure that waiting solves (for example, Azure still answers "not found" for something just created), it waits a minute and
-   repeats 1 to 3. What was already created is put in the state first. Otherwise the next apply is refused with "already exists"
-   ([reapply.py](../../src/alzkit/reapply.py)).
+4. If it fails, it repeats 1 to 3 automatically ([reapply.py](../../src/alzkit/reapply.py)). A failure known to be solved by waiting
+   (for example, Azure still answers "not found" for something just created) is retried every minute for up to 1 hour. Other failures are retried twice, after 2 minutes and after 5 minutes.
+   What was already created is put in the state first. Otherwise the next apply is refused with "already exists".
+   Only reservation purchases (`purchases`) are never retried automatically, so that nothing is bought twice.
 
 The plan file is not saved as an artifact, because in a public repository anyone can download artifacts.
 So the apply job makes the plan on the spot, passes the same checks, and then applies it.
@@ -245,14 +248,14 @@ This keeps a compromised identity from reaching outside its boundary.
 | `bootstrap` | `bootstrap`, `management-groups-canary`, `management-groups` | Seeding | Creating identities and state locations, role assignments, creating the hierarchy and placing subscriptions |
 | `directory` | `entra` | Seeding | Team groups and app registrations (Microsoft Graph). It can change only what it created |
 | `governance` | `policy-canary`, `policy` | The `bootstrap` stack | Policy definitions and assignments, and assigning only certain roles |
-| `management` | `log-archive`, `management` | The `bootstrap` stack | Owner of the management and security subscriptions |
+| `management` | `log-archive`, `management` | Seeding | Owner of the management and security subscriptions |
 | `connectivity` | `connectivity` | The `bootstrap` stack | Owner of the connectivity subscription |
-| `vending` | `landing-zones` | The `bootstrap` stack | Creating and placing subscriptions, the initial configuration of vended subscriptions |
+| `vending` | `landing-zones` | Seeding | Creating and placing subscriptions, the initial configuration of vended subscriptions |
 | `purchasing` | `purchases` | The `bootstrap` stack | Reservation purchaser. Only for the subscriptions of landing zones with purchases |
 | `portal` | `portal` | The `bootstrap` stack | Managing Container Apps in the portal resource group, and writing releases |
 
 Which stack uses which identity is written in `identity` in [config/stacks.yaml](../../config/stacks.yaml).
-[stacks/bootstrap/main.tf](../../stacks/bootstrap/main.tf) creates the identities from this list, except the three that seeding creates (`plan`, `bootstrap`, `directory`).
+[stacks/bootstrap/main.tf](../../stacks/bootstrap/main.tf) creates the identities from this list, except the five that seeding creates (`plan`, `bootstrap`, `directory`, `management`, `vending`).
 
 The governance identity can assign only the roles in [config/policy-roles.yaml](../../config/policy-roles.yaml), and only to service principals.
 An identity that can create role assignments is a path to widen permissions, so it is narrowed with conditions.
@@ -262,7 +265,7 @@ management and connectivity are Owner without conditions, but only of the platfo
 so with Contributor it stays disabled without an error ([ADR-0016](../adr/ADR-0016-defender-for-cloud.en.md)).
 
 The identity the running portal uses to read Azure (`id-<root_id>-portal`) is separate from the CI identities.
-It cannot be used from GitHub Actions. It is a reader on the top management group and cannot change anything.
+It cannot be used from GitHub Actions. It is a reader on the top management group and cannot change anything in the platform or the landing zones.
 
 ### The trust conditions (OIDC)
 
@@ -358,7 +361,7 @@ uv run alzkit seed apply
 The result is written to `config/seed.yaml`. It holds things such as the client ID of the plan identity and the portal's host name, and none of it is secret. It is committed through a PR.
 After the merge, the `bootstrap` stack creates the remaining identities and state locations, and the portal's pipeline deploys the portal.
 
-Seeding gives the same result however many times it runs. Run it again when you change `config/platform.yaml` and when you change `src/alzkit/seed.py`.
+Seeding gives the same result however many times it runs. Run it again when you change `config/platform.yaml` and when you change the seeding code (`src/alzkit/seed.py` and `src/alzkit/seed_resources.py`).
 The reverse (deleting the whole always-on part) is `uv run alzkit seed remove`, and can also be done by starting the workflow "Setup" by hand.
 
 ### GitHub App
@@ -366,7 +369,7 @@ The reverse (deleting the whole always-on part) is `uv run alzkit seed remove`, 
 The portal, as a GitHub App, turns requests into PRs and starts the platform deployment and destruction.
 The App is created once on the setup screens, and installed only on your own repository (when seeding was run with commands, it is created from the portal's "Administration").
 
-The App's permissions are fixed by `PERMISSIONS` in [src/alzportal/github.py](../../src/alzportal/github.py).
+The App's permissions are fixed by `permissions` in [src/alzportal/github.py](../../src/alzportal/github.py).
 
 | Permission | What it is used for |
 |:--|:--|
@@ -400,6 +403,8 @@ Two applies must not change the same state at the same time. GitHub Actions' `co
 | `updates.yaml` | `updates` | Yes (only reads) |
 | `retry.yaml` | `retry-<failed run>` | No |
 | `agents.yaml` | `agent-evaluation` | No |
+| `setup.yaml` | `setup` | No |
+| `samples.yaml` | `samples-sales-portal` | No |
 
 Stopping an apply midway leaves the state half-done. That is why anything that changes Azure has `cancel-in-progress: false`.
 In addition, the apply waits for the state lock to be released with `-lock-timeout=30m`.
@@ -410,7 +415,8 @@ While a landing zone apply is running, the portal does not start destroying the 
 ## 7. From a request to a PR to an apply
 
 [ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md) decided that a request becomes a PR as a change to settings files (for the reasons, see chapter 5 of [LRN-001](LRN-001-overview.en.md)).
-The code is in [src/alzportal/requests.py](../../src/alzportal/requests.py).
+The code that turns a request into a PR is in [requests.py](../../src/alzportal/requests.py), the checks before it is submitted are in [request_checks.py](../../src/alzportal/request_checks.py),
+and the progress is in [request_progress.py](../../src/alzportal/request_progress.py) (all in `src/alzportal/`).
 
 ```mermaid
 sequenceDiagram
@@ -433,7 +439,7 @@ sequenceDiagram
    The PR body holds only the request number, the kind, the files to change (also the quote for reservation purchases), and a link to the request's screen in the portal.
    The requester's name and the reason are not put in the repository.
 3. **Wait for the checks**: The portal reads the results of the PR checks (`Static checks` and the plan) from GitHub.
-   The state on the screen goes Checking, Checks failed, or Waiting for approval.
+   The state on the screen goes Checking, Check failed, or Waiting for approval.
 4. **Approve** (`approve`): Only requests that are Waiting for approval can be approved. The portal first records who approved,
    and then merges with squash, naming the head commit of the PR. If the record cannot be kept, it does not merge.
    Reject and withdraw close the PR.
@@ -444,7 +450,7 @@ There is one exception. Creating an account for a team member does not become a 
 
 ![A platform administrator checks the content of a request and the check results, and approves it](../../portal/public/media/approve.en.gif)
 
-Platform settings and configuration follow the same flow. Choosing toggles in "Administration" → "Change the platform configuration" makes a PR that changes `config/settings.yaml`.
+Platform settings and configuration follow the same flow. Choosing toggles in "Administration" → "Change platform configuration" makes a PR that changes `config/settings.yaml`.
 
 ![Changing toggles in the portal makes a PR](../../portal/public/media/settings.en.gif)
 
@@ -474,7 +480,7 @@ The protection of `main` requires `Static checks` to pass, so a change that does
 
 - If a platform deployment or destruction is running, it refuses. Destroy is also refused while a landing zone apply is running.
 - It first records who started it. If the record cannot be kept, it does not start.
-- It starts `landing-zone.yaml` on `main`, with `action`, `confirm`, and `request` (the number that ties it to the record).
+- It starts `landing-zone.yaml` on `main`, with `action`, `confirm`, `request` (the number that ties it to the record), and also `everything` when "Also delete what normally stays" was chosen for a destroy.
   The run's title (`run-name`) shows `action` and the number, so the portal can tell which run came from whose operation.
 - The confirmation input for destroy is checked both by the API and by the workflow.
 
@@ -511,8 +517,8 @@ How to respond to each Issue is in [MAINTAINING.md](../../MAINTAINING.md) and [O
 - landing-zone.yaml applies every stack in order
 + vending.yaml plans only that landing zone, and applies it if the platform is deployed
 - The portal creates it directly in Azure with its managed identity
-> A change to a landing zone definition starts only vending.yaml (ADR-0028). The paths of landing-zone.yaml exclude config/landing-zones/.
-> The portal has no permission to change Azure.
+> Of the platform and vending pipelines, a change to a landing zone definition starts only vending.yaml (ADR-0028). The paths of landing-zone.yaml exclude config/landing-zones/.
+> The portal has no permission to create landing zones.
 ```
 
 ```quiz
@@ -547,7 +553,7 @@ How to respond to each Issue is in [MAINTAINING.md](../../MAINTAINING.md) and [O
 - Because seeding cannot create identities
 + Because people do only the minimum until the pipelines run, and the pipelines apply the rest and leave a record
 - Because the bootstrap stack can be applied even from a PR
-> Seeding creates only what needs the permission to grant permissions first (the plan, bootstrap, and directory identities, the state location, and so on) (ADR-0010).
+> Seeding creates only what needs the permission to grant permissions first (the plan, bootstrap, directory, management, and vending identities, the state location, and so on) (ADR-0010).
 > After that, the bootstrap stack creates things with an apply from main. A PR only plans.
 ```
 

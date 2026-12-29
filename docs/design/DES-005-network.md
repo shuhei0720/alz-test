@@ -2,7 +2,7 @@
 id: DES-005
 title: 詳細設計書（ネットワーク）
 status: approved
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 # 詳細設計書（ネットワーク）
@@ -201,7 +201,8 @@ az rest --method post \
 
 Private Endpoint の名前解決に使うゾーン（`privatelink.*`）を、1 組だけ作る（70 個）。
 
-- `corp` に作った Private Endpoint のレコードは、ポリシー（`Deploy-Private-DNS-Zones`）が、このゾーンに登録する。
+- `corp` に作った Private Endpoint のレコードは、ポリシー（`Deploy-Private-DNS-Zones`）が、このゾーンに登録する
+  （基盤が作る AI の一式のものは、ポリシーを待たず、払い出しのスタックが、作ると同時に登録する）。
   利用者は、ゾーンを作らない（`corp` では、ポリシーが作成を拒否する）。
 - ゾーンの一覧は、そのポリシーが登録先にするものと同じにする。実環境テストが、一致を確かめる。
   ALZ ライブラリを上げてポリシーの対象が増減したら、テストが失敗するので、`config/private-dns-zones.yaml` の一覧を合わせる
@@ -216,6 +217,7 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*`）を、1 �
 |:--|:--|:--|
 | ファイアウォールがある（`production`） | ハブ | ファイアウォールの DNS プロキシ |
 | ファイアウォールがない（`free`） | スポーク（払い出しがリンクする） | Azure の既定の DNS |
+| AI ワークロード用の VNet（どちらのプロファイルでも） | その VNet（払い出しがリンクする） | Azure の既定の DNS。DNS Private Resolver があれば、転送ルールセットにもリンクする（[ADR-0045](../adr/ADR-0045-ai-workload-network.md)） |
 
 どちらのリンクでも、インターネットへのフォールバックを有効にする
 （[ADR-0006](../adr/ADR-0006-dns-internet-fallback.md)）。`free` のハブには、ゾーンをリンクしない（名前解決をする部品がない）。
@@ -268,12 +270,12 @@ Private Endpoint の名前解決に使うゾーン（`privatelink.*`）を、1 �
 
 - vending は、そのリソースグループで、ゾーンとリンクを作るロール（`<root_id>-vending-dns`）と、ロールを割り当てる
   権限を持つ。割り当てられるのは、レコードのロールと閲覧者だけ（条件で絞る）。
-- この 2 つは、接続の ID が、リソースグループを作ったあとに与える。接続の ID が与えられるのは、vending にだけ、
-  この 2 つのロールだけ（bootstrap が条件で絞る）。
+- この 2 つは、接続の ID が、リソースグループを作ったあとに与える。接続の ID は、このサブスクリプションの所有者なので、
+  Azure の側では絞れない。vending に渡すのがこの 2 つだけであることは、plan の検査が確かめる。
 - ハブの VNet へのリンクは、vending の接続用サブスクリプションのロール（`<root_id>-vending-network`）の
   `Microsoft.Network/virtualNetworks/join/action` で作る。
 
-費用は 1 ゾーン月 0.50 ドル前後（接続用サブスクリプションに付き、基盤の費用として配賦される）。
+費用は、1 ゾーンで月に 0.10〜0.50 ドル（11 章の段ごとの単価。接続用サブスクリプションに付き、基盤の費用として配賦される）。
 
 ## 7. フローログ
 
@@ -471,7 +473,7 @@ flowchart LR
 
 ファイアウォールがあるときは、Private Link 用のゾーン（6 章）を、すべてのハブの VNet にリンクする（`hub-<短縮名>`。
 インターネットへのフォールバックを有効にする）。スポークの名前解決は、ファイアウォールの DNS プロキシを通るので、
-スポークにはリンクしない（6 章の表）。
+スポークにはリンクしない（AI ワークロード用の VNet だけは、払い出しがリンクする。6 章の表）。
 
 ### 8.8 DDoS 保護
 
@@ -485,7 +487,7 @@ flowchart LR
 
 ### 8.9 実環境での確かめ
 
-`production` の部品は、費用が大きい（ファイアウォールだけで月に 1,800 ドル以上。11 章）。実環境には常には置かず、次で確かめた。
+`production` の部品は、費用が大きい（ファイアウォールだけで、2 リージョンで月に約 2,560 ドル。11 章）。実環境には常には置かず、次で確かめた。
 
 - ローカルの plan（空の state、`production`）で、すべての部品の形が、Azure の API の定義に合うこと（azapi の検査）。
 - ポリシーの事前判定で、ハブのサブネットと部品が、ガードレールに拒否されないこと。
@@ -517,8 +519,9 @@ flowchart LR
 |:--|:--|:--|:--|
 | connectivity | 接続用サブスクリプション | 所有者 | このスタックのリソースの作成と削除、Defender for Cloud の「機密データの検出」の有効化（[ADR-0016](../adr/ADR-0016-defender-for-cloud.md)）、カスタムの Private DNS ゾーンの置き場所で vending に権限を渡すこと（6.2） |
 | connectivity | 最上位の管理グループ（`alz`） | `alz-network-manager-scope` | AVNM の範囲に、この管理グループを指定する |
-| connectivity | 管理用サブスクリプション | `alz-log-destination` | 接続用サブスクリプションのアクティビティログの送り先に、運用ログのワークスペースを指定する |
+| connectivity | 管理用とセキュリティ用のサブスクリプション | `alz-log-destination` | 接続用サブスクリプションのアクティビティログの送り先に、運用ログと Sentinel のワークスペースを指定する |
 | connectivity | 管理用サブスクリプション | `alz-flow-log-destination` | ハブのフローログの書き込み先に、運用ログのリソースグループのストレージを指定する。Traffic Analytics が有効なときは、そのデータ収集ルールとエンドポイントを作る |
+| connectivity | vending の ID | 閲覧者 | 上の 6.2 の割り当てのため、オブジェクト ID を読む |
 
 `production` の部品も、この権限で作れる。払い出しごとのルールのまとまりと、GatewaySubnet の経路は、
 vending の ID が作る（[DES-006](DES-006-vending.md)）。
@@ -550,10 +553,10 @@ AVNM の構成の反映（`commit`）は、宣言した種類への操作とし�
 
 | もの | 料金 | 2 リージョンでの見込み |
 |:--|:--|:--|
-| Azure Firewall | Standard は 1 台 1 時間 1.25 ドル、Premium は 1.75 ドル。処理したデータ 1 GB あたり 0.016 ドル | Standard で月に約 1,830 ドル + データ |
+| Azure Firewall | Standard は 1 台 1 時間 1.25 ドル、Premium は 1.75 ドル。処理したデータ 1 GB あたり 0.016 ドル | Premium で月に約 2,560 ドル + データ |
 | VPN ゲートウェイ（VpnGw2AZ） | 1 台 1 時間 0.54 ドル | 月に約 790 ドル |
 | ExpressRoute ゲートウェイ（ErGw1AZ） | 1 台 1 時間 0.361 ドル | 月に約 530 ドル（回線は別） |
-| Bastion | Basic は 1 台 1 時間 0.19 ドル、Standard は 0.29 ドル | Standard で月に約 420 ドル |
+| Bastion | Basic は 1 台 1 時間 0.19 ドル、Standard は 0.29 ドル、Premium は 0.45 ドル | Premium で月に約 660 ドル |
 | DNS Private Resolver | 受け口・送り口ごとの月額 | 4 つ分 |
 | DDoS 保護 | ネットワーク保護はプラン 1 つ 1 時間 4.03 ドル（月に約 2,940 ドル）。IP 保護はパブリック IP 1 つ 1 時間 0.27 ドル | 部品の数による |
 

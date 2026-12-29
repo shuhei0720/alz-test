@@ -9,13 +9,14 @@ import pytest
 from alzkit import config
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo
-from alzportal.app import Services
+from alzportal.api.common import Services
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_personas import BY_KEY
 from alzportal.diagram import MISSING, OK, Diagram
 
 pytestmark = pytest.mark.req("FR-PRT-20")
 
-ADMIN = demo.BY_KEY["tanaka"].principal
+ADMIN = BY_KEY["tanaka"].principal
 
 PARTS = ["ファイアウォール", "VPN ゲートウェイ", "ExpressRoute ゲートウェイ", "Bastion"]
 
@@ -77,7 +78,7 @@ def test_parts_show_what_azure_has(diagram: Diagram, platform: Platform) -> None
 
 
 def test_part_that_is_not_in_azure_is_not_deployed(
-    diagram: Diagram, azure: demo.DemoAzure, monkeypatch: pytest.MonkeyPatch
+    diagram: Diagram, azure: DemoAzure, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rows = azure.network
 

@@ -12,9 +12,14 @@ from alzkit import naming
 from alzkit.arm import ArmError
 from alzkit.config import Platform
 from alzkit.graph import GraphClient
-from alzportal import demo, demo_access
+from alzportal import demo_access
 from alzportal.access import Access, Principals
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_github import DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
+from alzportal.demo_teams import DemoGraph
 from alzportal.directory import Directory
+from alzportal.vault import jwk
 
 from .conftest import sign_in
 
@@ -23,11 +28,11 @@ TEAM = "alz-team-sales-portal"
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _rows(client: TestClient, persona: str) -> list[dict[str, Any]]:
@@ -122,7 +127,7 @@ def test_people_see_only_their_subscriptions(
 
 
 @pytest.mark.req("FR-PRT-33")
-def test_access_not_yet_made_is_pending(client: TestClient, graph: demo.DemoGraph) -> None:
+def test_access_not_yet_made_is_pending(client: TestClient, graph: DemoGraph) -> None:
     # チームのグループがまだない。払い出しのパイプラインは、その使う人を飛ばす。
     graph.not_created.add("sales-portal")
 
@@ -166,7 +171,7 @@ def test_team_application_in_the_definition_is_named_after_the_definition(
 
 @pytest.mark.req("FR-PRT-33", "FR-IAM-08")
 def test_application_not_yet_registered_is_pending(
-    client: TestClient, graph: demo.DemoGraph, platform: Platform
+    client: TestClient, graph: DemoGraph, platform: Platform
 ) -> None:
     # アプリの登録がまだない。払い出しのパイプラインは、その使う人を飛ばす。
     graph.registered.discard(naming.application_unique_name(platform, "sales-portal", "web"))
@@ -187,7 +192,7 @@ def test_without_names_rows_keep_their_ids(
     # （client を作ると、見本の Azure と Graph がつながり、チームのグループが見える）
     access = Access(platform, directory, directory.graph, lambda wanted: None)
 
-    found = access.ledger(demo.BY_KEY["tanaka"].principal)
+    found = access.ledger(BY_KEY["tanaka"].principal)
 
     assert (found["available"], found["named"]) == (True, False)
     assert {row["status"] for row in found["assignments"]} == {"active", "orphaned"}
@@ -208,14 +213,14 @@ def test_without_resource_graph_nothing_is_pending(
 
     access = Access(platform, directory, failing, lambda wanted: {})
 
-    assert access.ledger(demo.BY_KEY["tanaka"].principal) == {
+    assert access.ledger(BY_KEY["tanaka"].principal) == {
         "assignments": [],
         "available": False,
         "named": True,
     }
 
 
-def test_principals_are_looked_up_in_chunks(graph: demo.DemoGraph) -> None:
+def test_principals_are_looked_up_in_chunks(graph: DemoGraph) -> None:
     asked: list[str] = []
     transport = graph.transport()
 
@@ -223,7 +228,7 @@ def test_principals_are_looked_up_in_chunks(graph: demo.DemoGraph) -> None:
         asked.append(request.url.path)
         return transport.handle_request(request)
 
-    people = Principals(GraphClient(demo.DemoCredential(), transport=httpx.MockTransport(handle)))
+    people = Principals(GraphClient(DemoCredential(), transport=httpx.MockTransport(handle)))
     wanted = {f"00000000-0000-4000-8000-{index:012d}": "User" for index in range(20)}
     wanted[demo_access.TAKAHASHI] = "User"
     wanted[demo_access.VENDING] = "ServicePrincipal"

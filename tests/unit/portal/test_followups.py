@@ -12,7 +12,7 @@ import pytest
 from alzkit import naming
 from alzkit.arm import ArmClient
 from alzkit.config import Platform
-from alzportal import demo
+from alzportal.demo_azure import DemoCredential
 from alzportal.followups import BACKUP_KEY, Followups
 
 pytestmark = pytest.mark.req("FR-PRT-17")
@@ -40,7 +40,7 @@ class FakeAzure:
 
 def _found(platform: Platform, azure: FakeAzure) -> dict[str, list[dict[str, Any]]]:
     transport = httpx.MockTransport(azure.handle)
-    with ArmClient(demo.DemoCredential(), transport=transport) as arm:
+    with ArmClient(DemoCredential(), transport=transport) as arm:
         return Followups(platform, arm).found()
 
 

@@ -2,10 +2,10 @@
 id: LRN-002
 title: Management groups and policy
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: The management group hierarchy, the ALZ library, guardrails, remediation, exemptions, and MCSB
 minutes: 35
-source_hash: "ca1b71632453"
+source_hash: "88c4aeabbdaf"
 ---
 
 # Management groups and policy
@@ -124,7 +124,7 @@ The hierarchy is built by two hands.
 
 | Part | Built by | Code |
 |:--|:--|:--|
-| The top-level management groups `alz` and `alz-canary` | Seeding (`uv run alzkit seed apply`, run once with a person's permissions) | `management_groups` in [src/alzkit/seed.py](../../src/alzkit/seed.py) |
+| The top-level management groups `alz` and `alz-canary` | Seeding (`uv run alzkit seed apply`, run once with a person's permissions) | `management_groups` in [src/alzkit/seed_resources.py](../../src/alzkit/seed_resources.py) |
 | The management groups below them, and the placement of the platform subscriptions | The `management-groups` and `management-groups-canary` stacks (the bootstrap identity) | [modules/management-groups/main.tf](../../modules/management-groups/main.tf) |
 
 Seeding also sets the tenant-wide management group settings (`hierarchy_settings` in the same file).
@@ -298,8 +298,6 @@ The network guardrail (`Enforce-GR-Network0`) has rules that cannot be met witho
 - "Attach a route table to subnets" (`subnetUdr`) is always `Deny`. Vending creates a route table and attaches it to the subnets even without a firewall, so it can be met in `free` too.
   Only the hub subnets are taken out with an exemption (7.2).
 
-The decision in [ADR-0030](../adr/ADR-0030-service-guardrails.en.md) says "the one rule for route tables is enabled only when there is a firewall", but the current code and section 3.6 of [DES-003](../design/DES-003-governance.en.md) say "always deny". The code is the actual behavior.
-
 In the storage guardrail (`Enforce-GR-Storage0`), the policy that turns on classic Defender for Storage per storage account is stopped by setting `storageThreatProtection` to `Disabled`.
 This is because Terraform decides the Defender for Cloud plans per subscription (LRN-003).
 
@@ -391,8 +389,8 @@ An exemption keeps an assignment in place and lifts the rule only for a specific
 
 | Entry point | Where it is written | Stack that creates it (identity) | Scope |
 |:--|:--|:--|:--|
-| Per vending | `exemptions` of the landing zone definition | `landing-zones` (vending) | The vended subscription, or a resource group or resource in it |
-| Platform exceptions | Code (`modules/policy/hub-exemptions.tf`, `log-storage-exemption.tf`) | `policy` (governance) | Platform resource groups |
+| Per vending | `exemptions` of the landing zone definition (the one that the gateway of the AI services needs is added by the platform, even if it is not written) | `landing-zones` (vending) | The vended subscription, or a resource group or resource in it |
+| Platform exceptions | Code (`modules/policy/hub-exemptions.tf`, `log-storage-exemption.tf`) | `policy` (governance) | The whole connectivity subscription (the route tables of the hub subnets), and platform resource groups |
 | Platform-wide MCSB exemptions | `benchmark_exemptions` in `config/policy.yaml` and `config/settings.yaml` | `policy` (governance) | Management groups (chapter 8) |
 
 ### 7.1 Exemptions per vending
@@ -434,10 +432,9 @@ Exemptions near their expiry are reported in two places.
 | Notices of the portal's scheduled notifications (and email, if turned on in the settings) | The owner of the vending | [src/alzportal/notices.py](../../src/alzportal/notices.py) |
 
 How users write them is in [GUIDE-002](../guide/GUIDE-002-guardrails.en.md).
-However, the "When the expiry comes" section of GUIDE-002 says "email to the owner is in preparation", while in the current code the owner is also reached by notices (and email).
 
 > **Try it**: Run `uv run alzkit policy exemptions`. It does not connect to Azure; it reads only the landing zone definitions and
-> shows exemptions within 30 days of their expiry or past it. In the portal, "Exemptions" in "Ledgers" shows the same ones with their expiry.
+> shows exemptions within 30 days of their expiry or past it. In the portal, "Exemptions" in "Ledger" shows the same ones with their expiry.
 
 ![Viewing subscriptions, firewall, exemptions, and permissions in the ledgers](../../portal/public/media/ledger.en.gif)
 
@@ -468,14 +465,14 @@ So [modules/policy/benchmark.tf](../../modules/policy/benchmark.tf) puts three k
 |:--|:--|:--|:--|
 | Those that overlap with ALZ | `alz-overlap-v1`, `alz-overlap-v2` | Policies that are in other assignments of the same management group and are not set to `Disabled`. Computed at plan time | None |
 | Those removed by platform design | `<name>-v1`, `<name>-v2` | `benchmark_exemptions` in [config/policy.yaml](../../config/policy.yaml) (14 now) | A PR that changes the definition |
-| Those added by platform administrators | Same as above | `benchmark_exemptions` in [config/settings.yaml](../../config/settings.yaml) (empty now) | A request for a "Platform-wide exemption" in the portal |
+| Those added by platform administrators | Same as above | `benchmark_exemptions` in [config/settings.yaml](../../config/settings.yaml) (empty now) | A request for "Platform-wide exemptions" in the portal |
 
 - Policies are picked and exempted, not the whole assignment. Exempting the whole would make all recommendations disappear, so a precondition stops it.
 - A policy in both v1 and v2 is exempted in both; one in only one version is exempted only there.
 - Those removed by platform design and those added by platform administrators cannot share names or policies (`alzkit validate`).
 - Things that still need fixing (guest accounts, the number of owners, and so on) are not exempted; they stay visible.
 
-A platform administrator looks at the recommendations of all subscriptions together with "View recommendations" in "Administration", and requests "Exempt for the whole platform" from there.
+A platform administrator looks at the recommendations of all subscriptions together with "See recommendations" in "Administration", and requests "Exempt for the whole platform" from there.
 To exempt for one vending, use `mcsb` as in 7.1.
 
 ![Requesting a platform-wide exemption from the platform-wide recommendations](../../portal/public/media/recommendations.en.gif)
@@ -541,7 +538,7 @@ With the lock, a person had to remove the lock each time. A policy can stop only
                 },
 ```
 
-(Lines 378 to 392 of [src/alzkit/seed.py](../../src/alzkit/seed.py))
+(Lines 189 to 203 of [src/alzkit/seed_resources.py](../../src/alzkit/seed_resources.py))
 
 | Item | Name | Location |
 |:--|:--|:--|

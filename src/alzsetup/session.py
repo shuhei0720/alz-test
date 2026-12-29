@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 from azure.core.exceptions import AzureError
 
-from alzkit import config, dns, naming, seed, unseed
+from alzkit import config, dns, naming, seed, seed_resources, unseed
 from alzkit.arm import ArmError, ArmWriter
 from alzkit.graph import GraphClient, GraphError
 from alzkit.paths import RepoPaths
@@ -287,7 +287,7 @@ class Session:
         services = self.services
         self._person()
         assert services.sign_in.tenant
-        if answers.billing_scope and not seed.BILLING_SCOPE.match(answers.billing_scope):
+        if answers.billing_scope and not seed_resources.BILLING_SCOPE.match(answers.billing_scope):
             return settings.Edited({}), [
                 settings.Fault("billing_scope", t("選んでください", "Choose one"))
             ]

@@ -9,7 +9,7 @@
 #                   ひな形のリポジトリでは、紹介ページを GitHub Pages に置く（Azure には、つながない）
 #
 # ポータルは、基盤をデプロイしていなくても動く。基盤と払い出しのパイプラインは起動しない。
-# ポータルの ID と権限は bootstrap スタックが作るので、デプロイの前に、bootstrap スタックを apply する。
+# ポータルの権限と、デプロイに使う ID は bootstrap スタックが作るので、デプロイの前に、bootstrap スタックを apply する。
 name: Portal
 
 on:

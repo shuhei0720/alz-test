@@ -2,7 +2,7 @@
 id: ADR-0043
 title: 基盤の PaaS は、Network Security Perimeter で囲まない
 status: approved
-updated: 2026-12-19
+updated: 2026-12-29
 ---
 
 # ADR-0043: 基盤の PaaS は、Network Security Perimeter で囲まない
@@ -36,7 +36,8 @@ updated: 2026-12-19
 - 作る前の部品を選べなくする仕組み（切り替え項目の定義の `x-planned`）は、使う項目がなくなるので消す
   （[ADR-0035](ADR-0035-toggles-can-be-changed-one-by-one.md)）。これからの部品は、作るときに切り替え項目を足す。
 - 払い出したサブスクリプションの PaaS に NSP を使うことは、止めない（利用者が、自分のサブスクリプションで作れる）。
-  基盤が作る AI の一式は、ストレージ 1 つだけを囲む（[ADR-0053](ADR-0053-ai-service.md)。ログの仕組みとは関わらない）。
+  基盤が作る AI の一式と Databricks の一式は、それぞれのストレージだけを囲む（[ADR-0053](ADR-0053-ai-service.md)、
+  [ADR-0055](ADR-0055-databricks-service.md)。ログの仕組みとは関わらない）。
 
 ## 理由
 

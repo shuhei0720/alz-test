@@ -2,8 +2,8 @@
 id: ADR-0031
 title: The portal puts a Python API and React screens in one container, on Container Apps
 status: approved
-updated: 2026-12-18
-source_hash: "c32326bc1314"
+updated: 2026-12-29
+source_hash: "e9a6fc07b2de"
 ---
 
 # ADR-0031: The portal puts a Python API and React screens in one container, on Container Apps
@@ -60,5 +60,5 @@ Options that were considered and not adopted:
 - Without a secret, the built-in authentication receives only an ID token. Microsoft recommends other methods
   where possible. The portal uses it only for sign-in, and does not call Azure on behalf of users, so this is enough.
 - Assigning groups to app roles needs a paid Entra ID license. Without a license, people are assigned one by one.
-- There are two languages (NFR-MNT-02 is revised). The screen code only handles display, and holds no rules.
+- There are two languages (NFR-MNT-02 and [ADR-0008](ADR-0008-python.en.md) are revised). The screen code only handles display, and holds no rules.
 - The container output is not stored. The app writes the records of operations to a table.

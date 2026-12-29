@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -38,3 +40,8 @@ class Problem:
 
 def has_errors(problems: list[Problem]) -> bool:
     return any(p.level == "error" for p in problems)
+
+
+def repeated[T](values: Iterable[T]) -> list[T]:
+    """2 回以上出てくる値。はじめて出てきた順。"""
+    return [value for value, count in Counter(values).items() if count > 1]

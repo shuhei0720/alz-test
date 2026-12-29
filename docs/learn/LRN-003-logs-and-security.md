@@ -2,7 +2,7 @@
 id: LRN-003
 title: ログとセキュリティ
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: ログの集め方、サブスクリプションごとの設定、Defender、Sentinel、AMBA、不変の書き出し、予算と通知
 minutes: 35
 ---
@@ -131,8 +131,6 @@ long_term_retention:
 | Entra ID の監査ログとサインインログ | テナント全体の診断設定 | [stacks/management/entra-logs.tf](../../stacks/management/entra-logs.tf) | 量に応じる（検証用テナントで 1 日 6 MB ほど） |
 
 管理グループの記録は、サブスクリプションのアクティビティログには出ません。ポリシーでは設定できないので、`management` スタックが置きます。
-なお [stacks/management/diagnostics.tf](../../stacks/management/diagnostics.tf) の先頭のコメントは「サブスクリプションのアクティビティログと、リソースの診断ログは、ポリシーが送る」と書いていますが、
-アクティビティログは、いまは Terraform（4 章）が送ります。
 
 データ収集ルール（仮想マシンから何を集めるかを決める Azure Monitor の設定）は、置くだけでは何も集まりません。
 
@@ -385,7 +383,7 @@ VNet フローログは、VNet を流れた通信の記録です。すべての 
 | 常設部分のサブスクリプション | `config/settings.yaml` の `budgets.control_plane` | `bootstrap` スタック（基盤を削除しても残す） | 同上 |
 | 払い出したサブスクリプション | 払い出しの定義の `budget` | [stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf) | 定義の `owner` |
 
-通知の段階は、どれも同じ 3 つです（基盤用と常設部分は [modules/config/outputs.tf](../../modules/config/outputs.tf) の `budget_notifications`、払い出したものは `stacks/landing-zones/main.tf` の同じ名前の値）。月末の見込みが 100% を超えそうなとき（`forecast-100`）、実際の費用が 80% と 100% を超えたとき（`actual-80`、`actual-100`）です。
+通知の段階は、どれも同じ 3 つです（[modules/config/outputs.tf](../../modules/config/outputs.tf) の `budget_notifications`）。月末の見込みが 100% を超えそうなとき（`forecast-100`）、実際の費用が 80% と 100% を超えたとき（`actual-80`、`actual-100`）です。
 ワークスペースに取り込み上限を置かないので（2.1）、費用の歯止めは、この予算の通知です。
 
 ### 10.2 費用の配賦
@@ -418,7 +416,7 @@ VNet フローログは、VNet を流れた通信の記録です。すべての 
 
 定期通知は、ポータルと同じ環境の定期ジョブ（`python -m alzportal notify`）が、設定の頻度（週 1 回か毎日。既定は週 1 回）で動かします（[src/alzportal/notices.py](../../src/alzportal/notices.py)）。
 
-- 項目は 3 種類です。Defender for Cloud の重大度「高」の推奨事項、設定で「重要」と定めたポリシーの非準拠、期限まで 30 日以内か過ぎた適用除外（払い出したサブスクリプションだけ）。
+- 項目は 4 種類です。Defender for Cloud の重大度「高」の推奨事項、設定で「重要」と定めたポリシーの非準拠、期限まで 30 日以内か過ぎた適用除外（払い出したサブスクリプションだけ）、部品を切り替えたあとにパイプラインでは片付かないもの（VM の自動バックアップを無効にした後に残るバックアップ）。
 - サブスクリプションごとに、最新の 1 回分をお知らせに置き、前回から増えた項目に印を付けます。実行のたびにセキュアスコアを残します（Azure は過去のスコアを返さないため）。
 - 設定でオンにすると、同じ内容をメールでも送ります（Azure Communication Services）。宛先は、払い出したサブスクリプションでは定義の `owner`、ほかは `contacts.security` です。
 - お知らせが正で、メールは添え物です。メールが届かなくても、ポータルを開けば分かります。
@@ -433,7 +431,7 @@ VNet フローログは、VNet を流れた通信の記録です。すべての 
 
 | 切り替え項目 | `free` | `production` | 変わるもの | コード |
 |:--|:--|:--|:--|:--|
-| `sentinel` | 無効 | 有効 | Sentinel のワークスペースと、そこへ送る設定 | `stacks/management/sentinel.tf`、`modules/subscription-settings/sentinel.tf`、種まき |
+| `sentinel` | 無効 | 有効 | Sentinel のワークスペースと、そこへ送る設定 | `stacks/management/sentinel.tf`、`stacks/management/entra-logs.tf`、`modules/subscription-settings/sentinel.tf` |
 | `amba` | 無効 | 有効 | AMBA の割り当て、置き場所と通知、ID | `config/policy.yaml`、`modules/subscription-settings/amba.tf`、`stacks/management/amba.tf` |
 | `log_immutable_export` | 無効 | 有効 | 書き出しのルールと、保持の設定のロック | `stacks/management/log-export.tf`、`stacks/log-archive/main.tf` |
 | `resource_logs_all` | 無効 | 有効 | 診断ログを、監査の種類だけからすべてに | `config/policy.yaml` |

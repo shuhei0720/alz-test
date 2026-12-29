@@ -29,11 +29,11 @@ from alzkit.arm import ArmWriter
 from alzkit.config import Agents as AgentSettings
 from alzkit.credential import default_credential
 from alzkit.paths import RepoPaths
-from alzportal import demo
 from alzportal.__main__ import build
 from alzportal.agents import evaluation
 from alzportal.agents.foundry import Foundry
-from alzportal.app import Services
+from alzportal.api.common import Services
+from alzportal.demo_personas import BY_KEY
 
 PATHS = RepoPaths(Path(__file__).resolve().parents[2])
 OUTCOMES = pytest.StashKey[list[evaluation.Outcome]]()
@@ -83,7 +83,7 @@ class Harness:
     outcomes: list[evaluation.Outcome]
 
     def ask(self, case: evaluation.Case) -> evaluation.Reply:
-        principal = demo.BY_KEY[case.persona].principal
+        principal = BY_KEY[case.persona].principal
         conversation = self.services.agents.start(principal, case.agent, "", case.question)
         turn = conversation["turns"][-1]
         proposal = turn["proposal"]

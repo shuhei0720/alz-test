@@ -2,8 +2,8 @@
 id: ADR-0013
 title: Keep documents in the repository and show them in the portal
 status: approved
-updated: 2026-12-22
-source_hash: "c983bebae1be"
+updated: 2026-12-29
+source_hash: "e918fbbc6fa6"
 ---
 
 # ADR-0013: Keep documents in the repository and show them in the portal
@@ -20,7 +20,7 @@ to the documents.
 
 - Documents are kept as Markdown in `docs/` of this repository. Changes are made by pull request, in the same pull
   request as the code change.
-- At the top of each document, write the ID, title, status, audience and update date. CI checks the front matter,
+- At the top of each document, write the ID, title, status and update date. CI checks the front matter,
   that IDs match file names, and broken links.
 - Documents do not link to the landing zone and team definitions (`config/landing-zones/`, `config/teams/`).
   Write only the path. Requests add these files, and they may be deleted after a removal, so a link would fail
@@ -30,7 +30,7 @@ to the documents.
 - Design decisions are recorded in this format (ADR). To replace a decision, write a new record and mark the old one
   as Superseded.
   To add details or verified results without changing the decision, add to the same record.
-- The portal shows the documents on `main`. Documents whose audience is "user" are listed at the entrance for users.
+- The portal shows the documents on `main`. The user guides (`GUIDE`) are listed at the entrance for users.
 - The questions agent answers by referring to the same documents.
 
 ## Reasons

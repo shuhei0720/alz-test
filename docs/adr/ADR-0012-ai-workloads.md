@@ -2,7 +2,7 @@
 id: ADR-0012
 title: AI ワークロードは既存の管理グループ階層に載せる
 status: approved
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # ADR-0012: AI ワークロードは既存の管理グループ階層に載せる
@@ -23,16 +23,17 @@ Microsoft の AI ランディングゾーンは、基盤とは別のものでは
   - VNet は /21 以上。
   - エージェント用のサブネットと、MCP サーバー用のサブネットを用意する。
   - AI サービスの Private DNS ゾーンを基盤側で用意する。
-  - DNS Private Resolver のルールセットを、スポークにリンクする。
+  - 名前解決は Azure の既定のままにし、基盤の Private DNS ゾーンを直接リンクする。DNS Private Resolver があれば、
+    転送ルールセットもリンクする（[ADR-0045](ADR-0045-ai-workload-network.md) で改めた。はじめは、ルールセットだけにしていた）。
 - AI の一式（Foundry、API Management の AI ゲートウェイなど）は、申請で選んだ払い出しの中に、基盤が作る（[ADR-0053](ADR-0053-ai-service.md)）。
 
 ## 理由
 
 - AI ワークロードにも、ほかのワークロードと同じポリシーとネットワークの統制をかける。階層を分けると、ポリシーの割り当てが二重になる。
-- Foundry Agent Service は、VNet の DNS 設定を使わない。閉域で使うには、DNS Private Resolver のルールセットを VNet にリンクする必要がある。
-  スポークの DNS をファイアウォールに向けるだけでは足りない。
+- Foundry Agent Service は、VNet の DNS 設定を使わない。スポークの DNS をファイアウォールに向けるだけでは足りず、
+  ゾーンか、DNS Private Resolver のルールセットを、VNet にリンクする必要がある。
 
 ## 受け入れること
 
-- AI 用の払い出しは、DNS Private Resolver を有効にしたリージョンでしかできない。`free` では既定で無効。
+- DNS Private Resolver のない構成では、AI 用の VNet から、オンプレミスの名前を引けない。基盤の Private DNS ゾーンの名前は引ける。
 - AI 用の払い出しは、アドレスを多く使う。IPAM のプールの大きさを、その前提で決める。

@@ -14,14 +14,15 @@ from alzkit import config, naming
 from alzkit.arm import ArmWriter
 from alzkit.config import Platform
 from alzkit.paths import RepoPaths
-from alzportal import demo
+from alzportal import demo_personas
 from alzportal.agents import evaluation
 from alzportal.agents.evaluation import Case, Judgement, Reply
 from alzportal.agents.foundry import Crowded, Foundry, FoundryError
+from alzportal.demo_azure import DemoCredential
 
 pytestmark = pytest.mark.req("NFR-TST-08")
 
-PERSONAS = {persona.key: persona.principal.admin for persona in demo.PERSONAS}
+PERSONAS = {persona.key: persona.principal.admin for persona in demo_personas.PERSONAS}
 CASE = Case(
     id="consult",
     agent="consult",
@@ -243,7 +244,7 @@ def test_candidate_deployments_are_placed_and_removed(repo: RepoPaths, platform:
     model = settings.models[0]
     account = FakeFoundryAccount(platform, {model.name: "2000-01-01", "eval-old": "x"})
 
-    with ArmWriter(demo.DemoCredential(), transport=httpx.MockTransport(account.handler)) as arm:
+    with ArmWriter(DemoCredential(), transport=httpx.MockTransport(account.handler)) as arm:
         found = evaluation.deployed_versions(arm, platform)
         needed = [item for item in evaluation.candidates(settings, found) if item == model]
         evaluation.place_candidates(arm, platform, needed)
@@ -264,7 +265,7 @@ def test_candidate_deployments_are_placed_and_removed(repo: RepoPaths, platform:
 def _responses(handle: Any) -> Foundry:
     return Foundry(
         "https://foundry.example.com",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(handle),
         sleep=lambda seconds: None,
     )
@@ -322,7 +323,7 @@ def test_foundry_waits_and_asks_again_when_the_model_is_crowded() -> None:
     )
     foundry = Foundry(
         "https://foundry.example.com",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(lambda request: next(answers)),
         sleep=waits.append,
     )
@@ -344,7 +345,7 @@ def test_foundry_gives_up_when_crowded_past_the_deadline() -> None:
 
     foundry = Foundry(
         "https://foundry.example.com",
-        demo.DemoCredential(),
+        DemoCredential(),
         transport=httpx.MockTransport(
             lambda request: httpx.Response(429, headers={"retry-after": "60"}, json={})
         ),

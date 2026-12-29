@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from alzkit import config, naming, roles, schema, seed
+from alzkit import config, naming, roles, schema, seed, seed_resources
 from alzkit.arm import ArmError, ArmWriter
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths
@@ -57,7 +57,9 @@ def test_plan_reads_only_and_lists_everything_to_create(
     # Foundry のリソースがまだないので、2 つのプロジェクトと、admin の ID のロールも決められない。
     pending = [change for change in result.changes if change.action == seed.PENDING]
     graph_permissions = len(seed.GRAPH_PERMISSIONS) + 1  # 1 はポータルの ID
-    assert len(pending) == len(seed.role_assignments(platform)) + graph_permissions + 4 + 3
+    assert (
+        len(pending) == len(seed_resources.role_assignments(platform)) + graph_permissions + 4 + 3
+    )
 
 
 @pytest.mark.req("FR-IAM-06")
@@ -203,13 +205,13 @@ def test_apply_repairs_a_setting_changed_by_hand(
 
 @pytest.mark.req("NFR-SEC-04", "NFR-OPS-05")
 def test_state_storage_accepts_only_entra_id_and_keeps_history(platform: config.Platform) -> None:
-    properties = seed.storage_account(platform).body["properties"]
+    properties = seed_resources.storage_account(platform).body["properties"]
     assert properties["allowSharedKeyAccess"] is False
     assert properties["allowBlobPublicAccess"] is False
     assert properties["minimumTlsVersion"] == "TLS1_2"
     assert properties["supportsHttpsTrafficOnly"] is True
 
-    protection = seed.blob_service(platform).body["properties"]
+    protection = seed_resources.blob_service(platform).body["properties"]
     assert protection["isVersioningEnabled"] is True
     assert protection["deleteRetentionPolicy"] == {"enabled": True, "days": 30}
     assert protection["containerDeleteRetentionPolicy"] == {"enabled": True, "days": 30}
@@ -284,9 +286,9 @@ def test_plan_identity_can_only_read(
         for assignment in _assignments(fake_arm, "id-alz-cicd-plan")
     }
     assert granted == {
-        (seed.tenant_root_id(platform).lower(), roles.READER),
+        (seed_resources.tenant_root_id(platform).lower(), roles.READER),
         (control.state_storage_account_id.lower(), roles.STORAGE_BLOB_DATA_READER),
-        (seed.ENTRA_DIAGNOSTICS_SCOPE.lower(), roles.READER),
+        (seed_resources.ENTRA_DIAGNOSTICS_SCOPE.lower(), roles.READER),
     }
 
 
@@ -322,7 +324,7 @@ def test_bootstrap_identity_holds_only_the_documented_roles(
             assert "roleAssignments/write" in assignment["condition"]
             assert "roleAssignments/delete" in assignment["condition"]
     # テナント全体には、ロールを割り当てる権限を持たない。
-    assert seed.tenant_root_id(platform).lower() not in {a["scope"] for a in assignments}
+    assert seed_resources.tenant_root_id(platform).lower() not in {a["scope"] for a in assignments}
 
 
 @pytest.mark.req("FR-GOV-05")
@@ -451,7 +453,7 @@ def test_reason_for_a_top_group_in_use_names_a_few_and_counts_the_rest() -> None
 def test_anchor_management_groups_sit_directly_under_the_tenant_root(
     platform: config.Platform,
 ) -> None:
-    groups = {group.body["name"]: group for group in seed.management_groups(platform)}
+    groups = {group.body["name"]: group for group in seed_resources.management_groups(platform)}
 
     assert set(groups) == {"alz", "alz-canary"}
     for group in groups.values():
@@ -460,7 +462,7 @@ def test_anchor_management_groups_sit_directly_under_the_tenant_root(
 
 
 def test_role_assignment_names_are_stable_and_distinct(platform: config.Platform) -> None:
-    assignments = seed.role_assignments(platform)
+    assignments = seed_resources.role_assignments(platform)
     names = [roles.assignment_name(a.scope, a.role, "principal") for a in assignments]
 
     assert len(set(names)) == len(names)
@@ -536,7 +538,7 @@ def test_seed_sends_the_documented_request_shape(
 @pytest.mark.req("FR-GOV-05")
 def test_new_subscriptions_default_into_the_hierarchy(platform: config.Platform) -> None:
     """送るのは完全な ID。名前だけでは、Azure が断る（2026-12-24、実環境）。"""
-    settings = seed.hierarchy_settings(platform)
+    settings = seed_resources.hierarchy_settings(platform)
     properties = settings.body["properties"]
 
     group = "/providers/Microsoft.Management/managementGroups/alz"
@@ -597,7 +599,7 @@ def test_signing_role_imports_and_signs_but_cannot_take_the_key_out(
     platform: config.Platform,
 ) -> None:
     portal = naming.portal(platform)
-    resource = seed.portal_signing_role(platform)
+    resource = seed_resources.portal_signing_role(platform)
     properties = resource.body["properties"]
 
     assert resource.path == portal.signing_role_id
@@ -614,7 +616,7 @@ def test_signing_role_imports_and_signs_but_cannot_take_the_key_out(
 @pytest.mark.req("FR-PRT-17", "NFR-SEC-01")
 def test_mail_role_sends_mail_but_cannot_read_keys_or_delete(platform: config.Platform) -> None:
     portal = naming.portal(platform)
-    resource = seed.portal_mail_role(platform)
+    resource = seed_resources.portal_mail_role(platform)
     properties = resource.body["properties"]
 
     assert resource.path == portal.mail_role_id
@@ -632,7 +634,7 @@ def test_mail_role_sends_mail_but_cannot_read_keys_or_delete(platform: config.Pl
 
 @pytest.mark.req("NFR-CST-05")
 def test_portal_environment_has_no_fixed_cost(platform: config.Platform) -> None:
-    properties = seed.portal_environment(platform).body["properties"]
+    properties = seed_resources.portal_environment(platform).body["properties"]
 
     assert properties["workloadProfiles"] == [
         {"name": "Consumption", "workloadProfileType": "Consumption"}
@@ -722,7 +724,7 @@ def test_agent_projects_read_azure_only_through_their_own_identity(
     assert account["properties"]["disableLocalAuth"] is True
     assert account["properties"]["customSubDomainName"] == portal.foundry_name
     # ARM MCP サーバーのトークンを取るには、テナントにサービスプリンシパルが要る。
-    assert seed.ARM_MCP_APP_ID in fake_graph.principals
+    assert seed_resources.ARM_MCP_APP_ID in fake_graph.principals
 
     root = naming.management_group_resource_id(naming.management_group_ids(platform)["root"])
     readable = {}
@@ -730,12 +732,12 @@ def test_agent_projects_read_azure_only_through_their_own_identity(
         project = fake_arm.resources[f"{portal.foundry_id}/projects/{name}".lower()]
         assert project["identity"]["type"] == "SystemAssigned"
         connection = fake_arm.resources[
-            f"{portal.foundry_id}/projects/{name}/connections/{seed.ARM_MCP_CONNECTION}".lower()
+            f"{portal.foundry_id}/projects/{name}/connections/{seed_resources.ARM_MCP_CONNECTION}".lower()
         ]["properties"]
         # 鍵を持たない。プロジェクトのマネージド ID で、ARM MCP サーバーに入る。
         assert connection["authType"] == "ProjectManagedIdentity"
-        assert connection["target"] == seed.ARM_MCP_URL
-        assert connection["audience"] == f"api://{seed.ARM_MCP_APP_ID}"
+        assert connection["target"] == seed_resources.ARM_MCP_URL
+        assert connection["audience"] == f"api://{seed_resources.ARM_MCP_APP_ID}"
         readable[name] = [
             (item["scope"], item["roleDefinitionId"].rsplit("/", 1)[-1])
             for item in _assignments_of(fake_arm, project["identity"]["principalId"])
@@ -748,7 +750,9 @@ def test_agent_projects_read_azure_only_through_their_own_identity(
 
 
 @pytest.mark.req("NFR-SEC-01")
-@pytest.mark.parametrize("role", [seed.agent_projects_role, seed.agent_models_role])
+@pytest.mark.parametrize(
+    "role", [seed_resources.agent_projects_role, seed_resources.agent_models_role]
+)
 def test_agent_roles_cannot_call_models_or_grant_access(platform: config.Platform, role) -> None:
     """払い出しのスタックとポータルのスタックに与えるロール。モデルを呼べず、権限も配れない。"""
     properties = role(platform).body["properties"]
@@ -898,7 +902,10 @@ def test_recently_deleted_vault_and_foundry_are_restored(
     platform: config.Platform, arm_writer: ArmWriter, graph: GraphClient, fake_arm
 ) -> None:
     """消した直後に作り直せる。名前を押さえている、削除済みのものを元に戻す。"""
-    deleted = {seed.deleted_vault_path(platform), seed.deleted_foundry_path(platform)}
+    deleted = {
+        seed_resources.deleted_vault_path(platform),
+        seed_resources.deleted_foundry_path(platform),
+    }
     for path in deleted:
         fake_arm.resources[path.lower()] = {"id": path}
 

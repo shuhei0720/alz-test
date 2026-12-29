@@ -15,6 +15,10 @@ import yaml
 from alzkit import config
 from alzkit.paths import RepoPaths
 from alzportal import demo, pipeline
+from alzportal.demo_azure import DemoCredential
+from alzportal.demo_config import LANDING_ZONES
+from alzportal.demo_github import DRIFTED_STACK, DemoGitHub, DemoVault
+from alzportal.demo_personas import BY_KEY
 from alzportal.github import INSTALLED, AppStatus, GitHubApp
 from alzportal.pipeline import (
     CANCELLED,
@@ -36,18 +40,19 @@ from alzportal.pipeline import (
     Run,
 )
 from alzportal.records import Records, RecordsError
+from alzportal.vault import jwk
 
 pytestmark = pytest.mark.req("FR-PRT-12")
 
-TANAKA = demo.BY_KEY["tanaka"].principal
+TANAKA = BY_KEY["tanaka"].principal
 
 
 @pytest.fixture(autouse=True)
-def ready(hub: demo.DemoGitHub, vault: demo.DemoVault) -> None:
+def ready(hub: DemoGitHub, vault: DemoVault) -> None:
     """初期設定が済んでいる（App があり、インストールしてあり、鍵がある）。"""
     hub.exists = hub.installed = True
     tags = {"app_id": str(hub.APP_ID), "slug": hub.SLUG}
-    vault.key = {"key": demo.jwk(hub.key), "tags": tags}
+    vault.key = {"key": jwk(hub.key), "tags": tags}
 
 
 def _names(repo: RepoPaths, layer: str | None = None) -> list[str]:
@@ -73,7 +78,7 @@ def test_history_tells_what_ran_and_who_started_it(pipeline: Pipeline) -> None:
 
 @pytest.mark.req("FR-PRT-08", "FR-PRT-13")
 def test_start_records_the_person_and_sends_github_only_a_number(
-    pipeline: Pipeline, hub: demo.DemoGitHub, table: demo.DemoTable
+    pipeline: Pipeline, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     sent: list[httpx.Request] = []
     answer = hub.transport().handler
@@ -177,7 +182,7 @@ def test_second_operation_waits_for_the_first(pipeline: Pipeline, later: Any) ->
 
 
 def test_deploy_started_during_another_run_tells_what_it_waits_for(
-    pipeline: Pipeline, hub: demo.DemoGitHub, repo: RepoPaths, later: Any
+    pipeline: Pipeline, hub: DemoGitHub, repo: RepoPaths, later: Any
 ) -> None:
     """main へのマージで始まった実行が動いている間に起動したデプロイは、順番を待つ。
 
@@ -203,7 +208,7 @@ def test_deploy_started_during_another_run_tells_what_it_waits_for(
 
 
 def test_failed_deploy_tells_why_and_where(
-    pipeline: Pipeline, hub: demo.DemoGitHub, repo: RepoPaths, later: Any
+    pipeline: Pipeline, hub: DemoGitHub, repo: RepoPaths, later: Any
 ) -> None:
     """失敗したスタックに、パイプラインが書いた理由を出す。後ろのスタックは、実行されない。"""
     hub.deploy_fails = True
@@ -229,7 +234,7 @@ def test_failed_deploy_tells_why_and_where(
 
 
 def test_destroy_waits_for_a_vending_run(
-    pipeline: Pipeline, hub: demo.DemoGitHub, table: demo.DemoTable
+    pipeline: Pipeline, hub: DemoGitHub, table: demo.DemoTable
 ) -> None:
     """払い出しの適用と、基盤の削除が重なると、消したものが作り直されて残る。"""
     hub.vending = True
@@ -245,7 +250,7 @@ def test_destroy_waits_for_a_vending_run(
 
 
 def test_run_counts_as_running_before_github_lists_it(
-    github: GitHubApp, records: Records, repo: RepoPaths, hub: demo.DemoGitHub
+    github: GitHubApp, records: Records, repo: RepoPaths, hub: DemoGitHub
 ) -> None:
     """起動した直後は、GitHub の一覧に、まだ出てこないことがある。その間も、次を起動させない。"""
     pipeline = Pipeline(github, records, config.load_stacks(repo.config), remember=0)
@@ -262,10 +267,10 @@ def test_run_counts_as_running_before_github_lists_it(
 
 @pytest.mark.req("FR-PRT-08")
 def test_nothing_starts_when_the_record_cannot_be_written(
-    github: GitHubApp, repo: RepoPaths, hub: demo.DemoGitHub
+    github: GitHubApp, repo: RepoPaths, hub: DemoGitHub
 ) -> None:
     refuse = httpx.MockTransport(lambda request: httpx.Response(403))
-    records = Records("https://t.example", "records", demo.DemoCredential(), transport=refuse)
+    records = Records("https://t.example", "records", DemoCredential(), transport=refuse)
     pipeline = Pipeline(github, records, config.load_stacks(repo.config), remember=0)
     before = len(hub.runs)
 
@@ -276,7 +281,7 @@ def test_nothing_starts_when_the_record_cannot_be_written(
 
 
 def test_number_on_a_run_started_elsewhere_is_not_trusted(
-    pipeline: Pipeline, hub: demo.DemoGitHub
+    pipeline: Pipeline, hub: DemoGitHub
 ) -> None:
     """GitHub の画面から、ポータルの番号をまねて起動しても、ポータルの記録とは結び付けない。"""
     forged = {
@@ -295,10 +300,10 @@ def test_number_on_a_run_started_elsewhere_is_not_trusted(
 
 
 def test_history_survives_unreadable_records(
-    github: GitHubApp, repo: RepoPaths, hub: demo.DemoGitHub
+    github: GitHubApp, repo: RepoPaths, hub: DemoGitHub
 ) -> None:
     refuse = httpx.MockTransport(lambda request: httpx.Response(503))
-    records = Records("https://t.example", "records", demo.DemoCredential(), transport=refuse)
+    records = Records("https://t.example", "records", DemoCredential(), transport=refuse)
     pipeline = Pipeline(github, records, config.load_stacks(repo.config), remember=0)
 
     runs = pipeline.runs()
@@ -599,7 +604,7 @@ def test_activity_follows_a_deploy_stack_by_stack(
     first, second = _names(repo)[:2]
     # 何も動いていない。毎日の確認が、1 つのスタックに差分を見つけている。
     found, active = pipeline.activity()
-    assert (_states(found), active) == ({(demo.DRIFTED_STACK, ""): DRIFTED}, False)
+    assert (_states(found), active) == ({(DRIFTED_STACK, ""): DRIFTED}, False)
 
     run = pipeline.start(TANAKA, DEPLOY)
     # plan の間は、まだ何も変えていない。パイプラインは動いている。
@@ -629,7 +634,7 @@ def test_activity_follows_a_destroy_from_the_bottom(
     # 削除は、plan の間も「削除中」。払い出しのスタックは、払い出しごと。
     later(1.5)
     assert _states(pipeline.activity()[0]) == {
-        ("landing-zones", name): DESTROYING for name in demo.LANDING_ZONES
+        ("landing-zones", name): DESTROYING for name in LANDING_ZONES
     }
 
     # 削除が終わったスタックには、何も起きていない（もう、ない）。

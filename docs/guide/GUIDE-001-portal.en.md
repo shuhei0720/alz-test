@@ -2,8 +2,8 @@
 id: GUIDE-001
 title: Using the portal
 status: approved
-updated: 2026-12-27
-source_hash: "dbe7276105c8"
+updated: 2026-12-29
+source_hash: "ab67dcf7a473"
 ---
 
 # Using the portal
@@ -30,12 +30,14 @@ The platform checks regularly (normally every Monday morning).
 
 - What appears is Defender for Cloud recommendations with severity "High", and noncompliance with policies that platform administrators have marked as important.
   For vended subscriptions, policy exemptions whose expiry date is within 30 days, or has passed, also appear.
+  For platform administrators, what the pipelines do not clean up after a part is switched (clean-up) also appears.
 - Items that were not in the previous notices are marked "New" and listed first. After them come exemptions that are close to their expiry date.
 - Pressing an item opens "Security" or "Compliance" for that subscription. The steps to fix it are there.
   For an exemption, the exemption ledger opens. If you still need it, submit a request to extend the expiry date; if not, submit a request to remove it.
+  For a clean-up, the document with the steps opens.
 - Depending on the platform settings, the same content also arrives by email. The sender is an address that starts with `DoNotReply@`, and you cannot reply to it.
   It may go to your junk mail folder.
-- If there are no high-risk items, "No high-risk items" is shown.
+- If there are no high-risk items, "Your subscriptions have no high-risk items." is shown.
 
 ### Your subscriptions
 
@@ -47,13 +49,13 @@ The subscriptions on which you have an Azure role are listed. Each card shows th
 | Vended / Platform | Whether it was vended to users, or is used by the platform itself |
 | Name and ID in Azure | The official name and ID, used in the Azure portal and in questions |
 | Owner / Contributor / Reader | Your permission on that subscription |
-| Costs this month, score, noncompliance, recommendations | The current figures for that subscription. For details, see "View costs and compliance" |
+| Cost this month, score, noncompliance, recommendations | The current figures for that subscription. For details, see "View costs and compliance" |
 
-Pressing "Open in Azure portal" opens that subscription in the Azure portal.
+Pressing "Open in the Azure portal" opens that subscription in the Azure portal.
 
 ### Permission rules
 
-The portal has no ledger of permissions of its own. It reads Azure roles as they are.
+No permissions are defined just for the portal. It reads Azure roles as they are.
 
 | Azure role | How the portal treats it |
 |:--|:--|
@@ -77,7 +79,7 @@ If it is still not shown, contact a platform administrator with the subscription
 
 ## View costs and compliance
 
-On the home screen, in "Your subscriptions", press the name or "View costs and compliance" to open the screen for that subscription.
+On the home screen, in "Your subscriptions", press the name or "See costs and compliance" to open the screen for that subscription.
 "Costs" in the top menu shows the platform costs and the share charged to you.
 
 While the platform is not deployed, neither is shown.
@@ -88,7 +90,7 @@ Four tiles are lined up at the top of the screen. Pressing one switches to its c
 
 | Tile | Meaning |
 |:--|:--|
-| Costs this month | The costs so far this month. If a budget is set, the percentage of the budget |
+| Cost this month | The costs so far this month. If a budget is set, the percentage of the budget |
 | Secure score | The protection score (%) that Defender for Cloud gives. Higher is better |
 | Policy noncompliance | The number of resources that do not meet the platform's rules (policies) |
 | Recommendations | The number of suggestions that Azure Advisor makes |
@@ -99,26 +101,26 @@ Four tiles are lined up at the top of the screen. Pressing one switches to its c
 - Below "Costs so far", the increase or decrease compared with the same day of the previous month is shown.
 - "Month-end forecast" is the costs so far stretched to the number of days in the month. If there is a budget, a comparison with the budget is shown too.
 - The bar chart shows daily costs. Hover over a bar with the mouse, or press it with a finger, to see that day's amount.
-  You can also select the chart and move with the left and right arrow keys. "View as table" shows the same content as a table.
+  You can also select the chart and move with the left and right arrow keys. "Show as a table" shows the same content as a table.
 - "Breakdown" can be switched between service, resource group, resource, and tag.
   Tags are grouped by the tags currently on the resources.
-- "Share of platform costs" is the amount of the platform costs allocated to this subscription ("Platform costs and shares" below).
+- "Allocated platform costs" is the amount of the platform costs allocated to this subscription ("Platform costs and shares" below).
 
-Costs take time to read from Azure. After a while when no one has looked, "Aggregating" is shown.
+Costs take time to read from Azure. After a while when no one has looked, "Calculating" is shown.
 In about 1 minute, the display switches to the figures automatically. The results that were read are reused for 6 hours, so they may differ a little from the figures in the Azure portal.
 
 ### Security
 
 The Defender for Cloud secure score and the things worth fixing (recommendations) are listed in order of severity, highest first.
-Below the score, the history of the score is shown (the scores on the days the platform checked regularly; "View as table" shows them as a table of numbers).
+Below the score, the history of the score is shown (the scores on the days the platform checked regularly; "Show as a table" shows them as a table of numbers).
 
 - Opening an item shows the description, the steps to fix it, and the affected resources. Pressing the name of a resource opens it in the Azure portal.
-- Fixing items marked "+○ points if all of this control is met" first raises the score faster.
+- Fixing items marked "Meeting all of this control adds +○ points" first raises the score faster.
   Points are given per control (a group of points). They increase only after everything in the group has been fixed.
 - Names, descriptions, and steps are shown in the language of the screen. Those for which Azure has no Japanese text are shown in English.
 - Items that you accept knowingly can be requested from "Request an exemption for this recommendation" inside the opened item.
   A form with the original policy filled in opens. Items that are in both v1 and v2 of the Microsoft Cloud Security Benchmark are exempted together.
-- Items marked "Not from a policy" (such as vulnerability findings) cannot be exempted by request. Fix them, or ask a platform administrator for advice.
+- Items that say "This does not come from a policy" (such as vulnerability findings) cannot be exempted by request. Fix them, or ask a platform administrator for advice.
 - Things that another mechanism of the platform already meets, and things that have no meaning on this platform, are not shown in the first place (they are exempted for the whole platform).
 
 ### Compliance
@@ -130,11 +132,11 @@ Those from the Microsoft Cloud Security Benchmark are not shown here; they are s
 |:--|:--|
 | Deny | Azure refuses changes that do not meet the rule. Resources that do not meet it now existed before the rule was made |
 | Audit | It does not refuse. The fact that the resource does not meet the rule is shown here |
-| Fix automatically | The platform adds the missing settings |
+| Auto-fix | The platform adds the missing settings |
 
 - Fix what you can. After a while, it disappears from the list (Azure's re-evaluation takes up to 1 day).
 - If there is a reason you cannot fix it, request an exemption. Pressing "Request an exemption" opens the request screen.
-  In "Target assignment" of the form, write the "assignment name to write in an exemption request" shown on the screen, as it is.
+  In "Assignment" of the form, write the "Assignment name to write in an exemption request" shown on the screen, as it is.
 - If a rule has no link to a request, either it is not the platform's (Azure added it itself), or you do not have permission to submit requests.
 - "Exemptions in effect" below shows the exemptions currently granted and their expiry dates. For those with an expiry date, the rule takes effect again when the date comes. Those without an expiry date ("None") stay in effect until a request to remove them is made.
 
@@ -175,24 +177,26 @@ When a platform administrator approves a request, it is applied to Azure automat
 | AI services | You want an environment for models and agents that is ready to use ("Use AI" below) | Same as above |
 | Data services | You want an environment to store data, transform it, and turn it into reports that is ready to use ("Use data" below) | Same as above |
 | Databricks service | You want an environment for processing large data and machine learning with notebooks and SQL that is ready to use ("Use Databricks" below) | Same as above |
-| Grant permissions | You want to add or remove people, or change roles | Same as above |
-| Change the budget | You want to change the monthly budget | Same as above |
-| Change the display name and owner | You want to change the display name in the portal. You want to change the owner (the recipient of notifications such as budget alerts) | Same as above |
+| Access grant | You want to add or remove people, or change roles | Same as above |
+| Budget change | You want to change the monthly budget | Same as above |
+| Display name and owner change | You want to change the display name in the portal. You want to change the owner (the recipient of notifications such as budget alerts) | Same as above |
 | Policy exemption | There is a platform rule you want removed. An expiry date can also be set ([Platform rules and exemptions](GUIDE-002-guardrails.en.md)) | Same as above |
-| Change Defender for Cloud plans | You want to add or remove paid plans | Same as above |
-| Decommission a subscription | You are done with it. You want to stop new resources from being created (resources are not deleted) | Same as above |
-| Purchase a reservation | You want to use virtual machines, databases, Fabric, AI model throughput, and so on at a lower price for a fixed term. On approval, it is bought as is (it cannot be canceled) | Same as above |
-| Create a Private DNS zone | You want to call your system by a name used only inside the company (for example, `shop.internal`) ("Use Private DNS zones" below) | Same as above |
-| Open the firewall | You want to connect from an internal (corp) system to the internet or to services outside the company ("Use firewall rules" below) | Same as above |
-| Create a team | You want to create a team for the people you work with ("Use teams" below) | Anyone |
-| Change a team | You want to change the display name, description, or team administrators of a team | The administrators of that team |
+| Defender for Cloud plan change | You want to add or remove paid plans | Same as above |
+| Subscription decommissioning | You are done with it. You want to stop new resources from being created (resources are not deleted) | Same as above |
+| Reservation purchase | You want to use virtual machines, databases, Fabric, AI model throughput, and so on at a lower price for a fixed term. On approval, it is bought as is (it cannot be canceled) | Same as above |
+| Private DNS zone creation | You want to call your system by a name used only inside the company (for example, `shop.internal`) ("Use Private DNS zones" below) | Same as above |
+| Firewall rules | You want to connect from an internal (corp) system to the internet or to services outside the company ("Use firewall rules" below) | Same as above |
+| Team creation | You want to create a team for the people you work with ("Use teams" below) | Anyone |
+| Team change | You want to change the display name, description, or team administrators of a team | The administrators of that team |
 | App registration | You want to add or change a team's app registrations (Entra ID) | The administrators of that team |
 | Use AI | You want your team to use the AI service shared by the company ("Use AI" below) | The administrators of that team |
 | Use data | You want your team to use the data services shared by the company ("Use data" below) | The administrators of that team |
 | Use Databricks | You want your team to use the Databricks shared by the company ("Use Databricks" below) | The administrators of that team |
-| Create an account | You want to create a tenant account for a person joining the team ("Use teams" below) | The administrators of that team |
-| Reserve and release addresses | You want to keep a range used outside Azure (such as at an office) from being assigned to VNets. You want to remove a reservation | Anyone |
-| Platform settings | You want to change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models, or common tags | Platform administrators |
+| Account creation | You want to create a tenant account for a person joining the team ("Use teams" below) | The administrators of that team |
+| Address reservation and release | You want to keep a range used outside Azure (such as at an office) from being assigned to VNets. You want to remove a reservation | Anyone |
+| Platform settings | You want to change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models, agent usage limits, the name suffixes of custom Private DNS zones, the reservation purchase limit, or common tags | Platform administrators |
+| Platform configuration | You want to add or remove the parts to use (firewall, gateways, Defender plans, and so on) | Platform administrators |
+| Platform-wide exemptions | You want to exempt a Microsoft Cloud Security Benchmark recommendation that no subscription will act on | Platform administrators |
 | Common firewall rules | You want to change the traffic allowed from every system, and the DNS forwarding rules | Platform administrators |
 | Question | A request that is not listed here. Something you do not understand | Anyone |
 
@@ -200,13 +204,14 @@ For a request that is not listed here, tell us through "Question".
 
 ### How to submit
 
-1. Open "Requests" in the menu and press "Submit a new request". You can also start from "Submit a request" on a subscription card on the home screen.
+1. Open "Requests" in the menu and press "Make a new request". You can also start from "Make a request" on a subscription card on the home screen.
 2. Choose the kind.
-3. Choose the target subscription (only those you can submit requests for are listed). For changing a team, app registration, and creating an account,
-   choose the target team. For subscription vending, creating a team, reserving and releasing addresses, and platform settings, you do not choose one.
+3. Choose the target subscription (only those you can submit requests for are listed). For changing a team, app registration, creating an account,
+   Use AI, Use data, and Use Databricks, choose the target team. For subscription vending, creating a team, and the requests that change the platform settings
+   (reserving and releasing addresses, platform settings, platform configuration, platform-wide exemptions, and common firewall rules), you do not choose one.
 4. The form is filled in with the current content. Rewrite only what you want to change. Below each field, its meaning and rules are written.
 5. In "Reason for the request", write why you need it (10 characters or more). It is what the platform administrator uses to decide whether to approve.
-6. Press "Submit the request". If something needs fixing, you are told for each field. Fix it and press it again.
+6. Press "Send the request". If something needs fixing, you are told for each field. Fix it and press it again.
 
 - In VNet vending, the "VNet size" field shows the sizes that can be vended now. If it is larger than the free space, you are told before submitting
   (you can check the free space in "IP addresses" in the menu).
@@ -222,10 +227,11 @@ For a request that is not listed here, tell us through "Question".
 - The requester's name and reason are kept only inside the portal. GitHub (where the configuration is managed) shows only the request number and
   the configuration diff.
 - One subscription (team) can have only one request at a time. Submit the next one after the previous request is finished.
-  Reserving and releasing addresses and platform settings together count as one for the whole platform.
+  The 5 kinds that change the platform settings (reserving and releasing addresses, platform settings, platform configuration, platform-wide exemptions,
+  and common firewall rules) together count as one for the whole platform.
 - For an address reservation, write the name, the range (in the form `10.10.252.0/22`), and the purpose. The range must be within the addresses the platform owns,
   in space that is free now. To remove one, press "Remove" on that reservation and submit the request.
-- For a reservation purchase, the reservations bought so far are shown at the top (they can neither be changed nor deleted). With "Add a reservation to buy", write what to buy.
+- For a reservation purchase, the reservations bought so far are shown at the top (they can neither be changed nor deleted). With "Add to Reservations to buy", write what to buy.
   - When you choose the kind and region, the SKUs you can choose are offered as candidates in the SKU field.
   - "Get an estimate" shows an estimate from retail prices (the total for the whole term). There is a limit on the amount that can be bought in one request.
     If you exceed it, split it into several requests, or ask a platform administrator to raise the limit.
@@ -241,7 +247,8 @@ For a request that is not listed here, tell us through "Question".
 - If you do not write "Existing subscription" for a landing zone, a new one is created (only on a platform that can create them; on others the field is required).
   Applying after the approval usually takes about 15 minutes, or about 2 hours if the permissions on the new subscription take effect slowly in Azure.
   The budget and its notifications are added once 48 hours have passed since the creation.
-- A landing zone that uses an existing subscription is approved after a platform administrator prepares it (moving it to the management group, and the vending permission).
+- A landing zone that uses an existing subscription is approved by a platform administrator after it is prepared
+  (moving it to the management group, and the vending permission). The owner of that subscription prepares it (usually a platform administrator).
   Platform administrators see the commands for it, with the values filled in, on the request page.
   Even after the checks pass, the approval can take some time.
 
@@ -254,28 +261,28 @@ While the screen is open, it refreshes automatically.
 |:--|:--|:--|
 | Checking | The content of the request is being checked automatically. It takes about 15 minutes | Wait |
 | Waiting for approval | It passed the checks. It is waiting for approval by a platform administrator | Wait. If it is urgent, tell a platform administrator the request number |
-| Applying | It was approved. It is being applied to Azure. It takes about 10 minutes | Wait |
-| Completed | It was applied to Azure | - |
-| Checks failed | It did not pass the checks. Why it failed is shown in the list of checks | Read the reason, withdraw it, fix the content, and submit again. It can be a temporary failure, so if you do not understand why, send a question |
+| Applying | It was approved. It is being applied to Azure. It usually takes from a few minutes to a little over 10 minutes. A set of AI services can take about 1 hour, a new subscription about 15 minutes (about 2 hours if it is slow), and platform settings about 30 minutes | Wait |
+| Done | It was applied to Azure | - |
+| Check failed | It did not pass the checks. Why it failed is shown in the list of checks | Read the reason, withdraw it, fix the content, and submit again. It can be a temporary failure, so if you do not understand why, send a question |
 | Apply failed | It failed partway through applying | Wait. A platform administrator checks the cause. You do not need to submit again |
 | Rejected | A platform administrator rejected it with a reason | Read the reason, fix the content, and submit again |
 | Withdrawn | You withdrew it | - |
-| Could not submit | The portal could not send the request | Wait a little and submit again |
-| Waiting to be received | The account creation was approved | Receive the account on the request screen ("Use teams" below) |
+| Not sent | The portal could not send the request | Wait a little and submit again |
+| Ready to receive | The account creation was approved | Receive the account on the request screen ("Use teams" below) |
 
 - When a request stays in Checking or Applying, the request screen shows why and what to do next.
   - "The checks have not started yet" (the checks have not started after 15 minutes): withdraw it and submit it again
   - "Applying has not started yet" (applying has not started 15 minutes after the approval): tell a platform administrator
   - "Waiting for approval on GitHub": it continues when a platform administrator approves on GitHub
 - Before approval, you can withdraw it with "Withdraw" on the request screen.
-- "What changes" shows the current content and the requested content side by side. You can check the content after submitting.
+- "Changes" shows the current content and the requested content side by side. You can check the content after submitting.
 
 ### Send a question
 
 In "New request" → "Question", write a subject and the content and send it. The platform administrator's answer is shown on the same screen.
 The status is "Waiting for an answer" or "Answered". Questions can be sent even while the platform is not deployed.
 
-### When "Requests are not being accepted right now" is shown
+### When "Requests are not accepted right now" is shown
 
 | Reason shown | When it can be used again |
 |:--|:--|
@@ -284,11 +291,12 @@ The status is "Waiting for an answer" or "Answered". Questions can be sent even 
 | The initial setup is not done | After a platform administrator finishes the initial setup of the portal |
 
 During that time, you can still see past requests and send questions.
-Reserving and releasing addresses and platform settings can be submitted even while the platform is not deployed (they are applied in the next deploy).
+The 5 kinds that change the platform settings (see the rules below "How to submit") can be submitted even while the platform is not deployed
+(they are applied in the next deploy).
 
 ## View the architecture diagram
 
-"Architecture diagram" in the top menu shows, as a diagram, what the Azure platform looks like now.
+"Diagram" in the top menu shows, as a diagram, what the Azure platform looks like now.
 It is not a diagram drawn by a person; each time you open it, it reads what is in Azure and draws it. If you leave it open, it refreshes automatically.
 
 The diagram is nested boxes. An outer box contains what is inside it. You can switch between 3 views.
@@ -308,7 +316,7 @@ Each box shows a state.
 | Healthy | It is in Azure, as configured |
 | Deploying | A change by a platform administrator, or an approved request, is being applied |
 | Destroying | The platform is being destroyed |
-| Has differences | The configuration and Azure do not match, and it has not been fixed yet. A platform administrator handles it |
+| Drifted | The configuration and Azure do not match, and it has not been fixed yet. A platform administrator handles it |
 | Failed | The last apply failed. A platform administrator handles it |
 | Not deployed | It is in the configuration, but not in Azure yet |
 
@@ -317,9 +325,9 @@ Each box shows a state.
   For your own subscription, you can also go on to a request.
 - Pressing one of the tiles with the count per state at the top leaves only the boxes in that state; the others are dimmed.
 - Entering a name or address (for example `10.10.`) in the search box leaves only the matching boxes.
-- "Zoom in" and "Zoom out" change the size. "Show large" opens it to fill the screen.
-- "View as list" shows the same content as a table.
-- When "Cannot read the run status of the pipelines" is shown, only whether things are in Azure is shown. Deploying and Has differences cannot be known.
+- "Zoom in" and "Zoom out" change the size. "Expand" opens it to fill the screen.
+- "Show as a list" shows the same content as a table.
+- When "Cannot read the pipeline runs" is shown, only whether things are in Azure is shown. Deploying and Drifted cannot be known.
 
 ## View IP addresses
 
@@ -331,7 +339,7 @@ The figures are read from Azure each time you open it. There is no ledger kept b
 |:--|:--|
 | Free space for vending | Per region, the amount of free space for new VNets, and the largest free block. A VNet larger than this cannot be vended |
 | Pools | How the addresses are divided (region → for the platform and for vending). The range of each pool, how much is used, and how much is free |
-| Assigned VNets | Which VNet uses which range. The platform VNets (hubs) and the VNets of the subscriptions you can see are shown |
+| Allocated VNets | Which VNet uses which range. The platform VNets (hubs) and the VNets of the subscriptions you can see are shown |
 | Reserved ranges | Ranges used outside Azure (such as at offices). They are not used for VNets |
 
 - Sizes are written as a "prefix length" such as "/24". The smaller the number, the larger the range
@@ -341,59 +349,60 @@ The figures are read from Azure each time you open it. There is no ledger kept b
 - For VNets of other people's subscriptions, only the count is shown.
 - When you want a VNet or want to enlarge one, request "VNet vending and expansion". The "VNet size" field of the form
   shows the sizes that can be vended now. You cannot choose which addresses you get. After approval, they are decided automatically from the free ranges.
-- When you want to reserve a range used outside Azure, or remove a reservation, request "Reserve and release addresses" from the link
+- When you want to reserve a range used outside Azure, or remove a reservation, request "Address reservation and release" from the link
   below "Reserved ranges".
 
 ## View the ledgers
 
-"Ledgers" in the top menu shows the subscriptions you can use, as a table.
+"Ledger" in the top menu shows the subscriptions you can use, as a table.
 There are 5 ledgers: subscriptions, DNS zones, firewall, exemptions, and permissions. Switch between them with the tabs at the top.
 Each row combines the landing zone definition (GitHub), the state in Azure, VNets, and approved requests.
 You cannot rewrite the ledgers directly. To change something, submit a request.
 When you open a row, a "Change" link is shown for each item. Pressing it takes you to the request form for changing that item, filled in with the current content
-("Buy" for reservations). The links are shown to the Owners and Contributors of that subscription.
+("Add" for Private DNS zones, "Buy" for reservations). The links are shown to the Owners and Contributors of that subscription.
 
 | Column | What you can see |
 |:--|:--|
 | Subscription | The display name and the vending name. Pressing it shows all items |
-| Destination | Internal, internet-facing, or a place to try things |
-| Status | In use, Cancelling, Decommissioned, Disabled |
+| Placement | Internal, Internet-facing, or Sandbox (a place to try things) |
+| State | In use, Cancelling, Decommissioned, Disabled |
 | Owner | The owner written in the landing zone definition |
-| Budget and costs this month | The monthly budget and the costs so far this month. Costs are updated every few hours |
+| Budget and cost this month | The monthly budget and the costs so far this month. Costs are updated every few hours |
 
 What is shown when you open a row:
 
 - The users (teams, team apps, people) and their roles. Pressing the name of a team or app takes you to the team screen.
 - VNets and their address ranges. Defender plans, policy exemptions (expiry dates), reservations.
 - The list of approved requests. Pressing a request you submitted takes you to the screen for that request.
-- Links to "Subscription screen", "Other requests", and "Open in Azure portal".
+- Links to "Subscription page", "Other requests", and "Open in the Azure portal".
 
 In the field at the top, you can search by name, ID, owner, and team. You can filter by category, destination, and status.
 Pressing "Save as CSV" saves the rows currently shown, with all items (it can be opened in Excel).
 
-When "Wrong location" is shown, the subscription is not in the management group it should be in.
+When "Misplaced" is shown, the subscription is not in the management group it should be in.
 Right after vending, wait for the pipeline to run. If it continues, contact a platform administrator.
 
 ### Check exemptions
 
 "Exemptions" at the top of the ledgers shows the list of policy exemptions.
-It shows the exemptions of the vendings you use (created by requests) and the platform-wide exemptions that apply to every vending.
+It shows the exemptions of the vendings you use (those created by requests, and those the platform added for a set of services)
+and the platform-wide exemptions that apply to every vending.
 
 | Status | Meaning |
 |:--|:--|
 | Active | It is in effect |
 | Expiring soon | It is within 30 days of its expiry date. If you still need it, submit a request to extend the expiry date |
 | Expired | It has passed its expiry date, so it is not in effect. The next time the vending pipeline runs, it is deleted from Azure |
-| Waiting for creation | It is in the definition, but not in Azure yet. It is created when the vending pipeline runs |
-| Stopped for decommissioning | The subscription was decommissioned, so it is not created |
+| To be created | It is in the definition, but not in Azure yet. It is created when the vending pipeline runs |
+| Stopped (decommissioned) | The subscription was decommissioned, so it is not created |
 
 Opening a row shows the reason, the target policies, and the scope (narrowed to a resource group or resource).
-Pressing "Change, remove, or extend" takes you to a policy exemption request ([Platform rules and exemptions](GUIDE-002-guardrails.en.md)).
+Pressing "Change, remove or extend" takes you to a policy exemption request ([Platform rules and exemptions](GUIDE-002-guardrails.en.md)).
 Platform-wide ones are decided by platform administrators.
 
 ### Check permissions
 
-"Permissions" at the top of the ledgers shows who has which role on the subscriptions where you have a role.
+"Access" at the top of the ledgers shows who has which role on the subscriptions where you have a role.
 Assignments only on resource groups or resources, and permissions on the records of a vending's custom Private DNS zones, are shown too.
 
 | Assigned by | Meaning |
@@ -403,9 +412,9 @@ Assignments only on resource groups or resources, and permissions on the records
 | Azure services | Assigned by policies or Defender for Cloud to their own identities |
 | Outside IaC | Anything else, assigned by someone by hand |
 
-For items "Outside IaC", if they are still needed, submit a request to write them in the users of the definition (Grant permissions); if not, remove them in Azure.
+For items "Outside IaC", if they are still needed, submit a request to write them in the users of the definition ("Access grant"); if not, remove them in Azure.
 Items with the status "Principal not found" have a principal (person, group, identity) that was deleted from Entra ID, and only the assignment remains. Remove them.
-Pressing "Change users" takes you to a Grant permissions request.
+Pressing "Change the users" takes you to an "Access grant" request.
 
 ### Use Private DNS zones
 
@@ -414,15 +423,15 @@ It shows the shared zones of the platform and the zones of the vendings you use.
 
 | Category | What kind of zone |
 |:--|:--|
-| Platform shared | Zones where the names of Private Endpoints (such as `privatelink.blob.core.windows.net`) are registered. The platform policies register them automatically |
+| Shared by the platform | Zones where the names of Private Endpoints (such as `privatelink.blob.core.windows.net`) are registered. The platform policies register them automatically |
 | Created by request | Zones for names used only inside the company. The platform owns them and links them to all hubs and to the vending's VNets |
-| Created by a service | Zones that services such as AKS and PostgreSQL create themselves inside the subscription. The platform policies create the links to the hubs automatically |
+| Created by services | Zones that services such as AKS and PostgreSQL create themselves inside the subscription. The platform policies create the links to the hubs automatically |
 
 No other Private DNS zones can be created in spoke subscriptions (the platform policies deny them).
 When you want names used only inside the company, request the creation of a zone.
 
-1. Press "Request a Private DNS zone" in the ledger, or open the row of a vending and press "Add a zone to this vending".
-2. Press "Add a zone to create" and write the name. The name must be under one of the suffixes in the field description (for example, `internal`).
+1. Press "Request a Private DNS zone" in the ledger, or open the row of a vending and press "Add a zone to this landing zone".
+2. Press "Add to Zones to create" and write the name. The name must be under one of the suffixes in the field description (for example, `internal`).
    You cannot request a name that is the same as a zone of another vending, or that overlaps with one (one name is under the other). You can check in the ledger.
 3. On approval, the vending pipeline creates the zone and links it to the hubs and to the vending's VNets.
 
@@ -445,7 +454,7 @@ everything else is not. "Firewall" at the top of the ledgers shows the list of r
 | Category | What kind of rule |
 |:--|:--|
 | Common rules | Traffic allowed from every system (Windows Update, time synchronization, monitoring and checks of VMs, Defender, and so on). Anyone can see them; only platform administrators can change them |
-| Vending rules | Traffic added by request for your vending (openings). The source is that vending's VNets |
+| Landing zone rules | Traffic added by request for your vending (openings). The source is that vending's VNets |
 
 When the status is "Not in effect", the platform has no Azure Firewall right now (the free configuration). The rules remain, and
 take effect when a platform administrator puts an Azure Firewall in place. Until then, internal spokes have no exit to the internet.
@@ -453,9 +462,9 @@ take effect when a platform administrator puts an Azure Firewall in place. Until
 When the traffic you want to allow is not in the common rules, request an opening. Request OS updates of Linux too, because the source
 differs by distribution (for Ubuntu, `azure.archive.ubuntu.com` and `security.ubuntu.com` as application).
 
-1. Press "Request rules for <display name>" in the ledger, or open a rule row and press "Change the rules of this vending".
+1. Press "Request rules for <display name>" in the ledger, or open a rule row and press "Change the rules of this landing zone".
    At the top of the form, traffic already allowed by the common rules is shown. You do not need to request the same traffic.
-2. The current rules are filled in. Press "Add a firewall rule (opening)" and write the name, the purpose, the kind, and the destination.
+2. The current rules are filled in. Press "Add to Firewall rules (openings)" and write the name, the purpose, the kind, and the destination.
    Rules you no longer need are deleted with "Remove".
 
 | Kind | How to write the destination | What it allows |
@@ -478,7 +487,7 @@ There are two ways to use it.
 
 #### Use the one shared by the company
 
-1. If you have no team, first request "Create a team".
+1. If you have no team, first request "Team creation".
 2. Request "Use AI". You write the following three items.
    - The monthly cost limit (US dollars). When it is reached, the calls of the team are blocked until the next month (it takes about 15 minutes to take effect).
    - The apps that call models (if any): the name of an app registration of the team, or the object ID of a managed identity.
@@ -490,7 +499,7 @@ There are two ways to use it.
 1. Request "AI services". If you do not have a subscription yet, you can request it together in "Subscription vending".
 2. One VNet of /21 or larger with "For AI workloads" checked is needed. You can add it in the same request.
 3. Write the models to deploy and the teams that use it. The AI gateway and the container registry can be left out if you do not need them (the fixed cost goes down).
-4. After approval, it takes one to two hours until you can use it.
+4. After approval, it takes about 1 hour (up to about 2 hours) until you can use it.
 
 If you check "Shared in the company", it becomes the one shared by the company. Only one can be created, and only in a configuration with a firewall.
 
@@ -573,7 +582,7 @@ There are two ways to use it.
 
 #### Use the one shared by the company
 
-1. If you have no team, first request "Create a team".
+1. If you have no team, first request "Team creation".
 2. Check "Use data" and submit the request.
 3. On approval, a place only for the team (a workspace) is created. All members of the team are its administrators.
 
@@ -612,7 +621,7 @@ reports on one screen, or when you do not write much code, "Use data" above (Mic
 
 #### Use the one shared by the company
 
-1. If you have no team, first request "Create a team".
+1. If you have no team, first request "Team creation".
 2. Check "Use Databricks" and submit the request.
 3. On approval, a place for data (a catalog) and SQL compute only for the team are created. Only the members of the team can use them.
 
@@ -680,38 +689,39 @@ A team is an Entra ID security group. If vending permissions are given to a team
 |:--|:--|
 | Your role | Team administrator, member, or platform administrator |
 | Members | The current members. Team administrators and platform administrators can add and remove them here |
-| Usable subscriptions | The vendings that give this team a role, and that role |
+| Subscriptions you can use | The vendings that give this team a role, and that role |
 | App registrations | The client IDs of the team's apps, and what can act as each app (GitHub Actions environments, managed identities) |
+| AI, data, Databricks | When you use a set shared by the company, where to connect and the place of the team ("Use AI", "Use data", and "Use Databricks" above) |
 | History of member changes | When, who, and whom they added or removed in the portal |
 
 To add and remove members (team administrators and platform administrators):
 
-1. In the search field of "Members", enter at least the first 2 characters of the person's name or sign-in name.
+1. In the search field of "Members", enter at least the first 2 characters of the person's name, sign-in name, or email address.
 2. Press "Add" on the candidate that appears. They appear in the member list right away.
 3. To remove someone, press "Remove" for that person, and press "Remove" in the confirmation window.
 
 - No request is needed. There is no approval by a platform administrator either.
 - It takes a few minutes until subscription permissions take effect for the person added. It takes about 5 minutes until it shows on the portal home screen.
-- A person who was just added cannot be removed for about 1 minute (to wait for Entra ID to reflect the change). If "Wait about 1 minute" is shown, wait and press it again.
+- A person who was just added cannot be removed for about 1 minute (to wait for Entra ID to reflect the change). If "Wait about a minute" is shown, wait and press it again.
 - People who are not in the tenant cannot be added. Request the creation of an account (below).
 
 To create a team, change a team, or add app registrations (by request):
 
-- To create a team, request it from "Request a new team" in the list of "Teams". The team administrator field
+- To create a team, request it from "Request a team" in the list of "Teams". The team administrator field
   starts with you. The team name cannot be changed later.
 - To change the display name, description, or team administrators of a team, or to add or change app registrations, request it from
-  "Request a team change" or "Request an app registration" on the team screen (team administrators only).
+  "Request a change to the team" or "Request an app registration" on the team screen (team administrators and platform administrators only).
 - Team administrators are written as the sign-in names of people in the tenant. If you write someone who is not there, you are told before submitting.
 - App registrations do not create secrets. Write what acts as the app (a GitHub Actions repository and environment, or
   a managed identity) in "Federated credentials". When it is approved and applied, the client ID is shown on the team screen.
 - App registrations cannot be deleted by request (because once deleted, the application ID does not come back). To end one, send a question.
-- When an app needs Azure permissions (roles on a subscription), request Grant permissions for the vending, choosing "App" as the principal.
+- When an app needs Azure permissions (roles on a subscription), request "Access grant" for the vending, choosing "App" as the principal.
 - When an app needs API permissions (such as Microsoft Graph), send a question. A platform administrator grants them in the Microsoft Entra admin center.
-- When "This team's group is not in Entra ID yet" is shown, the team is being created. Wait a while.
+- When "Waiting for the group to be created" is shown, the team is being created. Wait a while.
 
 To create accounts (by request):
 
-- When a person joining a team has no tenant account, request it from "Create an account" on the team screen (team administrators only).
+- When a person joining a team has no tenant account, request it from the link "an account" on the team screen (team administrators and platform administrators only).
   Write the display name and the sign-in name. The sign-in name becomes `<name you entered>@<platform domain>`, and cannot be changed later.
 - On approval, "Create the account and receive the password" appears on the request screen. Pressing it creates the account, and
   the initial password is shown only once. Write it down and give it to the person in a safe way. Once you close the screen, it cannot be shown again.
@@ -727,10 +737,11 @@ To create accounts (by request):
 | Kind | Content | Main readers |
 |:--|:--|:--|
 | User guides | How to use it, and the rules to follow | Users |
-| Operations procedures | Initial setup, deploy and destroy, day-to-day operations | Platform administrators |
+| Operations | Initial setup, deploy and destroy, day-to-day operations | Platform administrators |
 | Design | How the platform and the portal work | Platform administrators, people who want to know how it works |
 | Requirements | What this platform meets | Platform administrators |
 | Decision records | Why things were decided as they were | Platform administrators, people who want to know how it works |
+| Course | Learn how the platform and its code work, chapter by chapter | Platform administrators |
 
 - Entering words in the search field on the right of the menu searches titles and bodies.
 - When creating a resource is denied by the platform rules,
@@ -745,12 +756,13 @@ To create accounts (by request):
 This platform is created and deleted for learning and verification. While it is deleted, this notice is shown on the home screen.
 
 - Documents can be read as usual.
-- Your subscriptions are shown as usual. Azure subscriptions and the resources in them are not deleted.
-- Requests are not accepted (questions, reserving and releasing addresses, and platform settings can be submitted). Costs and compliance and IP addresses are
+- Your subscriptions are shown as usual. The subscriptions are not deleted. The vended VNets, what is in their resource groups
+  (`rg-…-network-…`), and the sets of AI services, data services, and Databricks (with the data in them) are deleted. Other resources remain.
+- Requests are not accepted (questions and the 5 kinds that change the platform settings can be submitted). Costs and compliance and IP addresses are
   not shown either. They become usable when a platform administrator deploys the platform.
 
 While the platform is being deployed or destroyed, the home screen shows "Deploying the platform" or "Destroying the platform".
-"Platform state" on the right shows the same. Until it finishes, requests are not accepted.
+"Platform" on the right shows the same. Until it finishes, requests are not accepted.
 
 ## What platform administrators see
 
@@ -759,13 +771,14 @@ Whether you are a platform administrator is decided by the role "admin" of the p
 The first platform administrator is the person who did the initial setup. To add or remove one, assign the role of the
 portal's app in "Enterprise applications" in Entra ID ([DES-007](../design/DES-007-portal.en.md), chapter 4).
 
-"Administration" appears in the menu. From here, you can start deploying and destroying the platform, and check the progress of each stack and the recent history.
+"Admin" appears in the menu. From here, you can start deploying and destroying the platform, and check the progress of each stack and the recent history.
 The steps are in [OPS-002](../operations/OPS-002-landing-zone-lifecycle.en.md).
 
-From "Platform settings" in "Administration", you can change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models, and common tags. A change becomes a request
+From "Platform settings" in "Administration", you can change regions and address spaces, budgets, notification recipients, scheduled notifications, AI models,
+agent usage limits, the name suffixes of custom Private DNS zones, the reservation purchase limit, and common tags. A change becomes a request
 (checks, approval, and apply are the same as for other requests. You can submit it yourself and approve it yourself).
 
-- To add a region, write an Azure region name (such as `japanwest`) in "Name of the region to add", press "Add", and
+- To add a region, write an Azure region name (such as `japanwest`) in "Name to add to Regions", press "Add", and
   write the role, short name, and address space.
 - The primary region and its short name cannot be changed. The short name and address space of a deployed region cannot be changed either
   (to change them, destroy the platform first).
@@ -774,10 +787,10 @@ From "Platform settings" in "Administration", you can change regions and address
   ("Running again and changing settings" in [OPS-001](../operations/OPS-001-initial-setup.en.md)).
 - If the repository is public, what you write here (such as the email addresses of notification recipients) can be read by anyone.
 
-From "Change the platform configuration" in "Administration", you can choose the profile (free / production), and whether each part is included and its SKU.
+From "Change platform configuration" in "Administration", you can choose the profile (free / production), and whether each part is included and its SKU.
 Items that cost money show what costs money.
 
-"View recommendations" in "Administration" lets you check the unmet recommendations of all subscriptions together.
+"See recommendations" in "Administration" lets you check the unmet recommendations of all subscriptions together.
 
 - For a recommendation that appears in many subscriptions and is accepted for the whole platform, press "Exempt for the whole platform" and submit the request.
   That recommendation stops appearing in every subscription of the platform. For just one subscription,
@@ -794,10 +807,10 @@ Items that cost money show what costs money.
 - Changing the settings is a "Platform settings" request. Whether to also send email is set with "Also send email" in "Scheduled notifications", and
   policies marked as important are written in the form `<management group>/<assignment name>` (for example, `landingzones/Deny-Subnet-Without-Nsg`).
 
-"Ledgers" lists all subscriptions. Those that have a landing zone definition but are not in Azure yet are shown as "Waiting for creation".
+"Ledger" lists all subscriptions. Those that have a landing zone definition but are not in Azure yet are shown as "To be created".
 
 "Requests" lists everyone's requests. Requests that passed the checks and questions not yet answered
-are shown first as "Waiting for your action". The home screen shows the count too.
+are shown first as "Waiting for you". The home screen shows the count too.
 The steps for approving and rejecting are in [OPS-004](../operations/OPS-004-vending.en.md).
 
 ## Supported environments
@@ -807,7 +820,7 @@ The steps for approving and rejecting are in [OPS-004](../operations/OPS-004-ven
   - The menu opens from the button at the top right. The title band stays at the top of the screen, so you can open it even from the middle of a long document.
   - The list of headings of a document opens when you press "Headings in this document" at the top of the document.
   - Tables become one card per row.
-  - Diagrams open to fill the screen when you press "Show large" below them. Move them with your finger to see the part you want.
+  - Diagrams open to fill the screen when you press "Show larger" below them. Move them with your finger to see the part you want.
   - The boxes of the architecture diagram are stacked vertically. You can read them without scrolling sideways.
   - The profile and categories are shown below the body.
 - Light and dark color schemes are switched to match the device settings.

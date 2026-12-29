@@ -12,8 +12,12 @@ from fastapi.testclient import TestClient
 from alzkit import config, validate
 from alzkit.arm import ARM_ENDPOINT
 from alzkit.paths import RepoPaths
-from alzportal import demo, i18n
+from alzportal import demo, demo_config, i18n
+from alzportal.demo_azure import DemoAzure
+from alzportal.demo_config import LANDING_ZONES, SETTINGS
+from alzportal.demo_github import DemoGitHub
 from alzportal.demo_insights import SHARED_KEY
+from alzportal.demo_personas import PERSONAS
 from alzportal.demo_teams import TEAMS
 from alzportal.forms import PLATFORM_FILE
 
@@ -57,16 +61,16 @@ def test_every_demo_label_has_both_languages() -> None:
     for language in i18n.LANGUAGES:
         with i18n.using(language):
             assert set(demo.state_labels()) == set(demo.STATES), language
-            assert all(persona.label for persona in demo.PERSONAS), language
+            assert all(persona.label for persona in PERSONAS), language
 
 
-def _ask(azure: demo.DemoAzure, path: str, language: str | None) -> httpx.Response:
+def _ask(azure: DemoAzure, path: str, language: str | None) -> httpx.Response:
     headers = {"Accept-Language": language} if language else {}
     with httpx.Client(base_url=ARM_ENDPOINT, transport=azure.transport()) as client:
         return client.get(path, headers=headers)
 
 
-def test_demo_azure_answers_in_the_language_it_is_asked_for(azure: demo.DemoAzure) -> None:
+def test_demo_azure_answers_in_the_language_it_is_asked_for(azure: DemoAzure) -> None:
     """本物の Azure と同じく、推奨事項とポリシーの定義の文は、Accept-Language の言語で返す。"""
     assessment = f"/providers/Microsoft.Security/assessmentMetadata/{STORAGE_SHARED_KEY}"
     definition = f"/providers/Microsoft.Authorization/policyDefinitions/{SHARED_KEY}"
@@ -86,7 +90,9 @@ def test_demo_azure_answers_in_the_language_it_is_asked_for(azure: demo.DemoAzur
     assert name(definition, None) == "Storage accounts should prevent shared key access"
 
 
-def test_recommendation_without_a_translation_is_only_in_english(azure: demo.DemoAzure) -> None:
+def test_recommendation_without_a_translation_is_only_in_english(
+    azure: DemoAzure,
+) -> None:
     path = f"/providers/Microsoft.Security/assessmentMetadata/{APP_LOGS}"
 
     assert _ask(azure, path, "ja-JP").status_code == 404
@@ -113,10 +119,10 @@ def test_the_demo_does_not_follow_the_settings_of_the_repository(
         for file in (scratch_repo.config / folder).glob("*.yaml"):
             file.unlink()
 
-    sample = demo.sample_repo(scratch_repo, tmp_path / "demo")
+    sample = demo_config.sample_repo(scratch_repo, tmp_path / "demo")
 
-    assert config.read_yaml(sample.config / config.SETTINGS_FILE) == demo.SETTINGS
-    assert config.read_landing_zone_files(sample.config) == demo.LANDING_ZONES
+    assert config.read_yaml(sample.config / config.SETTINGS_FILE) == SETTINGS
+    assert config.read_landing_zone_files(sample.config) == LANDING_ZONES
     assert config.read_teams(sample.config) == TEAMS
     # 設計で決めたもの（ポリシー、階層、プロファイルなど）と、設定のほかは、リポジトリのまま。
     for name in ("policy.yaml", "management-groups.yaml", "profiles/free.yaml"):
@@ -129,7 +135,7 @@ def test_the_sample_settings_pass_the_checks_of_ci(repo: RepoPaths) -> None:
     assert validate.validate_config(repo, strict=True) == []
 
 
-def test_the_demo_main_holds_the_sample_settings(hub: demo.DemoGitHub, repo: RepoPaths) -> None:
+def test_the_demo_main_holds_the_sample_settings(hub: DemoGitHub, repo: RepoPaths) -> None:
     """見本の GitHub の `main` にある設定は、見本の設定のフォルダのもの。
 
     通知先だけは違う。画面には見本の宛先（仮のメールアドレス）を出し、検証のもとには、検証を通る宛先を置く。
@@ -145,7 +151,7 @@ def test_the_demo_main_holds_the_sample_settings(hub: demo.DemoGitHub, repo: Rep
     assert list(main) == list(sample)
 
 
-def test_switching_the_state_does_not_break_requests_in_flight(hub: demo.DemoGitHub) -> None:
+def test_switching_the_state_does_not_break_requests_in_flight(hub: DemoGitHub) -> None:
     """画面は、いくつもの問い合わせを同時に送る。状態を切り替えている間の問い合わせも、答える。
 
     見本の GitHub は、スレッドをまたいで呼ばれる。切り替えの途中の一覧を読むと、

@@ -18,7 +18,7 @@ from alzkit import config, library
 from alzkit.arm import ArmWriter
 from alzkit.graph import GraphClient
 from alzkit.paths import RepoPaths
-from alzportal import demo
+from alzportal import demo_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,7 +40,7 @@ def sample_repo(tmp_path_factory: pytest.TempPathFactory) -> RepoPaths:
         if path.name not in ("config", "lib"):
             (root / path.name).symlink_to(path)
     shutil.copytree(REPO_ROOT / "lib", root / "lib")
-    demo.sample_repo(RepoPaths(REPO_ROOT), root)
+    demo_config.sample_repo(RepoPaths(REPO_ROOT), root)
     paths = RepoPaths(root)
     library.generate(paths)
     return paths

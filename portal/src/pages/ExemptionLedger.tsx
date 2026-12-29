@@ -1,11 +1,9 @@
 // 台帳: ポリシーの適用除外の一覧（FR-PRT-32）。払い出しごとに申請で作ったものと、基盤全体のもの（MCSB）を並べる。
 // 変えるときは、申請に進む。台帳は直接は書き換えない。
-import { ChevronDown, ChevronRight, Download, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { type ExemptionRow, type Session, useExemptionLedger } from "../api";
 import { Badge } from "../components/Badge";
-import { Tile } from "../components/Charts";
+import { LedgerList, optionsOf } from "../components/LedgerList";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { count, saveCsv } from "../format";
 import { defineText, textOf, useText } from "../i18n";
@@ -51,18 +49,11 @@ const TEXT = defineText(
     guideAfter: "にあります。",
     none: "見られる適用除外がありません",
     noneNote: "払い出しの定義に適用除外を書くか、基盤をデプロイすると出ます。",
-    shown: (shown: number, all: number) =>
-      `${count(shown)} 件を表示しています（全部で ${count(all)} 件）。`,
-    save: "CSV で保存",
     noMatch: "当てはまる適用除外がありません",
-    noMatchNote: "絞り込みを変えてください。",
     counts: "状態ごとの数",
-    all: "全部",
-    number: (value: number) => `${count(value)} 件`,
     search: "適用除外を探す",
     searchPlaceholder: "名前、払い出し、割り当て、ポリシーで探す",
     range: "範囲",
-    everything: "すべて",
     landingZones: "払い出しのもの",
     platform: "基盤全体のもの",
     status: "状態",
@@ -134,17 +125,11 @@ const TEXT = defineText(
     none: "No exemptions to show",
     noneNote:
       "Exemptions appear when they are written in a landing zone definition, or when the platform is deployed.",
-    shown: (shown: number, all: number) => `Showing ${count(shown)} of ${count(all)}.`,
-    save: "Save as CSV",
     noMatch: "No matching exemptions",
-    noMatchNote: "Change the filters.",
     counts: "Count by state",
-    all: "All",
-    number: (value: number) => count(value),
     search: "Search exemptions",
     searchPlaceholder: "Search by name, landing zone, assignment or policy",
     range: "Applies to",
-    everything: "All",
     landingZones: "Landing zones",
     platform: "Platform-wide",
     status: "State",
@@ -189,21 +174,15 @@ const TEXT = defineText(
   },
 );
 
-type Filter = { text: string; kind: string; status: string };
-
 export function ExemptionLedger({ session }: { session: Session }) {
   const text = useText(TEXT);
   const ledger = useExemptionLedger();
-  const [filter, setFilter] = useState<Filter>({ text: "", kind: "", status: "" });
-  const all = ledger.data?.exemptions;
-  const rows = useMemo(() => (all ?? []).filter(matches(filter)), [all, filter]);
   const open = closedReason(session.platform) === "";
 
   if (ledger.isPending) return <Loading label={text.loading} />;
   if (ledger.isLoadingError)
     return <ErrorState error={ledger.error} onRetry={() => ledger.refetch()} />;
-  const { warn_days } = ledger.data;
-  const items = all ?? [];
+  const { warn_days, exemptions } = ledger.data;
   return (
     <section className="entry" aria-labelledby="exemptions-title">
       <h2 className="entry__title" id="exemptions-title">
@@ -220,176 +199,68 @@ export function ExemptionLedger({ session }: { session: Session }) {
           {text.guideAfter}
         </p>
       </div>
-      {items.length === 0 ? (
+      {exemptions.length === 0 ? (
         <Empty title={text.none}>
           <p>{text.noneNote}</p>
         </Empty>
       ) : (
-        <>
-          <Counts rows={items} />
-          <Filters rows={items} filter={filter} change={setFilter} />
-          <div className="ledger__tools">
-            <p className="entry__note" aria-live="polite">
-              {text.shown(rows.length, items.length)}
-            </p>
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={rows.length === 0}
-              onClick={() => save(rows)}
-            >
-              <Download size={15} aria-hidden="true" /> {text.save}
-            </button>
-          </div>
-          {rows.length === 0 ? (
-            <Empty title={text.noMatch}>
-              <p>{text.noMatchNote}</p>
-            </Empty>
-          ) : (
-            <Table rows={rows} open={open} />
-          )}
-        </>
+        <LedgerList
+          name="exemption"
+          text={text}
+          rows={exemptions}
+          // 気にするもの（期限が近い、期限切れ、作成待ち）だけを、全部の数と並べる。
+          counts={(["expiring", "expired", "pending"] as const)
+            .map((status) => ({
+              label: text.statuses[status],
+              value: exemptions.filter((row) => row.status === status).length,
+            }))
+            .filter((item) => item.value > 0)}
+          choices={[
+            {
+              key: "kind",
+              label: text.range,
+              of: (row) => row.kind,
+              options: [
+                ["landing_zone", text.landingZones],
+                ["platform", text.platform],
+              ],
+            },
+            {
+              key: "status",
+              label: text.status,
+              of: (row) => row.status,
+              options: optionsOf(
+                exemptions.map((row) => row.status),
+                text.statuses,
+              ),
+            },
+          ]}
+          words={(row) => [
+            row.name,
+            row.landing_zone,
+            row.display_name,
+            row.assignment,
+            row.resource_group,
+            ...row.policies.map((policy) => policy.title),
+          ]}
+          first={{ title: text.exemption, name: (row) => <span className="mono">{row.name}</span> }}
+          columns={[
+            { title: text.range, cell: scopeOf },
+            { title: text.target, wrap: true, cell: targetOf },
+            {
+              title: text.status,
+              cell: (row) => (
+                <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
+              ),
+            },
+            { title: text.expires, cell: expiryOf },
+          ]}
+          keyOf={(row) => `${row.kind}/${row.landing_zone || row.scope || ""}/${row.name}`}
+          details={(row) => <Details row={row} open={open} />}
+          save={save}
+        />
       )}
     </section>
-  );
-}
-
-/** 状態ごとの数。気にするもの（期限が近い、期限切れ、作成待ち）だけを、全部の数と並べる。 */
-function Counts({ rows }: { rows: ExemptionRow[] }) {
-  const text = useText(TEXT);
-  const shown = (["expiring", "expired", "pending"] as const)
-    .map((status) => ({ status, number: rows.filter((row) => row.status === status).length }))
-    .filter((item) => item.number > 0);
-  return (
-    <ul className="tiles" aria-label={text.counts}>
-      <li>
-        <Tile label={text.all} value={text.number(rows.length)} />
-      </li>
-      {shown.map(({ status, number }) => (
-        <li key={status}>
-          <Tile label={text.statuses[status]} value={text.number(number)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Filters({
-  rows,
-  filter,
-  change,
-}: {
-  rows: ExemptionRow[];
-  filter: Filter;
-  change: (next: Filter) => void;
-}) {
-  const text = useText(TEXT);
-  const statuses = [...new Set(rows.map((row) => row.status))];
-  return (
-    <div className="ledger__filters">
-      <label className="field ledger__search">
-        <Search className="field__icon" size={15} aria-hidden="true" />
-        <span className="visually-hidden">{text.search}</span>
-        <input
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={filter.text}
-          onChange={(event) => change({ ...filter, text: event.target.value })}
-        />
-      </label>
-      <label className="ledger__choice">
-        {text.range}
-        <select
-          value={filter.kind}
-          onChange={(event) => change({ ...filter, kind: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          <option value="landing_zone">{text.landingZones}</option>
-          <option value="platform">{text.platform}</option>
-        </select>
-      </label>
-      <label className="ledger__choice">
-        {text.status}
-        <select
-          value={filter.status}
-          onChange={(event) => change({ ...filter, status: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {text.statuses[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function Table({ rows, open }: { rows: ExemptionRow[]; open: boolean }) {
-  const text = useText(TEXT);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const toggle = (key: string) =>
-    setExpanded(
-      expanded.includes(key) ? expanded.filter((item) => item !== key) : [...expanded, key],
-    );
-  return (
-    <table className="plain stack ledger">
-      <caption className="visually-hidden">{text.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{text.exemption}</th>
-          <th scope="col">{text.range}</th>
-          <th scope="col">{text.target}</th>
-          <th scope="col">{text.status}</th>
-          <th scope="col">{text.expires}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const key = keyOf(row);
-          const shown = expanded.includes(key);
-          const more = `exemption-more-${key.replaceAll(/[^a-z0-9-]/g, "-")}`;
-          return (
-            <Fragment key={key}>
-              <tr data-open={shown}>
-                <th scope="row" className="plain__wrap">
-                  <button
-                    type="button"
-                    className="ledger__toggle"
-                    aria-expanded={shown}
-                    aria-controls={more}
-                    onClick={() => toggle(key)}
-                  >
-                    {shown ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                    <span className="mono">{row.name}</span>
-                  </button>
-                </th>
-                <td data-label={text.range}>{scopeOf(row)}</td>
-                <td data-label={text.target} className="plain__wrap">
-                  {targetOf(row)}
-                </td>
-                <td data-label={text.status}>
-                  <Badge tone={STATUSES[row.status].tone}>{text.statuses[row.status]}</Badge>
-                </td>
-                <td data-label={text.expires}>{expiryOf(row)}</td>
-              </tr>
-              {shown && (
-                <tr className="ledger__more" id={more}>
-                  <td colSpan={5}>
-                    <Details row={row} open={open} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
 
@@ -476,29 +347,6 @@ function expiryOf(row: ExemptionRow) {
   if (row.days_left === null) return row.expires;
   if (row.days_left < 0) return text.passed(row.expires);
   return text.daysLeft(row.expires, row.days_left);
-}
-
-function keyOf(row: ExemptionRow) {
-  return `${row.kind}/${row.landing_zone || row.scope || ""}/${row.name}`;
-}
-
-function matches(filter: Filter) {
-  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (row: ExemptionRow) => {
-    if (filter.kind && row.kind !== filter.kind) return false;
-    if (filter.status && row.status !== filter.status) return false;
-    const haystack = [
-      row.name,
-      row.landing_zone,
-      row.display_name,
-      row.assignment,
-      row.resource_group,
-      ...row.policies.map((policy) => policy.title),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
 }
 
 /** 表示している行を、CSV で保存する。表計算ソフトが日本語を読めるよう、先頭に BOM を付ける。 */

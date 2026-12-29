@@ -1,7 +1,5 @@
 // 台帳: ファイアウォールのルールの一覧（FR-PRT-34）。基盤の共通ルールと、払い出しごとのルール（穴あけ）を並べる。
 // 共通ルールを変えられるのは基盤管理者だけ。利用者は、自分の払い出しのルールを、ここから申請に進んで変える。
-import { ChevronDown, ChevronRight, Download, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   type FirewallRule,
@@ -11,7 +9,7 @@ import {
 } from "../api";
 import { Badge } from "../components/Badge";
 import { Callout } from "../components/Callout";
-import { Tile } from "../components/Charts";
+import { LedgerList, optionsOf } from "../components/LedgerList";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { count, saveCsv } from "../format";
 import { defineText, textOf, useText } from "../i18n";
@@ -56,22 +54,15 @@ const TEXT = defineText(
     changeCommon: "共通ルールを変える",
     none: "見られるルールがありません",
     noneNote: "共通ルールは、基盤の設定（config/settings.yaml）に書きます。",
-    shown: (shown: number, all: number) =>
-      `${count(shown)} 件を表示しています（全部で ${count(all)} 件）。`,
-    save: "CSV で保存",
     noMatch: "当てはまるルールがありません",
-    noMatchNote: "絞り込みを変えてください。",
     usage: (limit: number) =>
       `払い出しのルールのまとまり（リージョンごとに ${count(limit)} 件まで）:`,
     used: (region: string, used: number) => `${region} ${count(used)} 件`,
     separator: "、",
     counts: "区分ごとの数",
-    all: "全部",
-    number: (value: number) => `${count(value)} 件`,
     search: "ルールを探す",
     searchPlaceholder: "ルールの名前、目的、宛先で探す",
     scope: "区分",
-    everything: "すべて",
     landingZone: "払い出し",
     status: "状態",
     caption: "ファイアウォールのルールの台帳",
@@ -142,21 +133,15 @@ const TEXT = defineText(
     changeCommon: "Change the common rules",
     none: "No rules to show",
     noneNote: "Common rules are written in the platform settings (config/settings.yaml).",
-    shown: (shown: number, all: number) => `Showing ${count(shown)} of ${count(all)}.`,
-    save: "Save as CSV",
     noMatch: "No matching rules",
-    noMatchNote: "Change the filters.",
     usage: (limit: number) =>
       `Rule collections for landing zones (up to ${count(limit)} per region):`,
     used: (region: string, used: number) => `${region} ${count(used)}`,
     separator: ", ",
     counts: "Count by category",
-    all: "All",
-    number: (value: number) => count(value),
     search: "Search rules",
     searchPlaceholder: "Search by rule name, purpose or destination",
     scope: "Category",
-    everything: "All",
     landingZone: "Landing zone",
     status: "State",
     caption: "Firewall rule ledger",
@@ -205,19 +190,9 @@ const TEXT = defineText(
 
 const DEFAULT_PORTS: Record<string, string> = { Https: "443", Http: "80" };
 
-type Filter = { text: string; scope: string; landingZone: string; status: string };
-
 export function FirewallLedger({ session }: { session: Session }) {
   const text = useText(TEXT);
   const ledger = useFirewallLedger();
-  const [filter, setFilter] = useState<Filter>({
-    text: "",
-    scope: "",
-    landingZone: "",
-    status: "",
-  });
-  const rules = ledger.data?.rules;
-  const rows = useMemo(() => (rules ?? []).filter(matches(filter)), [rules, filter]);
   const open = closedReason(session.platform) === "";
   const settingsOpen = closedReason(session.platform, true) === "";
 
@@ -225,6 +200,11 @@ export function FirewallLedger({ session }: { session: Session }) {
   if (ledger.isLoadingError)
     return <ErrorState error={ledger.error} onRetry={() => ledger.refetch()} />;
   const data = ledger.data;
+  const owners = new Map(
+    data.rules
+      .filter((rule) => rule.landing_zone)
+      .map((rule) => [rule.landing_zone, rule.display_name] as const),
+  );
   const requestable = data.landing_zones.filter((item) => item.can_request);
   return (
     <section className="entry" aria-labelledby="firewall-title">
@@ -263,35 +243,82 @@ export function FirewallLedger({ session }: { session: Session }) {
           </p>
         )}
       </div>
-      {(rules ?? []).length === 0 ? (
+      {data.rules.length === 0 ? (
         <Empty title={text.none}>
           <p>{text.noneNote}</p>
         </Empty>
       ) : (
-        <>
-          <Counts rules={rules ?? []} />
-          <Filters rules={rules ?? []} filter={filter} change={setFilter} />
-          <div className="ledger__tools">
-            <p className="entry__note" aria-live="polite">
-              {text.shown(rows.length, (rules ?? []).length)}
-            </p>
-            <button
-              type="button"
-              className="button button--ghost"
-              disabled={rows.length === 0}
-              onClick={() => save(rows)}
-            >
-              <Download size={15} aria-hidden="true" /> {text.save}
-            </button>
-          </div>
-          {rows.length === 0 ? (
-            <Empty title={text.noMatch}>
-              <p>{text.noMatchNote}</p>
-            </Empty>
-          ) : (
-            <Table rows={rows} open={open} settingsOpen={settingsOpen} />
+        <LedgerList
+          name="firewall"
+          text={text}
+          rows={data.rules}
+          counts={SCOPES.map((scope) => ({
+            label: text.scopes[scope],
+            value: data.rules.filter((rule) => rule.scope === scope).length,
+          }))}
+          choices={[
+            {
+              key: "scope",
+              label: text.scope,
+              of: (rule: FirewallRule) => rule.scope,
+              options: SCOPES.map((scope) => [scope, text.scopes[scope]] as const),
+            },
+            {
+              key: "landing_zone",
+              label: text.landingZone,
+              of: (rule: FirewallRule) => rule.landing_zone,
+              options: [...owners],
+            },
+            {
+              key: "status",
+              label: text.status,
+              of: (rule: FirewallRule) => rule.status,
+              options: optionsOf(
+                data.rules.map((rule) => rule.status),
+                text.statuses,
+              ),
+            },
+          ].filter((choice) => choice.key !== "landing_zone" || owners.size > 1)}
+          words={(rule) => [
+            rule.name,
+            rule.description,
+            rule.landing_zone,
+            rule.display_name,
+            ...rule.sources,
+            ...destinations(rule),
+          ]}
+          first={{
+            title: text.rule,
+            name: (rule) => <span className="mono">{rule.name}</span>,
+            note: (rule) => <span className="ledger__line">{rule.description}</span>,
+          }}
+          columns={[
+            {
+              title: text.scope,
+              cell: (rule) => (rule.scope === "common" ? text.common : rule.display_name),
+            },
+            {
+              title: text.direction,
+              cell: (rule) => (rule.direction === "inbound" ? text.inbound : text.outbound),
+            },
+            {
+              title: text.destination,
+              wrap: true,
+              cell: (rule) => <Destinations rule={rule} />,
+            },
+            {
+              title: text.status,
+              cell: (rule) => (
+                <Badge tone={STATUSES[rule.status].tone}>{text.statuses[rule.status]}</Badge>
+              ),
+            },
+          ]}
+          keyOf={keyOf}
+          details={(rule) => (
+            <Details rule={rule} open={rule.scope === "common" ? settingsOpen : open} />
           )}
-        </>
+          save={save}
+        />
       )}
     </section>
   );
@@ -307,184 +334,6 @@ function Usage({ ledger }: { ledger: Ledger }) {
       {text.usage(ledger.limit)}{" "}
       {regions.map(([region, used]) => text.used(region, used)).join(text.separator)}
     </p>
-  );
-}
-
-function Counts({ rules }: { rules: FirewallRule[] }) {
-  const text = useText(TEXT);
-  const shown = SCOPES.map((scope) => ({
-    scope,
-    number: rules.filter((rule) => rule.scope === scope).length,
-  }));
-  return (
-    <ul className="tiles" aria-label={text.counts}>
-      <li>
-        <Tile label={text.all} value={text.number(rules.length)} />
-      </li>
-      {shown.map(({ scope, number }) => (
-        <li key={scope}>
-          <Tile label={text.scopes[scope]} value={text.number(number)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Filters({
-  rules,
-  filter,
-  change,
-}: {
-  rules: FirewallRule[];
-  filter: Filter;
-  change: (next: Filter) => void;
-}) {
-  const text = useText(TEXT);
-  const owners = [
-    ...new Map(
-      rules
-        .filter((rule) => rule.landing_zone)
-        .map((rule) => [rule.landing_zone, rule.display_name] as const),
-    ),
-  ];
-  const statuses = [...new Set(rules.map((rule) => rule.status))];
-  return (
-    <div className="ledger__filters">
-      <label className="field ledger__search">
-        <Search className="field__icon" size={15} aria-hidden="true" />
-        <span className="visually-hidden">{text.search}</span>
-        <input
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={filter.text}
-          onChange={(event) => change({ ...filter, text: event.target.value })}
-        />
-      </label>
-      <label className="ledger__choice">
-        {text.scope}
-        <select
-          value={filter.scope}
-          onChange={(event) => change({ ...filter, scope: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {SCOPES.map((scope) => (
-            <option key={scope} value={scope}>
-              {text.scopes[scope]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {owners.length > 1 && (
-        <label className="ledger__choice">
-          {text.landingZone}
-          <select
-            value={filter.landingZone}
-            onChange={(event) => change({ ...filter, landingZone: event.target.value })}
-          >
-            <option value="">{text.everything}</option>
-            {owners.map(([name, display]) => (
-              <option key={name} value={name}>
-                {display}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="ledger__choice">
-        {text.status}
-        <select
-          value={filter.status}
-          onChange={(event) => change({ ...filter, status: event.target.value })}
-        >
-          <option value="">{text.everything}</option>
-          {statuses.map((status) => (
-            <option key={status} value={status}>
-              {text.statuses[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  );
-}
-
-function Table({
-  rows,
-  open,
-  settingsOpen,
-}: {
-  rows: FirewallRule[];
-  open: boolean;
-  settingsOpen: boolean;
-}) {
-  const text = useText(TEXT);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const toggle = (key: string) =>
-    setExpanded(
-      expanded.includes(key) ? expanded.filter((item) => item !== key) : [...expanded, key],
-    );
-  return (
-    <table className="plain stack ledger">
-      <caption className="visually-hidden">{text.caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{text.rule}</th>
-          <th scope="col">{text.scope}</th>
-          <th scope="col">{text.direction}</th>
-          <th scope="col">{text.destination}</th>
-          <th scope="col">{text.status}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((rule) => {
-          const key = keyOf(rule);
-          const shown = expanded.includes(key);
-          const more = `firewall-more-${key.replaceAll(/[^a-z0-9-]/g, "-")}`;
-          return (
-            <Fragment key={key}>
-              <tr data-open={shown}>
-                <th scope="row" className="plain__wrap">
-                  <button
-                    type="button"
-                    className="ledger__toggle"
-                    aria-expanded={shown}
-                    aria-controls={more}
-                    onClick={() => toggle(key)}
-                  >
-                    {shown ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                    <span className="mono">{rule.name}</span>
-                  </button>
-                  <span className="ledger__line">{rule.description}</span>
-                </th>
-                <td data-label={text.scope}>
-                  {rule.scope === "common" ? text.common : rule.display_name}
-                </td>
-                <td data-label={text.direction}>
-                  {rule.direction === "inbound" ? text.inbound : text.outbound}
-                </td>
-                <td data-label={text.destination} className="plain__wrap">
-                  <Destinations rule={rule} />
-                </td>
-                <td data-label={text.status}>
-                  <Badge tone={STATUSES[rule.status].tone}>{text.statuses[rule.status]}</Badge>
-                </td>
-              </tr>
-              {shown && (
-                <tr className="ledger__more" id={more}>
-                  <td colSpan={5}>
-                    <Details rule={rule} open={rule.scope === "common" ? settingsOpen : open} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
 
@@ -587,26 +436,6 @@ function ports(rule: FirewallRule) {
 
 function keyOf(rule: FirewallRule) {
   return `${rule.scope}/${rule.landing_zone}/${rule.name}`;
-}
-
-function matches(filter: Filter) {
-  const words = filter.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (rule: FirewallRule) => {
-    if (filter.scope && rule.scope !== filter.scope) return false;
-    if (filter.landingZone && rule.landing_zone !== filter.landingZone) return false;
-    if (filter.status && rule.status !== filter.status) return false;
-    const haystack = [
-      rule.name,
-      rule.description,
-      rule.landing_zone,
-      rule.display_name,
-      ...rule.sources,
-      ...destinations(rule),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  };
 }
 
 /** 表示している行を、CSV で保存する。表計算ソフトが日本語を読めるよう、先頭に BOM を付ける。 */

@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import {
   type ComplianceGroup,
@@ -19,7 +19,7 @@ import {
   useFindings,
 } from "../api";
 import { Badge } from "../components/Badge";
-import { Columns, Meter, Tile } from "../components/Charts";
+import { DailyFigure, Meter, Tile } from "../components/Charts";
 import { Empty, ErrorState, Loading } from "../components/States";
 import { dayName, resourceName } from "../format";
 import { defineText, locale, useText } from "../i18n";
@@ -36,7 +36,6 @@ const TEXT = defineText(
     trendTitle: "セキュアスコアの推移（%）",
     trend: (fromDay: string, from: number, toDay: string, to: number) =>
       `${fromDay}の ${from}% から、${toDay}の ${to}% へ、${to === from ? "変わっていません" : `${Math.abs(to - from)} ポイント${to > from ? "上がりました" : "下がりました"}`}。定期通知を実行した日の点数です。`,
-    showTable: "表で見る",
     checkedOn: "確かめた日",
     score: "スコア",
     wholeSubscription: "サブスクリプションの全体が対象です。",
@@ -112,7 +111,6 @@ const TEXT = defineText(
     trendTitle: "Secure score over time (%)",
     trend: (fromDay: string, from: number, toDay: string, to: number) =>
       `${to === from ? "No change" : `${to > from ? "Up" : "Down"} ${plural(Math.abs(to - from), "point", "points")}`}, from ${from}% on ${fromDay} to ${to}% on ${toDay}. The scores are from the days the scheduled notifications ran.`,
-    showTable: "Show as a table",
     checkedOn: "Checked on",
     score: "Score",
     wholeSubscription: "Applies to the whole subscription.",
@@ -217,59 +215,22 @@ export function SeverityBadge({ what, level }: { what: string; level: Severity }
 /** セキュアスコアの推移。定期通知が、実行のたびに残した点数（Azure は、過去の点数を返さない）。 */
 function ScoreTrend({ history }: { history: { date: string; score: number }[] }) {
   const text = useText(TEXT);
-  const [table, setTable] = useState(false);
   const first = history[0];
   const last = history[history.length - 1];
   if (!first || !last) return null;
-  const title = text.trendTitle;
   return (
-    <figure className="figure">
-      <figcaption className="figure__head">
-        <span className="figure__title">{title}</span>
-        <button
-          type="button"
-          className="button button--ghost"
-          aria-pressed={table}
-          onClick={() => setTable(!table)}
-        >
-          {text.showTable}
-        </button>
-      </figcaption>
-      {table ? (
-        <table className="plain figure__table">
-          <thead>
-            <tr>
-              <th scope="col">{text.checkedOn}</th>
-              <th scope="col">{text.score}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.map((point) => (
-              <tr key={point.date}>
-                <th scope="row">{dayName(point.date)}</th>
-                <td>{point.score}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <Columns
-          title={title}
-          columns={history.map((point) => ({
-            key: point.date,
-            label: dayName(point.date),
-            value: point.score,
-          }))}
-          format={(value) => `${value}%`}
-          axis={(column, index) =>
-            index === 0 || index === history.length - 1 ? column.label : ""
-          }
-        />
-      )}
-      <p className="figure__note">
-        {text.trend(dayName(first.date), first.score, dayName(last.date), last.score)}
-      </p>
-    </figure>
+    <DailyFigure
+      title={text.trendTitle}
+      head={[text.checkedOn, text.score]}
+      columns={history.map((point) => ({
+        key: point.date,
+        label: dayName(point.date),
+        value: point.score,
+      }))}
+      format={(value) => `${value}%`}
+      axis={(column, index) => (index === 0 || index === history.length - 1 ? column.label : "")}
+      note={text.trend(dayName(first.date), first.score, dayName(last.date), last.score)}
+    />
   );
 }
 

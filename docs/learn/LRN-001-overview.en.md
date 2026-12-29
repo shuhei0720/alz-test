@@ -2,10 +2,10 @@
 id: LRN-001
 title: Overview and philosophy
 status: approved
-updated: 2026-12-21
+updated: 2026-12-29
 summary: What this platform is, and why it has this shape. The always-on part, stacks, profiles, and principles
 minutes: 30
-source_hash: "bcdaffda83a7"
+source_hash: "893a907e67c3"
 ---
 
 # Overview and philosophy
@@ -39,7 +39,7 @@ Still, the design and operations are held to the same level as production (chapt
 
 | What this platform does | What this platform does not do |
 |:--|:--|
-| Builds the management group hierarchy and assigns the ALZ policies with a pinned version | Build, run, or delete users' workloads |
+| Builds the management group hierarchy and assigns the ALZ policies with a pinned version | Build, run, or delete users' workloads (except the AI services, data services, and Databricks service created by request) |
 | Places the hub network, Private DNS, and the logging platform, and configures Defender for Cloud | Use external modules (such as AVM) |
 | Vends subscriptions in response to requests | Change Azure directly from the portal |
 | Deploys and destroys the whole platform from the portal's screen for administrators | Store secrets or certificates |
@@ -48,7 +48,8 @@ Still, the design and operations are held to the same level as production (chapt
 Destroying the platform does not delete the vended subscriptions themselves. Only what the platform created (connections, roles, budgets, and so on) is removed
 ([ADR-0014](../adr/ADR-0014-control-plane-outside-landing-zone.en.md)).
 The subscriptions go back directly under the top management group (`placement` in [stacks/landing-zones/main.tf](../../stacks/landing-zones/main.tf)).
-Users' workloads are not touched.
+Workloads that users created in other resource groups are not touched. The network resource group of a landing zone, and the AI services,
+data services, and Databricks service created by request, are deleted together with their data and whatever users placed in them.
 
 The sample app in `samples/` is used for end-to-end checks. It is not part of the platform.
 
@@ -74,7 +75,7 @@ flowchart LR
     hier["Hierarchy and policies"]
     mgmt["Logs and security"]
     net["Hub network"]
-    kept["Stacks that are not destroyed<br>Log export destination, teams, reservation purchases"]
+    kept["Stacks that normally stay<br>Log export destination, teams, reservation purchases"]
   end
   lz["Vended subscriptions"]
   repo["Repository"]
@@ -130,7 +131,7 @@ What remains is not only the always-on part. Inside the platform, too, there are
 **Seeding** is the initial setup done only once, with a person's permissions. It is done on the setup screens, started from the public introduction page
 (on the command line, `uv run alzkit seed apply`). It creates the base the pipelines need to run. [LRN-006](LRN-006-pipelines-and-identities.en.md) covers it in detail.
 
-The portal's "architecture diagram" reads the management groups, subscriptions, network, and main resources from the live environment and draws them.
+The portal's "Architecture diagram" reads the management groups, subscriptions, network, and main resources from the live environment and draws them.
 Each element shows a state such as Healthy, Drifted, or Not deployed, so you can see how much of the platform exists right now.
 
 ![Viewing the state of management groups, subscriptions, and the network in the architecture diagram](../../portal/public/media/diagram.en.gif)
@@ -231,7 +232,7 @@ A set of toggle values is called a **profile**. There are two in `config/profile
 | Profile | Contents | Monthly estimate (list prices of December 2026) |
 |:--|:--|:--|
 | `free` | Does not place parts that cost money (Azure Firewall, gateways, Bastion, and so on) | About 65–75 dollars, plus about 5 dollars per landing zone (about 20 dollars with a VNet) |
-| `production` | Places all parts, with the higher SKUs | About 7,800 dollars, plus the usage-based cost of logs |
+| `production` | Places all parts, with the higher SKUs | About 8,200 dollars (two regions), plus the usage-based cost of logs |
 
 The amounts are the estimates of NFR-CST-01 and NFR-CST-02 in the [requirements specification](../requirements/REQ-001-requirements.en.md).
 
@@ -284,16 +285,18 @@ The ALZ library needs inheritance and overrides of definitions to be resolved, s
 
 Values specific to the environment are placed only in `config/`. They are not written in code, workflows, or documents
 ([ADR-0025](../adr/ADR-0025-one-repository-per-platform.en.md)).
-The code builds names and IDs from the naming rules. The only Terraform variables of the stacks are the name of the landing zone (`name`) and the name of the portal's release (`release`).
+The code builds names and IDs from the naming rules. The only Terraform variables of the stacks are the name of the landing zone (`name`), the name of the portal's release (`release`),
+and what the pipelines read on every run and pass to the vending stack (whether the platform is deployed, whether the inside of Fabric and Databricks can be read, and the ID of the Databricks account).
 
 ### Requests become PRs
 
-The portal has no permission to change Azure. It has only the permission to record requests, and permission to read.
+The portal has no permission to change the platform or landing zones. In Azure, it has only permission to read, and the permissions to record requests, send scheduled notifications, and run the agents.
+In Entra ID, it only adds and removes team members and creates approved accounts.
 A request becomes a PR as a change to settings files. Checks, approval, and apply follow the same path as a PR made by hand.
 
 This was decided in [ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.en.md). With a single path for changes,
 every change gets the same checks, plan, approval, and live specs.
-Even if the portal is taken over, all it can change is the landing zone and team definitions, and the platform settings (`config/settings.yaml`).
+Even if the portal is taken over, all it can change through PRs is the landing zone and team definitions, and the platform settings (`config/settings.yaml`).
 CI fails a PR from the App that changes any other file.
 
 ![A user submits a request and follows its progress](../../portal/public/media/request.en.gif)
@@ -330,8 +333,8 @@ For example, the portal runs on the consumption plan of Azure Container Apps, an
 
 ### One repository, one platform
 
-One repository (fork) corresponds to one platform of one tenant, and one portal.
-When someone else uses it, they fork it and do seeding once in their own tenant.
+One repository corresponds to one platform of one tenant, and one portal.
+When someone else uses it, they create a copy of the template as their own repository from the setup screens of the introduction page, and do seeding once in their own tenant.
 
 This was decided in [ADR-0025](../adr/ADR-0025-one-repository-per-platform.en.md).
 The deployment identities trust only the GitHub Actions of one repository. It is safest to give that permission only to a repository you manage yourself.
@@ -397,7 +400,7 @@ The following chapters cover each area of the map in this chapter in depth.
 - The user who made the request
 + The CI identity of the pipeline that runs after the merge to main
 - The GitHub App
-> The portal has no permission to change Azure (ADR-0009). On approval, the portal merges the PR,
+> The portal has no permission to change the platform or the landing zones (ADR-0009). On approval, the portal merges the PR,
 > and the pipeline applies with a CI identity (OIDC). The GitHub App can create branches, commits, and PRs, merge, start workflows, and so on, but it does not touch Azure.
 ```
 
@@ -413,7 +416,7 @@ The following chapters cover each area of the map in this chapter in depth.
 ```quiz
 ? You want to build the same platform in another tenant. What do you do?
 - Add the settings of a second tenant to config/ of this repository
-+ Fork the repository, and do seeding in that tenant
++ Create a new repository from the template, and do seeding in that tenant
 - Split terraform.tfvars per environment
 > One repository corresponds to one platform of one tenant (ADR-0025).
 > This keeps branches per environment out of the code. There is also no mechanism that switches environments with Terraform variables.
@@ -422,7 +425,7 @@ The following chapters cover each area of the map in this chapter in depth.
 ## Summary
 
 - The whole is split into the always-on part (state, CI identities, the portal, the top management groups) and a platform you can build and destroy.
-  Even inside the platform, `log-archive`, `entra`, and `purchases` are not destroyed.
+  Even inside the platform, `log-archive` and `entra` normally stay, and are destroyed only when "Also delete what normally stays" is chosen. `purchases` is never destroyed.
 - Stacks are deployed in the order of `config/stacks.yaml`, the canary hierarchy and then production, and destroyed in reverse order.
 - Whether parts exist and their SKUs are chosen with toggles. `free` and `production` differ only in items that cost money.
 - The principles are: azapi only, driven by settings, requests become PRs, the canary hierarchy first, no secrets, choose the cheaper option,

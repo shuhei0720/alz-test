@@ -2,7 +2,7 @@
 id: ADR-0051
 title: Start the initial setup from the public introduction page, and run it in GitHub Actions of the user's repository
 status: approved
-updated: 2026-12-24
+updated: 2026-12-29
 source_hash: "f1af734f02fd"
 ---
 
@@ -114,7 +114,7 @@ The introduction page has moved out, so the exceptions of the built-in authentic
 - With `GITHUB_TOKEN` of Actions, a branch could be created, rewritten, and deleted. Reading an unchanged file returns 304 and does not count toward the rate limit (same day).
 - The identities and blueprints of the agents remain in Entra ID even after Foundry is purged. With the same sign-in as the Azure CLI, they could be deleted, first the identities and then the blueprints (same day).
   Those of agents created inside the AI services of a landing zone also remained after the services were deleted (2026-12-27). They are unused, with no permissions and no cost.
-  "Remove everything" deletes them too, after checking that their Foundry no longer exists.
+  "Delete everything" deletes them too, after checking that their Foundry no longer exists.
 - `alzkit seed remove` deleted the whole always-on part of the verification tenant. It took about 30 minutes, mostly waiting for the Container Apps environment to be deleted (same day).
 - There is no environment to verify billing scopes of an Enterprise Agreement. That part follows the API documentation.
 

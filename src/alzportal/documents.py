@@ -171,6 +171,8 @@ class Library:
 
 # 抜粋から取り除く、Markdown の記号（見出し、表、強調、コード、リンク先）。
 MARKUP = re.compile(r"\]\([^)]*\)?|[#|*`\[\]]|^[-:| ]+$", re.MULTILINE)
+LINK_CUT = re.compile(r"\](\([^)\n]*)?\Z")
+"""リンク先の途中で終わる文字の並び。"""
 
 
 def _snippet(body: str, position: int) -> str:
@@ -178,6 +180,9 @@ def _snippet(body: str, position: int) -> str:
     if position < 0:
         position = 0
     start = max(0, position - SNIPPET_RADIUS)
+    # リンク先の途中から始まるなら、リンク先の頭まで戻す（リンク先は、下でまとめて消える）。
+    if cut := LINK_CUT.search(body, 0, start):
+        start = cut.start()
     end = min(len(body), position + SNIPPET_RADIUS)
     text = " ".join(MARKUP.sub(" ", body[start:end]).split())
     return ("…" if start > 0 else "") + text + ("…" if end < len(body) else "")

@@ -2,7 +2,7 @@
 id: LRN-007
 title: コードの歩き方
 status: approved
-updated: 2026-12-22
+updated: 2026-12-29
 summary: リポジトリの地図、設定からデプロイまでのつながり、テストの層、変更の例
 minutes: 40
 ---
@@ -29,17 +29,18 @@ minutes: 40
 | [config/](../../config/) | 入力のすべて。`platform.yaml`、`settings.yaml`、`profiles/`、スタックの一覧、管理グループの階層、ポリシーの設定、払い出しとチームの定義 | YAML |
 | [schemas/](../../schemas/) | 入力と、文書の見出し情報の JSON Schema。ポータルのフォームも、ここから作る | JSON Schema |
 | [stacks/](../../stacks/) | Terraform のスタック。1 つのディレクトリが 1 つの state | Terraform |
-| [modules/](../../modules/) | スタックが使うモジュール。`config`（設定と命名規則）、`policy`、`management-groups`、`firewall-rules`、`subscription-settings` | Terraform |
+| [modules/](../../modules/) | スタックが使うモジュール。`config`（設定と命名規則）、`policy`、`management-groups`、`firewall-rules`、`subscription-settings` と、払い出しの中に作る一式の `ai-service`、`data-service`、`databricks-service`、その部品の `encrypted-storage`、`private-endpoint` | Terraform |
 | [lib/](../../lib/) | `alz` プロバイダーが読むライブラリ。ALZ と AMBA の版の指定、階層の定義（設定から生成）、この基盤だけのポリシー | JSON |
 | [src/alzkit/](../../src/alzkit/) | 道具。設定と文書の検証、種まき、plan の検査、パイプラインの補助、Azure のクライアント | Python |
 | [src/alzportal/](../../src/alzportal/) | ポータルの API。`alzkit` を使う | Python（FastAPI） |
-| [portal/](../../portal/) | ポータルの画面 | TypeScript（React） |
-| [tests/](../../tests/) | `unit`、`plan`、`spec`、`e2e`、`agents` の 5 つの層 | Python（pytest） |
+| [src/alzsetup/](../../src/alzsetup/) | 紹介ページから始める初期設定の、GitHub Actions の側。`alzkit` の種まきを動かす | Python |
+| [portal/](../../portal/) | ポータルの画面。`portal/site/` は、GitHub Pages に置く紹介ページと、初期設定、`main` の保護、ひな形の取り込みの画面 | TypeScript（React） |
+| [tests/](../../tests/) | `unit`、`plan`、`combinations`、`spec`、`e2e`、`agents` の 6 つの層 | Python（pytest） |
 | [docs/](../README.md) | 文書。要件、設計、ADR、運用手順、利用者ガイド、この学習資料 | Markdown |
 | [.github/](../../.github/) | ワークフロー、共通の手順（`actions/`）、`main` のルール、Dependabot | YAML |
 | [samples/](../../samples/) | 通しの確認に使うサンプルアプリ。基盤の一部ではない | Bicep など |
 
-Python の道具は、[pyproject.toml](../../pyproject.toml) で `alzkit` と `alzportal` の 2 つのコマンドになります。
+Python の道具は、[pyproject.toml](../../pyproject.toml) で `alzkit` と `alzportal` の 2 つのコマンドになります（`alzsetup` は、ワークフローが `python -m alzsetup` で動かします）。
 道具の準備は `uv sync` です（[CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) の「準備」）。
 
 ## 2. 部品のつながり
@@ -112,14 +113,14 @@ module "config" {
 
 ### ポータルから設定へ
 
-ポータルは設定ファイルを直接書きません。申請のフォーム（[src/alzportal/forms.py](../../src/alzportal/forms.py) の `KINDS`）が、
+ポータルは設定ファイルを直接書きません。申請のフォーム（[src/alzportal/request_kinds.py](../../src/alzportal/request_kinds.py) の `KINDS`）が、
 変えてよいファイル（払い出しとチームの定義、`config/settings.yaml`）と項目を決めています。
 申請は [src/alzportal/requests.py](../../src/alzportal/requests.py) が PR にします（[LRN-006](LRN-006-pipelines-and-identities.md) の 7 章）。
 フォームの入力欄は、`schemas/` のスキーマから、画面の [portal/src/components/SchemaForm.tsx](../../portal/src/components/SchemaForm.tsx) が作ります。
 
 ## 3. alzkit のコマンド
 
-コマンドの一覧は [src/alzkit/__main__.py](../../src/alzkit/__main__.py) にあります。`uv run alzkit <コマンド>` で動かします。
+コマンドの一覧は [src/alzkit/__main__.py](../../src/alzkit/__main__.py) の先頭に、中身は `src/alzkit/cli/` にあります。`uv run alzkit <コマンド>` で動かします。
 
 ### 手元で使うもの
 
@@ -134,23 +135,24 @@ module "config" {
 | `lib generate` | `config/management-groups.yaml` から、`lib/architecture_definitions/` を作り直す | 不要 |
 | `versions check` / `versions update` | 固定しているバージョン（Azure の API の版、ALZ と AMBA のライブラリ、Terraform など）と最新版の差を出す / 最新版に書き換える | GitHub のタグ（Azure の資格情報は使わない） |
 | `models check` | エージェントのモデルの新しい版、後継、廃止の予定、単価の違いを出す | Azure（読み取り） |
-| `seed plan` / `seed apply` | 種まき（[LRN-006](LRN-006-pipelines-and-identities.md) の 5 章） | Azure と Entra ID（人の権限） |
+| `seed plan` / `seed apply` / `seed remove` | 種まき（[LRN-006](LRN-006-pipelines-and-identities.md) の 5 章）と、基盤を削除した後に、常設部分とポータルを全部消すこと | Azure と Entra ID（人の権限） |
 
 ### パイプラインが使うもの
 
 | コマンド | すること |
 |:--|:--|
-| `ci env`、`ci client-id`、`ci backend`、`ci state-exists`、`ci platform-deployed` | サインインの設定、ID のクライアント ID、state の置き場所、基盤がデプロイ済みか |
+| `ci ready`、`ci env`、`ci client-id`、`ci backend`、`ci state-exists`、`ci platform-deployed` | 初期設定が済んでいるか、サインインの設定、ID のクライアント ID、state の置き場所、基盤がデプロイ済みか |
 | `ci landing-zone-mode`、`ci vending-mode` | 今回の実行で何をするか |
 | `ci landing-zones [--changed-from]` | 扱う払い出しの名前 |
 | `ci new-subscription <払い出し> [--wait]` | 新しく作るサブスクリプションを、先に作るか。作った後に、使えるようになるまで待つ |
 | `ci annotate-terraform` | Terraform の出力のエラーを、GitHub Actions の注釈にする |
-| `ci reapply` | Terraform の失敗のうち、待てば通るもの（作った直後の読み取り、作ったばかりの Databricks）だけを、続きからやり直す |
+| `ci reapply [--always]` | 失敗した Terraform を、続きからやり直す。待てば通るもの（作った直後の読み取り、作ったばかりの Databricks）は 1 時間まで。`--always` を付けると、ほかの失敗も 2 回まで |
 | `ci release build` / `upload` / `evaluation`、`ci portal-url`、`ci agents-changed` | ポータルの配布物、URL、エージェントの評価 |
 | `policy remediate`、`policy exemptions` | ポリシーの修復、期限が近いか過ぎた適用除外 |
 | `amba cleanup`、`vm-monitoring cleanup`、`detach <側>` | 部品を外すときの後片付けと、手放す手順（[ADR-0047](../adr/ADR-0047-detach-before-removal.md)） |
+| `leftovers before` / `after`、`capacity wake` / `sleep`、`databricks …` | 削除で Terraform では消えないものの片付け、止まっているデータの容量を適用の間だけ動かすこと、Databricks の適用の前後にすること |
 
-`src/alzkit/` のファイルは、1 つが 1 つの話題です。たとえば `plan.py` は plan の検査の中身、`seed.py` は種まき、
+`src/alzkit/` のファイルは、1 つが 1 つの話題です。たとえば `plan.py` は plan の検査の中身、`seed.py` は種まき（作るものは `seed_resources.py`）、
 `docs.py` は文書の検証、`arm.py` と `graph.py` は Azure と Microsoft Graph のクライアントです。
 
 ## 4. テストの層
@@ -161,6 +163,7 @@ module "config" {
 |:--|:--|:--|:--|:--|
 | 単体テスト | [tests/unit](../../tests/unit/)（ポータルの API は `tests/unit/portal`） | 設定の検証、ツール、ワークフローの決まり、ポータルの API | 不要 | CI（`uv run pytest`） |
 | plan の検査 | [tests/plan](../../tests/plan/) | plan に、止めるべき変更がないこと | plan を作るのに要る | `terraform.yaml` の plan と apply |
+| 組み合わせの plan | [tests/combinations](../../tests/combinations/) | 基盤の設定で選べる、どの組み合わせでも、すべてのスタックを plan できること | 不要 | CI（Terraform か設定を変えたとき） |
 | 実環境テスト | [tests/spec](../../tests/spec/) | デプロイ後の Azure が仕様を満たすこと | 読み取り | apply の後、毎日、削除の後 |
 | 画面のテスト | [tests/e2e](../../tests/e2e/) | 見本のデータで起動したポータルを、ブラウザーで操作して確かめる | 不要（`test_deployed.py` はデプロイしたポータル） | `portal.yaml` |
 | エージェントの評価 | [tests/agents](../../tests/agents/) | 決まった質問を本物のモデルに聞き、答えを確かめる | 要る | `agents.yaml` |
@@ -289,28 +292,28 @@ exemptions:
 | 順 | ファイル | 例で見るところ |
 |:--|:--|:--|
 | 1 | `src/alzportal/<話題>.py` | 中身。[src/alzportal/ledger.py](../../src/alzportal/ledger.py) の `dns` |
-| 2 | [src/alzportal/app.py](../../src/alzportal/app.py) | 経路。`@app.get("/api/ledger/dns")`。サインインした人なら `Signed`、基盤管理者だけなら `Admin` を引数の型にする |
+| 2 | `src/alzportal/api/<話題>.py` | 経路。[src/alzportal/api/ledger.py](../../src/alzportal/api/ledger.py) の `@router.get("/api/ledger/dns")`。新しいファイルは、[src/alzportal/app.py](../../src/alzportal/app.py) に足す。サインインした人なら `Signed`、基盤管理者だけなら `Admin` を引数の型にする |
 | 3 | `src/alzportal/demo*.py` | 見本のデータ。`uv run alzportal --demo` と画面のテストは、Azure と GitHub の代わりに、これを読む |
 | 4 | `tests/unit/portal/test_<話題>.py` | API の単体テスト |
 | 5 | [portal/src/api.ts](../../portal/src/api.ts) | 型と、読み込みのフック。`useDnsLedger` |
-| 6 | `portal/src/pages/<画面>.tsx` | 画面。[portal/src/pages/DnsLedger.tsx](../../portal/src/pages/DnsLedger.tsx) |
+| 6 | `portal/src/pages/<画面>.tsx` | 画面。[portal/src/pages/DnsLedger.tsx](../../portal/src/pages/DnsLedger.tsx)。台帳の一覧（絞り込み、CSV、開く行）は、共通の `portal/src/components/LedgerList.tsx` |
 | 7 | [portal/src/app.tsx](../../portal/src/app.tsx) と [portal/src/components/Shell.tsx](../../portal/src/components/Shell.tsx) | 画面の経路（`/ledger/dns`）と、メニュー（`ITEMS`） |
-| 8 | [tests/e2e/test_screens.py](../../tests/e2e/test_screens.py) | 見本のデータで、画面を通して確かめる |
+| 8 | [tests/e2e/test_ledgers.py](../../tests/e2e/test_ledgers.py) | 見本のデータで、画面を通して確かめる |
 | 9 | 文書 | [DES-007](../design/DES-007-portal.md)、利用者の画面なら [GUIDE-001](../guide/GUIDE-001-portal.md)、要件の ID |
 
 ```python
-    @app.get("/api/ledger/dns")
-    def dns_ledger(principal: Signed) -> dict[str, Any]:
-        """Private DNS ゾーンの台帳（FR-PRT-31）。共有のゾーンと、見られる払い出しのゾーン。"""
-        return ledger.dns(principal)
+@router.get("/api/ledger/dns")
+def dns_ledger(services: Served, principal: Signed) -> dict[str, Any]:
+    """Private DNS ゾーンの台帳（FR-PRT-31）。共有のゾーンと、見られる払い出しのゾーン。"""
+    return services.ledger.dns(principal)
 ```
 
-（[src/alzportal/app.py](../../src/alzportal/app.py) の 575〜578 行目）
+（[src/alzportal/api/ledger.py](../../src/alzportal/api/ledger.py) の 32〜35 行目）
 
 ![台帳（サブスクリプション、権限、DNS、ファイアウォール、適用除外）](../../portal/public/media/ledger.gif)
 
-ポータルが Azure を変える API を足してはいけません。ポータルの ID は読むだけです（[ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.md)）。
-Azure を変えたいときは、申請の種類（`forms.py` の `KINDS`）を足し、設定ファイルの変更として PR にします。
+ポータルが、基盤や払い出しの Azure を変える API を足してはいけません。ポータルの ID は、そこを読むだけです（[ADR-0009](../adr/ADR-0009-portal-requests-become-pull-requests.md)）。
+Azure を変えたいときは、申請の種類（`request_kinds.py` の `KINDS`）を足し、設定ファイルの変更として PR にします。
 
 確かめ方は次のとおりです。
 
@@ -407,9 +410,9 @@ GitHub Actions は、コミットの SHA で固定し、版をコメントに書
 ```quiz
 ? ポータルに、利用者が VNet のサブネットをその場で作れるボタンを足したくなりました。どう作りますか。
 - ポータルの API から、ポータルのマネージド ID で Azure に PUT する
-+ 申請の種類（forms.py の KINDS）として作り、払い出しの定義を変える PR にする
++ 申請の種類（request_kinds.py の KINDS）として作り、払い出しの定義を変える PR にする
 - 利用者に、Azure ポータルで作ってもらう
-> ポータルの ID は読むだけで、Azure を変える権限を持ちません（ADR-0009）。
+> ポータルの ID は、基盤と払い出しを読むだけで、変える権限を持ちません（ADR-0009）。
 > 変更はすべて、設定ファイルの PR として、検査、承認、パイプラインを通します。サブネットは、いまも「VNet の払い出しと拡張」の申請で足せます。
 ```
 
@@ -435,7 +438,7 @@ GitHub Actions は、コミットの SHA で固定し、版をコメントに書
 
 - 入力は `config/` の YAML で、`schemas/` で検証します。Terraform は `modules/config` で、Python は `alzkit.config` で、同じ値を読みます。
 - スタックは `module "config"` から値を取り、ほかのスタックの state を読まず、命名規則で ID を組み立てます。
-- `alzkit` は、手元の検証と、パイプラインの補助の両方を持ちます。テストは、単体、plan、実環境、画面、エージェントの 5 層です。
+- `alzkit` は、手元の検証と、パイプラインの補助の両方を持ちます。テストは、単体、plan、組み合わせの plan、実環境、画面、エージェントの 6 層です。
 - 変更は、YAML とスキーマで済まないかをまず考えます。切り替え項目、ポリシー、ポータルの画面には、それぞれ決まった触り方があります。
 - 文書は日本語が正本で、英語版は `source_hash` で追います。自動生成ブロックは `docs generate` で作り直します。
 
