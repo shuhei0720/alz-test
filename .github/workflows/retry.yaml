@@ -50,9 +50,11 @@ jobs:
       - name: Re-run the failed jobs
         run: |
           applied=$(gh api --paginate "$RUNS/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[].steps[]? | select(.name == "Apply" and .conclusion == "failure") | .name')
+            --jq '.jobs[].steps[]? | select(.conclusion == "failure")
+              | select(.name == "Apply" or .name == "Create the subscription first") | .name')
           if [ -n "$applied" ]; then
             echo "Terraform の適用の失敗は、適用のジョブの中で、もうやり直してある。"
+            echo "サブスクリプションの作成は、断られた後に続けて頼むと、待たされる時間が延びるので、やり直さない。"
             exit 0
           fi
           sleep 120

@@ -376,7 +376,10 @@ jobs:
       # サブスクリプションを新しく作る払い出しは、作るところまでを先に適用し、作った ID の権限が効くのを
       # 待ってから、残りを plan して適用する。作った直後に、同じ Terraform の実行で中に触ると、断られ（403）、
       # 30 分やり直しても通らなかった（2026-12-25、実環境で確認。docs/design/DES-006-vending.md）。
+      # 作るのを断られたら、自動ではやり直さない（retry.yaml が、このステップの名前を見る。名前を変えない）。
+      # 頼むたびに、Azure が待たせる時間が延びる（2026-12-31、実環境で確認）。
       - name: Create the subscription first
+        id: subscription
         if: inputs.stack == 'landing-zones' && inputs.mode == 'apply'
         working-directory: stacks/${{ inputs.stack }}
         run: |
@@ -395,10 +398,18 @@ jobs:
                 --title "${STACK} ${INSTANCE} のサブスクリプションの作成" || true
               exit "$code"
             fi
-            uv run alzkit ci new-subscription "$INSTANCE" --wait --settle
-          elif [ "$step" = created ]; then
-            uv run alzkit ci new-subscription "$INSTANCE" --wait
           fi
+          echo "step=$step" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the new subscription
+        if: steps.subscription.outputs.step == 'create' || steps.subscription.outputs.step == 'created'
+        env:
+          STEP: ${{ steps.subscription.outputs.step }}
+        run: |
+          args=(--wait)
+          # いま作ったときは、階層に出るのを待ってから確かめる。
+          if [ "$STEP" = create ]; then args+=(--settle); fi
+          uv run alzkit ci new-subscription "$INSTANCE" "${args[@]}"
 
       # Databricks の一式。会社の Databricks のアカウントの管理者を決められるのは人だけなので、会社で初めて使うときは、
       # ワークスペースまでを先に作り、人が画面で決めるのを待つ（最長 1 時間。docs/adr/ADR-0055-databricks-service.md）。

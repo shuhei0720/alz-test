@@ -956,6 +956,9 @@ def test_failed_pipelines_on_main_are_run_again(repo: RepoPaths) -> None:
         ("Landing zone", "Live spec", "completed 1", "7", True),
         # 適用の失敗は、適用のジョブの中で、もうやり直してある。予約の購入も、ここで止まる。
         ("Landing zone", "Apply", "completed 1", "7", False),
+        # 断られた後に続けて頼むと、待たされる時間が延びる。作った後に待つ段は、動かし直す。
+        ("Vending", "Create the subscription first", "completed 1", "7", False),
+        ("Vending", "Wait for the new subscription", "completed 1", "7", True),
         # 待つ間に、人がやり直した。
         ("Landing zone", "Live spec", "in_progress 2", "7", False),
         # 後の実行がある。払い出しだけは、いつも最新の内容で適用するので、動かし直す。
@@ -1913,9 +1916,44 @@ def test_new_subscription_is_created_and_waited_for_before_the_rest_is_planned(
     for target in targets:
         kind, name = target.split(".")
         assert f'resource "{kind}" "{name}" {{' in stack
-    created = run.index('uv run alzkit ci new-subscription "$INSTANCE" --wait --settle')
-    assert run.index("terraform apply") < created
-    assert 'elif [ "$step" = created ]' in run[created:]
+    # 作るのを断られ続けたら、長くは待たない（既定の 30 分だと、待つ間ずっと頼み直す）。
+    assert 'timeouts {\n    create = "5m"\n  }' in stack
+    # 待つ段は、作ったときと、もう作ってあるときだけ動く。作ったときだけ、階層に出るのを待つ。
+    wait = steps[at + 1]
+    assert wait["name"] == "Wait for the new subscription"
+    output = f"steps.{step['id']}.outputs.step"
+    assert wait["if"] == f"{output} == 'create' || {output} == 'created'"
+    assert 'if [ "$STEP" = create ]; then args+=(--settle); fi' in wait["run"]
+    assert 'new-subscription "$INSTANCE" "${args[@]}"' in wait["run"]
+
+
+@pytest.mark.req("FR-VND-02")
+@pytest.mark.parametrize(
+    ("reason", "refused"),
+    [
+        # 2026-12-31 に、実環境で返ったもの。
+        ("RESPONSE 403: 403 Forbidden\n│ ERROR CODE: PurchaseNeedsReview", True),
+        ("context deadline exceeded", True),
+        ("RESPONSE 403: 403 Forbidden\n│ ERROR CODE: AuthorizationFailed", False),
+    ],
+)
+def test_refused_subscription_says_what_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], reason: str, refused: bool
+) -> None:
+    """作るのを断られたら、Azure の文面の前に、先に用意したものを使う道を出す。"""
+    stderr = tmp_path / "create.err"
+    stderr.write_text(
+        "╷\n│ Error: Failed to perform action\n│\n"
+        '│ performing action  of "Resource: (ResourceId\n'
+        '│ \\"/providers/Microsoft.Subscription/aliases/alz-sales\\" / Api\n'
+        f'│ Version \\"2021-10-01\\")": {reason}\n╵\n',
+        encoding="utf-8",
+    )
+
+    assert main(["ci", "annotate-terraform", str(stderr), "--title", "sales"]) == 0
+
+    first, *_ = capsys.readouterr().out.splitlines()
+    assert ("先に用意したサブスクリプション" in first) is refused
 
 
 @pytest.mark.req("FR-VND-16")

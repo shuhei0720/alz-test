@@ -2,8 +2,8 @@
 id: OPS-004
 title: Vending procedures
 status: approved
-updated: 2026-12-29
-source_hash: "ff2a8beae831"
+updated: 2026-12-31
+source_hash: "2bc708d52bbf"
 ---
 
 # Vending procedures
@@ -82,10 +82,19 @@ you open a PR without the portal, and when you want to check what the commands d
 
 The apply after the merge goes in two phases. It first creates only the subscription, waits until the role of the
 creating identity (the vending identity) has taken effect, and then applies the rest. The wait is at least two and a half
-minutes, and can be about 100 minutes (live, the role took effect within 35 minutes on 2026-12-25 and within 3 minutes on 2026-12-26). The step "Create the subscription first" of the job "<name> / Apply" shows the progress
+minutes, and can be about 100 minutes (live, the role took effect within 35 minutes on 2026-12-25 and within 3 minutes on 2026-12-26). The step "Wait for the new subscription" of the job "<name> / Apply" shows the progress
 (the reason is in chapter 4 of [DES-006](../design/DES-006-vending.en.md)).
 On 2026-12-26 it was verified live (Microsoft Customer Agreement) that the flow goes from the merge to the live tests in
 one run (14 minutes).
+
+When Azure refuses to create the subscription (the billing review `PurchaseNeedsReview`, or too many in a short time), the job stops after
+about 5 minutes and is not run again automatically, because asking again makes the wait longer. Do one of the following.
+
+- **In a hurry**: switch to a subscription prepared in advance. In the portal, submit a request that changes this landing zone
+  and put the ID in "Existing subscription". The preparation before the approval is the same as in "Vend (use an existing subscription)" above.
+  On 2026-12-31 it was verified live that the apply after the switch succeeds.
+- **To create a new one**: contact Azure support from <https://aka.ms/AccountReview>. Once it is allowed, press
+  "Retry what failed" on the page of the request.
 
 Do the following once, at the start.
 

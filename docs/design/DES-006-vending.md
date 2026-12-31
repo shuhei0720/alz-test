@@ -2,7 +2,7 @@
 id: DES-006
 title: 詳細設計書（払い出し）
 status: approved
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 詳細設計書（払い出し）
@@ -219,7 +219,7 @@ purchases: # 省略できる。予約の購入（9 章）
     （403 `AuthorizationFailed`。管理グループに置く操作は、409「still being synchronized with Management Groups」）。
     作ったのと同じ Terraform の実行は、30 分やり直しても断られたままで、失敗したジョブをやり直すと、すぐ通った
     （2026-12-25、実環境）。そこで、適用のジョブは、2 段で進む（`.github/workflows/terraform.yaml` の
-    「Create the subscription first」）。
+    「Create the subscription first」と「Wait for the new subscription」）。
     1. 作るところ（エイリアスと、作った時刻の控え）だけを、先に適用する。
     2. 待つ（`uv run alzkit ci new-subscription <名前> --wait --settle`）。最上位の管理グループの直下に出るのを待ち
        （最長 5 分。出なくても進む）、2 分おいてから、作った ID が所有者として通るかを、サインインし直しながら
@@ -234,6 +234,11 @@ purchases: # 省略できる。予約の購入（9 章）
     もう作ってあるとき（やり直し、毎日の定期実行、次の申請）は、1 を飛ばし、2 は待たずに確かめるだけ。
     権限が効かないまま時間が切れると、ジョブは理由を出して止まる。やり直すと、作ったサブスクリプションをそのまま使って、
     続きから進む。スタックの側でも、403 と、管理グループに置く操作の 409 は、待ってやり直す。
+
+    作るのを、Azure が断ることもある。2026-12-31 の実環境では、6 日で 3 つ作った後の 4 つ目を、請求の審査
+    （403 `PurchaseNeedsReview`）で断られた。続けて頼むと「頼みすぎ」（429）になり、頼むたびに待たされる時間が延びる。
+    そこで、作るのは 5 分であきらめ、自動ではやり直さず（`retry.yaml`）、理由と、先に用意したサブスクリプションに
+    切り替える方法を出す（`src/alzkit/ci.py` の `refused_subscription`）。
   - **予算**は、作ってから最大 48 時間、作れない（Cost Management が使えるようになるまで。
     [Microsoft の文書](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)）。
     最初の適用では作らず、作った時刻を state に控えて、48 時間たった後の最初の適用（毎日の定期実行か、
