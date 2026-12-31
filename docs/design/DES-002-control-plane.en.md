@@ -2,8 +2,8 @@
 id: DES-002
 title: Detailed design (base of the always-on part)
 status: approved
-updated: 2026-12-29
-source_hash: "3dad0ba2e4b6"
+updated: 2026-12-31
+source_hash: "de9f54cb3169"
 ---
 
 # Detailed design (base of the always-on part)
@@ -335,7 +335,8 @@ flowchart LR
   - Only purchases of reservations are never repeated automatically. A person checks whether the purchase went through before trying again.
 - Failures outside the apply (downloads, the runner, the live specs and so on) are handled by `retry.yaml`. It waits 2 minutes and runs only
   the failed jobs and the jobs after them again (up to twice). It does nothing when there is a later run, so that old content does not undo
-  newer changes (vendings are always applied from the latest content, so they are run again). It does not read the repository, and its only
+  newer changes (vendings are always applied from the latest content, so they are run again), nor when Azure refused to create a subscription
+  (chapter 4 of [DES-006](DES-006-vending.en.md)). It does not read the repository, and its only
   permission is `actions: write`.
 - Only `main` is applied. Running manually from another branch produces a plan.
 - On pull requests from forks and Dependabot, jobs that connect to Azure are not run.

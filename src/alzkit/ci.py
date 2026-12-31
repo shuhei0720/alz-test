@@ -397,6 +397,31 @@ class SubscriptionNotReady(Exception):
     """新しく作ったサブスクリプションを、まだ使えない。"""
 
 
+# サブスクリプションの作成を、Azure が断ったとき。2 つ目は、続けて頼みすぎたとき
+# （azapi は、時間が切れるまで黙ってやり直すので、文面には時間切れとだけ出る）。
+_SUBSCRIPTION_REFUSED = re.compile(
+    r"PurchaseNeedsReview"
+    r"|Microsoft\.Subscription/aliases/.*(?:TooManyRequests|context deadline exceeded)"
+)
+
+
+def refused_subscription(stderr: str) -> str | None:
+    """サブスクリプションの新規作成を断られていれば、理由と、次にすることを返す。
+
+    Azure の文面は「アカウントの対象ではない」としか言わず、することが分からない。
+    """
+    if not _SUBSCRIPTION_REFUSED.search(" ".join(stderr.replace("│", " ").split())):
+        return None
+    return (
+        "Azure が、サブスクリプションの新規作成を断りました（請求先の審査か、短い間の作りすぎ）。"
+        "この基盤の設定の誤りではなく、続けてやり直しても通りません。"
+        "急ぐときは、先に用意したサブスクリプションを使います。この払い出しを変える申請を出して、"
+        "「既存のサブスクリプション」に ID を入れてください。"
+        "新しく作るときは、https://aka.ms/AccountReview から Azure のサポートに相談し、"
+        "通るようになってから、失敗したところをやり直してください。"
+    )
+
+
 def new_subscription_step(
     platform: Platform, definitions: Mapping[str, Mapping[str, Any]], arm: ArmClient, name: str
 ) -> str:

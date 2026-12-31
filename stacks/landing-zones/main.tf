@@ -164,10 +164,19 @@ resource "azapi_resource_action" "subscription" {
 
   response_export_values = ["properties.subscriptionId"]
 
+  # 同じ名前で頼み直しても、同じサブスクリプションが返るので、通信の切断はやり直してよい。
+  retry = { error_message_regex = module.config.retry.transport }
+
+  # ふだんは 20 秒ほどでできる。azapi は「頼みすぎ」（429）を、時間が切れるまで 1 分おきにやり直し、頼むたびに
+  # Azure が待たせる時間が延びる（2026-12-31、実環境で確認。既定の 30 分では、30 回あまり頼んでいた）。早く止める。
+  timeouts {
+    create = "5m"
+  }
+
   # 作るのは 1 回だけ。作った後に種類（workload）を書き換えても、作る操作はやり直さない
-  # （できたサブスクリプションの種類は、この操作では変わらない）。
+  # （できたサブスクリプションの種類は、この操作では変わらない）。待ち方（retry、timeouts）を変えたときも同じ。
   lifecycle {
-    ignore_changes = [body]
+    ignore_changes = [body, retry, timeouts]
   }
 }
 

@@ -2,8 +2,8 @@
 id: DES-006
 title: Detailed design (vending)
 status: approved
-updated: 2026-12-29
-source_hash: "d40abfea8be4"
+updated: 2026-12-31
+source_hash: "40634ed5337d"
 ---
 
 # Detailed design (vending)
@@ -242,8 +242,8 @@ When creating a new one:
     Operations inside the subscription right after creation are refused (403 `AuthorizationFailed`; placing it in a
     management group gets 409 "still being synchronized with Management Groups"). The Terraform run that created
     the subscription kept being refused for 30 minutes of retries, and rerunning the failed job passed at once
-    (2026-12-25, live). So the apply job goes in two phases ("Create the subscription first" in
-    `.github/workflows/terraform.yaml`).
+    (2026-12-25, live). So the apply job goes in two phases ("Create the subscription first" and
+    "Wait for the new subscription" in `.github/workflows/terraform.yaml`).
     1. Apply only the creation (the alias, and the record of the creation time).
     2. Wait (`uv run alzkit ci new-subscription <name> --wait --settle`). It waits for the subscription to appear
        directly under the top management group (up to 5 minutes; it goes on even if it does not appear), leaves
@@ -263,6 +263,12 @@ When creating a new one:
     and step 2 only checks, without waiting. If the role still has not taken effect when the time runs out, the
     job stops with the reason. A rerun uses the subscription that was created and continues from there. The stack
     itself also waits and retries on 403, and on the 409 of the placement.
+
+    Azure may also refuse to create the subscription. On 2026-12-31, live, the fourth one was refused by the billing
+    review (403 `PurchaseNeedsReview`) after three had been created in 6 days. Asking again and again turns into "too many requests"
+    (429), and every request makes the wait longer. So the creation gives up after 5 minutes, is not run again
+    automatically (`retry.yaml`), and the job shows the reason and how to switch to a subscription prepared in advance
+    (`refused_subscription` in `src/alzkit/ci.py`).
   - **A budget** cannot be created for up to 48 hours after creation (until Cost Management becomes available;
     [Microsoft's documentation](https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
     The first apply does not create it. The stack keeps the creation time in the state, and the first apply after

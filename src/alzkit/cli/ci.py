@@ -16,6 +16,8 @@ from alzkit.paths import RepoPaths
 def annotate_terraform(paths: RepoPaths, args: argparse.Namespace) -> int:
     """検査が落ちた理由を、ジョブの結果に書く（ポータルが、申請の画面に出す）。"""
     text = args.file.read_text(encoding="utf-8", errors="replace")
+    if refused := ci.refused_subscription(text):
+        print(annotations.error(refused, title=args.title))
     for line in annotations.lines(annotations.terraform_errors(text), args.title):
         print(line)
     return 0

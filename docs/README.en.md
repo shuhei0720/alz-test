@@ -64,11 +64,11 @@ The same content can also be read in the self-service portal ("Documents" and "C
 | ADR-0054 | [Build a set of data services with Microsoft Fabric. Share one capacity in the company, and separate places by team](adr/ADR-0054-data-service.en.md) | Approved | 2026-12-27 |
 | ADR-0055 | [Build a set for Databricks with a serverless workspace. Keep the data in closed storage inside the landing zone](adr/ADR-0055-databricks-service.en.md) | Approved | 2026-12-27 |
 | DES-001 | [Architecture (overall design)](design/DES-001-architecture.en.md) | Approved | 2026-12-29 |
-| DES-002 | [Detailed design (base of the always-on part)](design/DES-002-control-plane.en.md) | Approved | 2026-12-29 |
+| DES-002 | [Detailed design (base of the always-on part)](design/DES-002-control-plane.en.md) | Approved | 2026-12-31 |
 | DES-003 | [Detailed design (management groups and policies)](design/DES-003-governance.en.md) | Approved | 2026-12-29 |
 | DES-004 | [Detailed design (log platform, notifications, budgets)](design/DES-004-management.en.md) | Approved | 2026-12-29 |
 | DES-005 | [Detailed design (network)](design/DES-005-network.en.md) | Approved | 2026-12-29 |
-| DES-006 | [Detailed design (vending)](design/DES-006-vending.en.md) | Approved | 2026-12-29 |
+| DES-006 | [Detailed design (vending)](design/DES-006-vending.en.md) | Approved | 2026-12-31 |
 | DES-007 | [Detailed design (portal)](design/DES-007-portal.en.md) | Approved | 2026-12-29 |
 | DES-008 | [Detailed design (teams and app registrations)](design/DES-008-teams.en.md) | Approved | 2026-12-29 |
 | GUIDE-001 | [Using the portal](guide/GUIDE-001-portal.en.md) | Approved | 2026-12-29 |
@@ -85,7 +85,7 @@ The same content can also be read in the self-service portal ("Documents" and "C
 | OPS-001 | [Initial setup procedure](operations/OPS-001-initial-setup.en.md) | Approved | 2026-12-29 |
 | OPS-002 | [Deploying and destroying the platform](operations/OPS-002-landing-zone-lifecycle.en.md) | Approved | 2026-12-29 |
 | OPS-003 | [Operations design](operations/OPS-003-operations.en.md) | Approved | 2026-12-29 |
-| OPS-004 | [Vending procedures](operations/OPS-004-vending.en.md) | Approved | 2026-12-29 |
+| OPS-004 | [Vending procedures](operations/OPS-004-vending.en.md) | Approved | 2026-12-31 |
 | OPS-005 | [End-to-end check (mock users and a sample app)](operations/OPS-005-end-to-end-check.en.md) | Approved | 2026-12-29 |
 | REQ-001 | [Requirements](requirements/REQ-001-requirements.en.md) | Approved | 2026-12-29 |
 <!-- generated:index:end -->
