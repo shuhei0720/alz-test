@@ -114,5 +114,10 @@ firewall_rules:
   ports:
   - '123'
 toggles:
+  firewall: false
+  bastion: false
+  expressroute_gateway: false
+  vpn_gateway: false
+  dns_private_resolver: false
   ddos_protection: none
   log_immutable_export: false
