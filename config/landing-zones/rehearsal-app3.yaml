@@ -1,0 +1,13 @@
+display_name: 予行の 3 回目のアプリ
+owner: shuhei@testcojp596.onmicrosoft.com
+management_group: corp
+budget: 10000
+access:
+- team: platform-team
+  role: contributor
+networks:
+  japaneast:
+    size: 24
+    subnets:
+    - name: snet-app
+      size: 26
